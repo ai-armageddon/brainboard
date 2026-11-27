@@ -23,12 +23,22 @@
       <a class="back" href="/blog/">All guides</a>
       <article>
         <header class="article-head">
-          <span class="category">Recording</span>
+          <nav class="post-tags" aria-label="Post topics"><a href="/blog/#tag-recording">Recording</a> <a href="/blog/#tag-handoffs">Team handoffs</a></nav>
           <h1>Record a board walkthrough</h1>
           <p class="lede">Walk someone through the flowchart in your own voice. In desktop Chrome or Edge, the camera can film the whole board tab or an area you frame.</p>
-          <a class="practice-link" href="#practice" hidden>Jump to practice</a>
+          <nav class="article-contents" aria-label="In this guide">
+            <a href="#plan">Frame one decision</a>
+            <a href="#demo">Step-through demo</a>
+            <a class="practice-link" href="#practice" hidden>Jump to practice</a>
+            <a href="#fixes">Choose the destination before the handoff</a>
+          </nav>
         </header>
-        <div class="demo" role="region" aria-label="Step-through demo">
+        <section id="plan" class="guide-section">
+          <h2>Frame one decision</h2>
+          <p>Give the recording one job: help the editor decide what happens after review. Start on the “Review the draft” bubble, follow the route down to “Request edits,” then finish at “Send to print” and the yellow deadline note. That sequence makes a usable handoff even for someone seeing the board for the first time.</p>
+          <p>Use <strong>Area</strong> when those items fit together in one part of the screen. Leave a little room around the labels. Use <strong>Screen</strong> if you need to pan farther to reach the deadline. During recording, the frame stays in place on the screen as the canvas moves through it.</p>
+        </section>
+        <div id="demo" class="demo" role="region" aria-label="Step-through demo">
         <section class="demo-slide">
           <div class="demo-image amber"><img src="/blog/assets/record-setup.webp" width="1024" height="230" alt="Video camera controls with Screen, Area, Selection and View, plus Tab audio, Microphone and Save to Media." /></div>
           <h2>Choose the frame and sound</h2>
@@ -51,6 +61,11 @@
             <button type="button" data-next>Next</button>
           </div>
         </div>
+        <section id="refine" class="guide-section">
+          <h2>Check which sound reaches the take</h2>
+          <p>For a spoken review of a silent flowchart, select <strong>Microphone</strong>. For a board walkthrough that includes sound playing in the shared tab, select <strong>Tab audio</strong> too. In the sharing picker, choose the Brainboard tab and enable its audio. Microphone access is a separate browser permission.</p>
+          <p>Make a short test take. Say “review the draft,” stop, and play the file from Media or your local download. If your voice is missing, check the microphone permission. If you hear your voice but the tab is silent, check the tab-audio option in both recording setup and the browser picker before starting the full walkthrough.</p>
+        </section>
         <section id="practice" class="practice record-practice" aria-labelledby="practice-title" hidden>
           <h2 id="practice-title">Rehearse a recording</h2>
           <p class="practice-task">Try making a local-only walkthrough with narration. This simulation uses a sample board and simulated audio, downloads and Media saves.</p>
@@ -74,13 +89,24 @@
           <p class="practice-tip"><strong>Tip.</strong> For a local-only take, clear <strong>Save to Media</strong> before you start. You can then save locally at your own pace.</p>
           <p class="practice-feedback" role="status"></p>
         </section>
+        <section id="fixes" class="guide-section">
+          <h2>Choose the destination before the handoff</h2>
+          <p>For a rehearsal, clear <strong>Save to Media</strong> in setup and use <strong>Save locally</strong> when you finish. For a take you want to revisit from Brainboard, leave the checkbox on and wait for <strong>Saved to Media</strong>. A local download is an additional copy. If you change your mind about the upload, choose <strong>Don’t save</strong> during the six-second preview window.</p>
+        </section>
         <section class="after">
           <h2>Start from the keyboard</h2>
           <p>Use <kbd>Option</kbd> + <kbd>R</kbd> on Mac or <kbd>Alt</kbd> + <kbd>R</kbd> on Windows and Linux for setup. For a full-tab recording with your current settings, press <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> (on Windows and Linux, use <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>). Press the shortcut again to stop.</p>
         </section>
+        <nav class="related-guides" aria-labelledby="related-title">
+          <h2 id="related-title">Related guides</h2>
+          <div class="related-list">
+            <a href="/blog/connected-flowcharts/"><strong>Build a flowchart with Tab</strong><span>Prepare a clear review path before you record it.</span></a>
+            <a href="/blog/find-a-board/"><strong>Find a board by a phrase</strong><span>Locate the right source board before starting another take.</span></a>
+          </div>
+        </nav>
         <footer class="article-footer">
           <a href="/">Open a blank board</a>
-          <a href="/blog/find-a-board/">Next guide · Find a board by a phrase</a>
+          <a href="/blog/">All guides</a>
         </footer>
       </article>
     </main>

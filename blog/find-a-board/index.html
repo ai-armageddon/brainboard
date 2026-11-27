@@ -23,12 +23,22 @@
       <a class="back" href="/blog/">All guides</a>
       <article>
         <header class="article-head">
-          <span class="category">Search</span>
+          <nav class="post-tags" aria-label="Post topics"><a href="/blog/#tag-board-search">Board search</a> <a href="/blog/#tag-keyboard">Keyboard shortcuts</a></nav>
           <h1>Find a board by a phrase</h1>
           <p class="lede">A deadline note on the Friday edition board mentions a print proof. Here’s how to find that board when the phrase is all you remember.</p>
-          <a class="practice-link" href="#practice" hidden>Jump to practice</a>
+          <nav class="article-contents" aria-label="In this guide">
+            <a href="#plan">Start with the words you actually saw</a>
+            <a href="#demo">Step-through demo</a>
+            <a class="practice-link" href="#practice" hidden>Jump to practice</a>
+            <a href="#fixes">When a search comes up empty</a>
+          </nav>
         </header>
-        <div class="demo" role="region" aria-label="Step-through demo">
+        <section id="plan" class="guide-section">
+          <h2>Start with the words you actually saw</h2>
+          <p>You remember a Thursday deadline, and more than one team has work due that day. Start with “Thursday” in the practice search below. Both <strong>Photo desk</strong> and <strong>Friday edition</strong> appear. Read the excerpts: one is about a contact sheet and the other mentions a print proof. Add “proof” to narrow the list to the deadline you meant.</p>
+          <p>On a real board, a distinctive noun often gets you there faster than a project name. “Proof” is a good first query when every issue is called “Friday edition.” If you remember the title exactly, enter it instead. Title matches appear ahead of content matches among the board results.</p>
+        </section>
+        <div id="demo" class="demo" role="region" aria-label="Step-through demo">
         <section class="demo-slide">
           <div class="demo-image sky"><img src="/blog/assets/search-menu.webp" width="700" height="390" alt="The board menu with Search above All boards and the recent board list." /></div>
           <h2>Open board search</h2>
@@ -51,6 +61,11 @@
             <button type="button" data-next>Next</button>
           </div>
         </div>
+        <section id="refine" class="guide-section">
+          <h2>Understand why a board matched</h2>
+          <p>Board search checks the title and the written content of individual items. “Thursday proof” finds the sample note even though its words occur in the opposite order. If “Thursday” is in a sticky note and “invoice” is in a separate shape, “Thursday invoice” can miss the board. Try the more distinctive word on its own.</p>
+          <p>A content result shows a short excerpt. Opening it returns you to the board; use the excerpt to recognize the item on the canvas. For example, the yellow note in the Friday edition screenshot gives both the deliverable and its handoff time.</p>
+        </section>
         <section id="practice" class="practice search-practice" aria-labelledby="practice-title" hidden>
           <h2 id="practice-title">Practice finding a note</h2>
           <p class="practice-task">Which sample board mentions a print proof? Search for a word or two, then open a result to read its notes.</p>
@@ -63,13 +78,24 @@
           <p class="practice-tip"><strong>Tip.</strong> Search for “Thursday” to see two matches. Add “proof” to narrow the results to the note you need.</p>
           <p class="practice-feedback" role="status"></p>
         </section>
+        <section id="fixes" class="guide-section">
+          <h2>When a search comes up empty</h2>
+          <p>Try a shorter query using text from an editable note or connector. Words visible inside a pasted image aren’t indexed. If you expected a shared board, open <strong>All boards</strong> and check <strong>Shared with you</strong>. If the board is missing there too, ask its owner for a current invite and open it before searching again.</p>
+        </section>
         <section class="after">
           <h2>Find a tool the same way</h2>
           <p>Search for “sticky note” and choose the result marked Tool to select it. Search for “export” to open the export menu action. Press <kbd>Esc</kbd> to close search.</p>
         </section>
+        <nav class="related-guides" aria-labelledby="related-title">
+          <h2 id="related-title">Related guides</h2>
+          <div class="related-list">
+            <a href="/blog/connected-flowcharts/"><strong>Build a flowchart with Tab</strong><span>Build the Friday edition board that appears in the search example.</span></a>
+            <a href="/blog/record-a-walkthrough/"><strong>Record a board walkthrough</strong><span>Walk a teammate through the board you just found.</span></a>
+          </div>
+        </nav>
         <footer class="article-footer">
           <a href="/">Open a blank board</a>
-          <a href="/blog/connected-flowcharts/">Next guide · Build a flowchart with Tab</a>
+          <a href="/blog/">All guides</a>
         </footer>
       </article>
     </main>

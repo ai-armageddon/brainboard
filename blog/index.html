@@ -24,32 +24,38 @@
         <h1>Brainboard blog</h1>
         <p>Step through a demo, then try the controls on a practice board.</p>
       </header>
-      <a class="feature" href="/blog/connected-flowcharts/">
-        <div class="feature-copy">
-          <span class="category">Flowcharts</span>
-          <h2>Build a flowchart with Tab</h2>
-          <p>Map a zine’s path from draft to print. Grow a chain of connected bubbles, then branch off for edits.</p>
-          <span class="read-link">Read the guide</span>
-        </div>
-        <div class="feature-art"><img src="/blog/assets/flow-finish.webp" width="1024" height="620" alt="A board with a draft, review, print and edits flowchart beside a yellow deadline note." /></div>
-      </a>
-      <section class="more" aria-labelledby="more-guides">
-        <h2 id="more-guides">More guides</h2>
-        <div class="stories">
-          <a class="story" href="/blog/find-a-board/">
-            <div class="story-art sky"><img src="/blog/assets/search-match.webp" width="600" height="288" alt="Board search matching the words print proof inside a note." /></div>
-            <span class="category">Search</span>
-            <h3>Find a board by a phrase</h3>
-            <p>Remember what you wrote, but not where? Use a few words from a note to get back to its board.</p>
-          </a>
-          <a class="story" href="/blog/record-a-walkthrough/">
-            <div class="story-art amber"><img src="/blog/assets/record-preview.webp" width="459" height="251" alt="A finished board recording with a preview and local download button." /></div>
-            <span class="category">Recording</span>
-            <h3>Record a board walkthrough</h3>
-            <p>Frame the board, choose which audio to include, and keep a copy of the finished take.</p>
-          </a>
-        </div>
-      </section>
+      <nav class="topic-filter" aria-label="Filter guides by topic">
+        <a id="all-topics" href="#all-topics">All topics</a>
+        <a id="tag-flowcharts" href="#tag-flowcharts">Flowcharts</a>
+        <a id="tag-board-search" href="#tag-board-search">Board search</a>
+        <a id="tag-recording" href="#tag-recording">Recording</a>
+        <a id="tag-keyboard" href="#tag-keyboard">Keyboard shortcuts</a>
+        <a id="tag-handoffs" href="#tag-handoffs">Team handoffs</a>
+      </nav>
+      <div class="guide-index">
+        <a class="feature" data-tags="flowcharts keyboard handoffs" href="/blog/connected-flowcharts/">
+          <div class="feature-copy">
+            <span class="category">Flowcharts</span>
+            <h2>Build a flowchart with Tab</h2>
+            <p>Map a zine’s path from draft to print. Grow a chain of connected bubbles, then branch off for edits.</p>
+            <span class="read-link">Read the guide</span>
+          </div>
+          <div class="feature-art"><img src="/blog/assets/flow-finish.webp" width="1024" height="620" alt="A board with a draft, review, print and edits flowchart beside a yellow deadline note." /></div>
+        </a>
+        <a class="story" data-tags="board-search keyboard" href="/blog/find-a-board/">
+          <div class="story-art sky"><img src="/blog/assets/search-match.webp" width="600" height="288" alt="Board search matching the words print proof inside a note." /></div>
+          <span class="category">Search</span>
+          <h2>Find a board by a phrase</h2>
+          <p>Remember what you wrote, but not where? Use a few words from a note to get back to its board.</p>
+        </a>
+        <a class="story" data-tags="recording handoffs" href="/blog/record-a-walkthrough/">
+          <div class="story-art amber"><img src="/blog/assets/record-preview.webp" width="459" height="251" alt="A finished board recording with a preview and local download button." /></div>
+          <span class="category">Recording</span>
+          <h2>Record a board walkthrough</h2>
+          <p>Frame the board, choose which audio to include, and keep a copy of the finished take.</p>
+        </a>
+      </div>
     </main>
+    <script type="module" src="/blog/topics.ts"></script>
   </body>
 </html>

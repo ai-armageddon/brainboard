@@ -23,12 +23,22 @@
       <a class="back" href="/blog/">All guides</a>
       <article>
         <header class="article-head">
-          <span class="category">Flowcharts</span>
+          <nav class="post-tags" aria-label="Post topics"><a href="/blog/#tag-flowcharts">Flowcharts</a> <a href="/blog/#tag-keyboard">Keyboard shortcuts</a> <a href="/blog/#tag-handoffs">Team handoffs</a></nav>
           <h1>Build a flowchart with Tab</h1>
           <p class="lede">A weekly zine needs a review before it goes to print. Build the main path first, then give the reviewer a second route for drafts that need work.</p>
-          <a class="practice-link" href="#practice" hidden>Jump to practice</a>
+          <nav class="article-contents" aria-label="In this guide">
+            <a href="#plan">Choose where the path forks</a>
+            <a href="#demo">Step-through demo</a>
+            <a class="practice-link" href="#practice" hidden>Jump to practice</a>
+            <a href="#fixes">When Tab does something unexpected</a>
+          </nav>
         </header>
-        <div class="demo" role="region" aria-label="Step-through demo">
+        <section id="plan" class="guide-section">
+          <h2>Choose where the path forks</h2>
+          <p>Start with the handoff the chart needs to explain. For the Friday edition, a writer delivers a draft and an editor decides whether it can go to print. Give each bubble a short verb phrase that someone could act on. “Review the draft” tells the editor what to do. “Editorial” leaves the next move unclear.</p>
+          <p>Reserve the horizontal row for the ordinary route from draft to print. Put “Request edits” below the review bubble, where the decision happens. The yellow deadline note can sit beside the chart. That placement gives readers the due date without making them follow an extra arrow to find the next task.</p>
+        </section>
+        <div id="demo" class="demo" role="region" aria-label="Step-through demo">
         <section class="demo-slide">
           <div class="demo-image"><img src="/blog/assets/flow-start.webp" width="1024" height="620" alt="A blue bubble labeled Draft the story, selected on the Friday edition board." /></div>
           <h2>Name the first step</h2>
@@ -51,6 +61,11 @@
             <button type="button" data-next>Next</button>
           </div>
         </div>
+        <section id="refine" class="guide-section">
+          <h2>Close the review loop</h2>
+          <p>Suppose the editor sends the draft back. The downward arrow explains who has work to do, but the chart still needs to show where a revised draft goes. On your board, drag a connection dot from “Request edits” back onto “Review the draft.” Double-click the new connector and type “Revised draft.” The label gives that return trip a purpose.</p>
+          <p>Trace each route with your finger. Starting at “Draft the story,” can you reach “Send to print” after one review? Can you also reach it after two rounds of edits? If both routes work, the chart is ready for someone else to follow.</p>
+        </section>
         <section id="practice" class="practice flow-practice" aria-labelledby="practice-title" hidden>
           <h2 id="practice-title">Practice on a mini board</h2>
           <p class="practice-task">Build a path to print. Name a bubble, add a step to its right, then select the review step and branch below it.</p>
@@ -63,13 +78,24 @@
           <p class="practice-tip">While naming a bubble, use <kbd>Tab</kbd> to add to the right or <kbd>Shift</kbd> + <kbd>Tab</kbd> to branch below. Press <kbd>Esc</kbd> to leave the canvas.</p>
           <p class="practice-feedback" role="status"></p>
         </section>
+        <section id="fixes" class="guide-section">
+          <h2>When Tab does something unexpected</h2>
+          <p>A gray word ending means writing help has a suggestion. <kbd>Tab</kbd> can accept that suggestion while you’re typing. Finish the label with <kbd>Esc</kbd>, select just the bubble you want to grow, and press <kbd>Tab</kbd> again. If a new bubble appears beside the wrong step, undo once, select the review bubble, and try the branch again.</p>
+        </section>
         <section class="after">
           <h2>Working with a pointer?</h2>
           <p>Hover over a bubble and drag one of its connection dots onto an empty part of the canvas to grow a connected bubble there. Drag the dot onto an existing shape to connect the two.</p>
         </section>
+        <nav class="related-guides" aria-labelledby="related-title">
+          <h2 id="related-title">Related guides</h2>
+          <div class="related-list">
+            <a href="/blog/record-a-walkthrough/"><strong>Record a board walkthrough</strong><span>Talk an editor through the two outcomes you just mapped.</span></a>
+            <a href="/blog/find-a-board/"><strong>Find a board by a phrase</strong><span>Find this chart again using a word from its deadline note.</span></a>
+          </div>
+        </nav>
         <footer class="article-footer">
           <a href="/">Open a blank board</a>
-          <a href="/blog/find-a-board/">Next guide · Find a board by a phrase</a>
+          <a href="/blog/">All guides</a>
         </footer>
       </article>
     </main>
