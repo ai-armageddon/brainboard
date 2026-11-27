@@ -26,6 +26,7 @@
           <span class="category">Search</span>
           <h1>Find a board by a phrase</h1>
           <p class="lede">A deadline note on the Friday edition board mentions a print proof. Here’s how to find that board when the phrase is all you remember.</p>
+          <a class="practice-link" href="#practice" hidden>Jump to practice</a>
         </header>
         <div class="demo" role="region" aria-label="Step-through demo">
         <section class="demo-slide">
@@ -50,6 +51,18 @@
             <button type="button" data-next>Next</button>
           </div>
         </div>
+        <section id="practice" class="practice search-practice" aria-labelledby="practice-title" hidden>
+          <h2 id="practice-title">Practice finding a note</h2>
+          <p class="practice-task">Which sample board mentions a print proof? Search for a word or two, then open a result to read its notes.</p>
+          <label for="sample-query">Search sample boards</label>
+          <input id="sample-query" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="sample-results" autocomplete="off" placeholder="Try “proof”" />
+          <div id="sample-results" role="listbox" aria-label="Matching boards"></div>
+          <div class="sample-board" hidden>
+            <h3></h3><ul></ul><button type="button" class="reset">Search again</button>
+          </div>
+          <p class="practice-tip"><strong>Tip.</strong> Search for “Thursday” to see two matches. Add “proof” to narrow the results to the note you need.</p>
+          <p class="practice-feedback" role="status"></p>
+        </section>
         <section class="after">
           <h2>Find a tool the same way</h2>
           <p>Search for “sticky note” and choose the result marked Tool to select it. Search for “export” to open the export menu action. Press <kbd>Esc</kbd> to close search.</p>
@@ -61,5 +74,6 @@
       </article>
     </main>
     <script type="module" src="/blog/demo.ts"></script>
+    <script type="module" src="/blog/practice/search.ts"></script>
   </body>
 </html>

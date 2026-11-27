@@ -26,6 +26,7 @@
           <span class="category">Flowcharts</span>
           <h1>Build a flowchart with Tab</h1>
           <p class="lede">A weekly zine needs a review before it goes to print. Build the main path first, then give the reviewer a second route for drafts that need work.</p>
+          <a class="practice-link" href="#practice" hidden>Jump to practice</a>
         </header>
         <div class="demo" role="region" aria-label="Step-through demo">
         <section class="demo-slide">
@@ -50,6 +51,18 @@
             <button type="button" data-next>Next</button>
           </div>
         </div>
+        <section id="practice" class="practice flow-practice" aria-labelledby="practice-title" hidden>
+          <h2 id="practice-title">Practice on a mini board</h2>
+          <p class="practice-task">Build a path to print. Name a bubble, add a step to its right, then select the review step and branch below it.</p>
+          <div class="practice-canvas flow-scroll"><div class="bubble-grid" aria-label="Practice bubbles"></div></div>
+          <div class="practice-controls">
+            <button type="button" data-add="right">Add to right</button>
+            <button type="button" data-add="below">Add below</button>
+            <button type="button" class="reset">Start over</button>
+          </div>
+          <p class="practice-tip">While naming a bubble, use <kbd>Tab</kbd> to add to the right or <kbd>Shift</kbd> + <kbd>Tab</kbd> to branch below. Press <kbd>Esc</kbd> to leave the canvas.</p>
+          <p class="practice-feedback" role="status"></p>
+        </section>
         <section class="after">
           <h2>Working with a pointer?</h2>
           <p>Hover over a bubble and drag one of its connection dots onto an empty part of the canvas to grow a connected bubble there. Drag the dot onto an existing shape to connect the two.</p>
@@ -61,5 +74,6 @@
       </article>
     </main>
     <script type="module" src="/blog/demo.ts"></script>
+    <script type="module" src="/blog/practice/flow.ts"></script>
   </body>
 </html>

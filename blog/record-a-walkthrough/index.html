@@ -26,6 +26,7 @@
           <span class="category">Recording</span>
           <h1>Record a board walkthrough</h1>
           <p class="lede">Walk someone through the flowchart in your own voice. In desktop Chrome or Edge, the camera can film the whole board tab or an area you frame.</p>
+          <a class="practice-link" href="#practice" hidden>Jump to practice</a>
         </header>
         <div class="demo" role="region" aria-label="Step-through demo">
         <section class="demo-slide">
@@ -50,6 +51,29 @@
             <button type="button" data-next>Next</button>
           </div>
         </div>
+        <section id="practice" class="practice record-practice" aria-labelledby="practice-title" hidden>
+          <h2 id="practice-title">Rehearse a recording</h2>
+          <p class="practice-task">Try making a local-only walkthrough with narration. This simulation uses a sample board and simulated audio, downloads and Media saves.</p>
+          <div class="rec-sample practice-canvas">
+            <img src="/blog/assets/flow-finish.webp" alt="Sample board with a flowchart from draft to print." />
+            <span class="rec-readout" aria-hidden="true" hidden></span>
+          </div>
+          <fieldset class="audio-options"><legend>Recording setup</legend>
+            <label><input type="checkbox" name="tabAudio" /> Tab audio</label>
+            <label><input type="checkbox" name="mic" /> Microphone</label>
+            <label><input type="checkbox" name="media" checked /> Save to Media</label>
+          </fieldset>
+          <div class="practice-controls">
+            <button type="button" data-action="start">Start recording</button>
+            <button type="button" data-action="pause" hidden>Pause</button>
+            <button type="button" data-action="stop" hidden>Stop recording</button>
+            <button type="button" data-action="download" hidden>Save locally</button>
+            <button type="button" data-action="media" hidden>Don’t save</button>
+            <button type="button" class="reset" hidden>Try again</button>
+          </div>
+          <p class="practice-tip"><strong>Tip.</strong> For a local-only take, clear <strong>Save to Media</strong> before you start. You can then save locally at your own pace.</p>
+          <p class="practice-feedback" role="status"></p>
+        </section>
         <section class="after">
           <h2>Start from the keyboard</h2>
           <p>Use <kbd>Option</kbd> + <kbd>R</kbd> on Mac or <kbd>Alt</kbd> + <kbd>R</kbd> on Windows and Linux for setup. For a full-tab recording with your current settings, press <kbd>Cmd</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> (on Windows and Linux, use <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>). Press the shortcut again to stop.</p>
@@ -61,5 +85,6 @@
       </article>
     </main>
     <script type="module" src="/blog/demo.ts"></script>
+    <script type="module" src="/blog/practice/record.ts"></script>
   </body>
 </html>
