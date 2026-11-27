@@ -30,7 +30,7 @@
             <a href="#plan">Frame one decision</a>
             <a href="#demo">Step-through demo</a>
             <a class="practice-link" href="#practice" hidden>Jump to practice</a>
-            <a href="#fixes">Choose the destination before the handoff</a>
+            <a href="#fixes">Saving in the full app</a>
           </nav>
         </header>
         <section id="plan" class="guide-section">
@@ -67,30 +67,27 @@
           <p>Make a short test take. Say “review the draft,” stop, and play the file from Media or your local download. If your voice is missing, check the microphone permission. If you hear your voice but the tab is silent, check the tab-audio option in both recording setup and the browser picker before starting the full walkthrough.</p>
         </section>
         <section id="practice" class="practice record-practice" aria-labelledby="practice-title" hidden>
-          <h2 id="practice-title">Rehearse a recording</h2>
-          <p class="practice-task">Try making a local-only walkthrough with narration. This simulation uses a sample board and simulated audio, downloads and Media saves.</p>
+          <h2 id="practice-title">Record and preview a practice take</h2>
+          <p id="practice-pan-help" class="practice-task">Drag the board or focus it and use the arrow keys. Start recording, pan from the draft to the print deadline, then stop to play your take here.</p>
           <div class="rec-sample practice-canvas">
-            <img src="/blog/assets/flow-finish.webp" alt="Sample board with a flowchart from draft to print." />
+            <canvas width="720" height="380" tabindex="0" aria-label="Pannable Friday edition board" aria-describedby="practice-pan-help">Friday edition flowchart</canvas>
+            <video playsinline preload="metadata" disablepictureinpicture controlslist="nodownload" aria-label="Your practice recording" hidden></video>
             <span class="rec-readout" aria-hidden="true" hidden></span>
           </div>
-          <fieldset class="audio-options"><legend>Recording setup</legend>
+          <fieldset class="audio-options"><legend>Include audio</legend>
             <label><input type="checkbox" name="tabAudio" /> Tab audio</label>
             <label><input type="checkbox" name="mic" /> Microphone</label>
-            <label><input type="checkbox" name="media" checked /> Save to Media</label>
           </fieldset>
           <div class="practice-controls">
-            <button type="button" data-action="start">Start recording</button>
-            <button type="button" data-action="pause" hidden>Pause</button>
+            <button type="button" data-action="start" disabled>Start recording</button>
             <button type="button" data-action="stop" hidden>Stop recording</button>
-            <button type="button" data-action="download" hidden>Save locally</button>
-            <button type="button" data-action="media" hidden>Don’t save</button>
-            <button type="button" class="reset" hidden>Try again</button>
+            <button type="button" data-action="play" hidden>Play preview</button>
+            <button type="button" class="reset" hidden>Record again</button>
           </div>
-          <p class="practice-tip"><strong>Tip.</strong> For a local-only take, clear <strong>Save to Media</strong> before you start. You can then save locally at your own pace.</p>
           <p class="practice-feedback" role="status"></p>
         </section>
         <section id="fixes" class="guide-section">
-          <h2>Choose the destination before the handoff</h2>
+          <h2>Saving a take in the full Brainboard app</h2>
           <p>For a rehearsal, clear <strong>Save to Media</strong> in setup and use <strong>Save locally</strong> when you finish. For a take you want to revisit from Brainboard, leave the checkbox on and wait for <strong>Saved to Media</strong>. A local download is an additional copy. If you change your mind about the upload, choose <strong>Don’t save</strong> during the six-second preview window.</p>
         </section>
         <section class="after">

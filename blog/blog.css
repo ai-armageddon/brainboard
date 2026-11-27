@@ -100,7 +100,7 @@ kbd { display: inline-block; padding: .05em .35em; font: .86em ui-monospace, mon
 .practice-controls, .audio-options { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .practice-controls { margin-top: .9rem; }
 .practice button { min-height: 40px; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: .95rem; cursor: pointer; }
-.practice-controls button:first-child, .practice-controls [data-action=stop], .practice-controls [data-action=download] { background: var(--ink); color: var(--paper); }
+.practice-controls button:first-child, .practice-controls [data-action=stop], .practice-controls [data-action=play] { background: var(--ink); color: var(--paper); }
 .practice button:disabled { opacity: .48; cursor: default; }
 .practice .reset { margin-left: auto; }
 .practice-tip, .practice-feedback { margin-top: .85rem; line-height: 1.5; font-size: .95rem; }
@@ -131,9 +131,13 @@ kbd { display: inline-block; padding: .05em .35em; font: .86em ui-monospace, mon
 .sample-board { background: var(--sky); padding: 1rem; border-radius: 8px; margin-top: .75rem; }
 .sample-board h3 { font-size: 1.25rem; }
 .sample-board ul { padding-left: 1.25rem; line-height: 1.6; }
-.rec-sample { position: relative; overflow: hidden; max-height: 250px; }
-.rec-sample img { display: block; width: 100%; max-height: 250px; object-fit: cover; object-position: center 38%; }
-.rec-readout { position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .35rem .75rem; border-radius: 1rem; background: #202122; color: white; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.rec-sample { position: relative; overflow: hidden; }
+.rec-sample canvas, .rec-sample video { display: block; width: 100%; aspect-ratio: 720/380; }
+.rec-sample canvas { cursor: grab; touch-action: none; }
+.rec-sample canvas.dragging { cursor: grabbing; }
+.rec-sample canvas:focus-visible { outline: 3px solid var(--muted); outline-offset: -3px; }
+.rec-sample video { background: #171818; }
+.rec-readout { pointer-events: none; position: absolute; top: .6rem; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: .35rem .75rem; border-radius: 1rem; background: #202122; color: white; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .audio-options { margin: .85rem 0 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 6px; gap: .55rem 1rem; }
 .audio-options legend { font-size: .88rem; font-weight: 550; }
 .audio-options label { display: inline-flex; align-items: center; gap: .35rem; min-height: 28px; }

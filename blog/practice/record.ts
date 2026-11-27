@@ -1,102 +1,182 @@
-// Rehearse the recorder UI using the example board. All state belongs to this page.
+import { panBoard } from './pan-board';
+
 const practice = document.querySelector<HTMLElement>('.record-practice')!;
 const options = practice.querySelector<HTMLFieldSetElement>('fieldset')!;
 const tabAudio = options.querySelector<HTMLInputElement>('[name=tabAudio]')!;
-const microphone = options.querySelector<HTMLInputElement>('[name=mic]')!;
-const autoSave = options.querySelector<HTMLInputElement>('[name=media]')!;
+const mic = options.querySelector<HTMLInputElement>('[name=mic]')!;
+const canvas = practice.querySelector('canvas')!;
+const preview = practice.querySelector('video')!;
 const readout = practice.querySelector<HTMLElement>('.rec-readout')!;
 const feedback = practice.querySelector<HTMLElement>('[role=status]')!;
-const button = (action: string) => practice.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
-const start = button('start'), pause = button('pause'), stop = button('stop');
-const local = button('download'), media = button('media');
+const start = practice.querySelector<HTMLButtonElement>('[data-action=start]')!;
+const stop = practice.querySelector<HTMLButtonElement>('[data-action=stop]')!;
+const play = practice.querySelector<HTMLButtonElement>('[data-action=play]')!;
 const again = practice.querySelector<HTMLButtonElement>('.reset')!;
-let elapsed = 0, since = 0;
-let ticking = 0, pendingSave = 0;
-let audio = '';
+const board = panBoard(canvas);
 
-function paintTime() {
-  const seconds = Math.floor((elapsed + (since ? performance.now() - since : 0)) / 1000);
-  readout.textContent = `${since ? 'Recording' : 'Paused'} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+interface Take {
+  streams: MediaStream[];
+  mixer?: AudioContext;
+  recorder?: MediaRecorder;
+  timer?: number;
+}
+let active: Take | undefined;
+let previewURL = '';
+let boardReady = false;
+const supported = typeof MediaRecorder !== 'undefined' && typeof canvas.captureStream === 'function';
+
+function release(take: Take) {
+  clearInterval(take.timer);
+  for (const stream of take.streams) for (const track of stream.getTracks()) track.stop();
+  if (take.mixer && take.mixer.state !== 'closed') void take.mixer.close();
 }
 
-function reset() {
-  clearInterval(ticking);
-  clearTimeout(pendingSave);
-  pendingSave = since = elapsed = 0;
+function clearPreview() {
+  preview.pause();
+  preview.removeAttribute('src');
+  preview.load();
+  if (previewURL) URL.revokeObjectURL(previewURL);
+  previewURL = '';
+}
+
+function setup() {
+  clearPreview();
+  preview.hidden = play.hidden = again.hidden = stop.hidden = readout.hidden = true;
+  canvas.hidden = start.hidden = options.hidden = false;
+  start.disabled = !boardReady || !supported;
   options.disabled = false;
-  tabAudio.checked = microphone.checked = false;
-  autoSave.checked = true;
-  start.hidden = false;
-  pause.hidden = stop.hidden = local.hidden = media.hidden = again.hidden = readout.hidden = true;
-  pause.textContent = 'Pause';
-  local.disabled = media.disabled = false;
-  local.textContent = 'Save locally';
-  feedback.textContent = '';
+  play.textContent = 'Play preview';
+  board.paint();
 }
 
-function saveToMedia() {
-  pendingSave = 0;
-  media.textContent = 'Saved to Media';
-  media.disabled = true;
-  feedback.textContent = local.disabled ? 'You practiced saving both a local copy and a Media copy.'
-    : 'The practice take is now in simulated Media. You can also practice saving a local copy.';
-}
-
-start.addEventListener('click', () => {
-  audio = [tabAudio.checked && 'tab audio', microphone.checked && 'microphone'].filter(Boolean).join(' and ') || 'no audio';
-  options.disabled = true;
-  start.hidden = true;
-  pause.hidden = stop.hidden = readout.hidden = false;
-  since = performance.now();
-  paintTime();
-  ticking = window.setInterval(paintTime, 250);
-  feedback.textContent = `Practice recording started with ${audio}.`;
-  pause.focus();
-});
-pause.addEventListener('click', () => {
-  if (since) {
-    elapsed += performance.now() - since;
-    since = 0;
-    pause.textContent = 'Resume';
-    feedback.textContent = 'Practice recording paused.';
-  } else {
-    since = performance.now();
-    pause.textContent = 'Pause';
-    feedback.textContent = 'Practice recording resumed.';
+// Permissions can resolve after the reader has left the page.
+function own(take: Take, stream: MediaStream) {
+  take.streams.push(stream);
+  if (active !== take) {
+    for (const track of stream.getTracks()) track.stop();
+    throw new Error('Capture ended.');
   }
-  paintTime();
-});
+  return stream;
+}
+
+async function record() {
+  if (active || !boardReady || !supported) return;
+  const take: Take = { streams: [] };
+  active = take;
+  start.disabled = options.disabled = true;
+  let failed = false;
+  try {
+    const tracks: MediaStreamTrack[] = [];
+    if (tabAudio.checked) {
+      feedback.textContent = 'Choose this tab and enable its audio in the sharing picker.';
+      const tab = own(take, await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'browser' }, audio: true }));
+      const track = tab.getAudioTracks()[0];
+      if (!track) throw new Error('Tab audio wasn’t shared. Enable audio in the picker or uncheck Tab audio to continue.');
+      tracks.push(track);
+    }
+    if (mic.checked) {
+      feedback.textContent = 'Allow microphone access to include your narration.';
+      const voice = own(take, await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }));
+      const track = voice.getAudioTracks()[0];
+      if (!track) throw new Error('Microphone unavailable. Choose another input or uncheck Microphone.');
+      tracks.push(track);
+    }
+    const output = own(take, canvas.captureStream(20));
+    if (tracks.length === 1) output.addTrack(tracks[0]);
+    if (tracks.length === 2) {
+      const mixer = take.mixer = new AudioContext();
+      const mix = mixer.createMediaStreamDestination();
+      for (const track of tracks) mixer.createMediaStreamSource(new MediaStream([track])).connect(mix);
+      await mixer.resume();
+      if (active !== take) throw new Error('Capture ended.');
+      output.addTrack(mix.stream.getAudioTracks()[0]);
+    }
+
+    const recorder = take.recorder = new MediaRecorder(output);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onerror = () => { failed = true; if (recorder.state !== 'inactive') recorder.stop(); };
+    recorder.onstop = () => {
+      if (active !== take) return;
+      active = undefined;
+      release(take);
+      setup();
+      if (failed || !chunks.length) {
+        feedback.textContent = 'The recording could not be played. Try a new take.';
+        return;
+      }
+      const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0].type });
+      previewURL = URL.createObjectURL(blob);
+      preview.src = previewURL;
+      canvas.hidden = options.hidden = start.hidden = true;
+      preview.hidden = play.hidden = again.hidden = false;
+      feedback.textContent = 'Your preview is ready.';
+      play.focus({ preventScroll: true });
+    };
+    recorder.start(500);
+    start.hidden = true;
+    stop.disabled = false;
+    stop.hidden = readout.hidden = false;
+    canvas.focus({ preventScroll: true });
+    feedback.textContent = 'Recording. Drag the board or use the arrow keys to pan.';
+    const began = performance.now();
+    const frame = () => {
+      // Repaint stationary frames too so an unmoving board still produces a playable video.
+      board.paint();
+      const seconds = Math.floor((performance.now() - began) / 1000);
+      const label = `Recording · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+      if (readout.textContent !== label) readout.textContent = label;
+    };
+    frame();
+    take.timer = window.setInterval(frame, 50);
+  } catch (error) {
+    if (active !== take) return;
+    release(take);
+    active = undefined;
+    setup();
+    feedback.textContent = error instanceof DOMException && error.name === 'NotAllowedError'
+      ? 'Audio permission was declined. Try again or uncheck that audio source.'
+      : error instanceof Error ? error.message : 'Couldn’t start the recording.';
+  }
+}
+
+start.addEventListener('click', () => void record());
 stop.addEventListener('click', () => {
-  clearInterval(ticking);
-  pause.hidden = stop.hidden = readout.hidden = true;
-  local.hidden = media.hidden = again.hidden = false;
-  media.textContent = autoSave.checked ? 'Don’t save' : 'Save to Media';
-  feedback.textContent = autoSave.checked
-    ? 'Preview ready. Choose “Don’t save” within six seconds to skip the simulated Media save.'
-    : `Preview ready with ${audio}. Automatic Media save is off.`;
-  if (autoSave.checked) pendingSave = window.setTimeout(saveToMedia, 6000);
-  (autoSave.checked ? media : local).focus();
+  if (active?.recorder?.state !== 'recording') return;
+  stop.disabled = true;
+  active.recorder.stop();
 });
-media.addEventListener('click', () => {
-  if (!pendingSave) { saveToMedia(); return; }
-  clearTimeout(pendingSave);
-  pendingSave = 0;
-  media.textContent = 'Save to Media';
-  feedback.textContent = 'Automatic Media save cancelled. Save locally to keep just the practice download.';
-  local.focus();
+play.addEventListener('click', async () => {
+  if (!preview.paused) { preview.pause(); return; }
+  try {
+    if (preview.ended) preview.currentTime = 0;
+    await preview.play();
+  } catch { feedback.textContent = 'Playback failed. Try recording again.'; }
 });
-local.addEventListener('click', () => {
-  local.disabled = true;
-  local.textContent = 'Saved locally';
-  if (pendingSave) feedback.textContent = 'Local save practiced. The automatic Media save is still pending.';
-  else if (media.disabled) feedback.textContent = 'You practiced saving both a local copy and a Media copy.';
-  else feedback.textContent = microphone.checked
-    ? 'Done. You practiced a local-only take with narration.'
-    : 'Local-only save practiced. Try again with Microphone checked to include narration.';
-  (media.disabled ? again : media).focus();
+preview.addEventListener('play', () => { play.textContent = 'Pause preview'; });
+preview.addEventListener('pause', () => { play.textContent = preview.ended ? 'Replay preview' : 'Play preview'; });
+preview.addEventListener('ended', () => { play.textContent = 'Replay preview'; });
+preview.addEventListener('contextmenu', e => e.preventDefault());
+again.addEventListener('click', () => {
+  setup();
+  feedback.textContent = '';
+  start.focus();
 });
-again.addEventListener('click', () => { reset(); microphone.focus(); });
-window.addEventListener('pagehide', reset);
+window.addEventListener('pagehide', () => {
+  const take = active;
+  active = undefined;
+  if (take?.recorder?.state === 'recording') take.recorder.stop();
+  if (take) release(take);
+  setup();
+  feedback.textContent = '';
+});
+
 practice.hidden = false;
 document.querySelector<HTMLElement>('.practice-link')!.hidden = false;
-export {};
+tabAudio.disabled = !navigator.mediaDevices?.getDisplayMedia;
+mic.disabled = !navigator.mediaDevices?.getUserMedia;
+void board.ready.then(() => {
+  boardReady = true;
+  start.disabled = !supported;
+  if (!supported) feedback.textContent = 'To record a preview, open this guide in a browser with canvas recording support.';
+}).catch(() => { feedback.textContent = 'The practice board could not load. Reload the guide to try again.'; });
