@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Build a flowchart with Tab · Brainboard</title>
+    <meta name="description" content="A weekly zine needs a review before it goes to print. Build the main path first, then give the reviewer a second route for drafts that need work." />
+    <link rel="canonical" href="https://brainboard.ink/blog/connected-flowcharts/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/blog/blog.css" />
+  </head>
+  <body>
+    <header class="site-head">
+      <nav class="wrap" aria-label="Site navigation">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" />Brainboard</a>
+        <a class="section-link" href="/blog/">Blog</a>
+        <a class="updates-link" href="/changelog/">Changelog</a>
+        <a class="open-board" href="/">Open board</a>
+      </nav>
+    </header>
+    <main class="wrap article">
+      <a class="back" href="/blog/">All guides</a>
+      <article>
+        <header class="article-head">
+          <span class="category">Flowcharts</span>
+          <h1>Build a flowchart with Tab</h1>
+          <p class="lede">A weekly zine needs a review before it goes to print. Build the main path first, then give the reviewer a second route for drafts that need work.</p>
+        </header>
+        <div class="demo" role="region" aria-label="Step-through demo">
+        <section class="demo-slide">
+          <div class="demo-image"><img src="/blog/assets/flow-start.webp" width="1024" height="620" alt="A blue bubble labeled Draft the story, selected on the Friday edition board." /></div>
+          <h2>Name the first step</h2>
+          <p>Choose <strong>Bubble</strong> in the toolbar, click a blank spot, and type “Draft the story.” Press <kbd>Esc</kbd> to finish typing. The bubble stays selected. You can pick a color from its toolbar.</p>
+        </section>
+        <section class="demo-slide">
+          <div class="demo-image"><img src="/blog/assets/flow-next.webp" width="1024" height="620" alt="Three bubbles connected in sequence from Draft the story to Review the draft and Send to print." /></div>
+          <h2>Grow the main path</h2>
+          <p>With the first bubble selected, press <kbd>Tab</kbd>. Brainboard adds a connected bubble to the right and puts the cursor inside it. Type “Review the draft,” press <kbd>Esc</kbd>, then use <kbd>Tab</kbd> again to add “Send to print.”</p>
+        </section>
+        <section class="demo-slide">
+          <div class="demo-image"><img src="/blog/assets/flow-finish.webp" width="1024" height="620" alt="A second arrow from Review the draft leads down to an orange Request edits bubble." /></div>
+          <h2>Add a branch for edits</h2>
+          <p>Click “Review the draft” and press <kbd>Shift</kbd> + <kbd>Tab</kbd> to grow a bubble below it. Name it “Request edits.” Both outcomes now have an arrow from the review step.</p>
+        </section>
+          <div class="demo-controls" hidden>
+            <span class="position" role="status" aria-live="polite"></span>
+            <a class="full-size" target="_blank" rel="noopener">Full-size image</a>
+            <button type="button" data-previous>Previous</button>
+            <button type="button" data-next>Next</button>
+          </div>
+        </div>
+        <section class="after">
+          <h2>Working with a pointer?</h2>
+          <p>Hover over a bubble and drag one of its connection dots onto an empty part of the canvas to grow a connected bubble there. Drag the dot onto an existing shape to connect the two.</p>
+        </section>
+        <footer class="article-footer">
+          <a href="/">Open a blank board</a>
+          <a href="/blog/find-a-board/">Next guide · Find a board by a phrase</a>
+        </footer>
+      </article>
+    </main>
+    <script type="module" src="/blog/demo.ts"></script>
+  </body>
+</html>

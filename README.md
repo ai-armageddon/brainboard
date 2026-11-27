@@ -6,6 +6,8 @@ A minimal, near-infinite whiteboard for notes, images, sketches and flow charts.
 
 Live at **[brainboard.ink](https://brainboard.ink)**, or run your own: boards are plain JSON files on the server's disk.
 
+For hands-on demos, open **Blog and guides** in the board menu or visit `/blog/`. The first guides cover flowcharts, board search, and recording.
+
 ## Features
 
 - **Infinite canvas.** Pan and zoom freely. Paste or drop images, write sticky notes and text, and sketch with a pen.

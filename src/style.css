@@ -891,7 +891,8 @@ body:not(.ready) .panel { opacity: 0; }
   text-align: left;
   cursor: pointer;
 }
-#menu button:hover { background: var(--hover); }
+#menu .menu-blog { display: flex; align-items: center; min-height: 34px; padding: 0 10px; border-radius: var(--r-sm); color: var(--fg); font-size: 14px; text-decoration: none; }
+#menu .menu-blog:hover, #menu button:hover { background: var(--hover); }
 #menu button.danger { color: var(--danger); }
 #menu hr { flex: none; border: 0; height: 1px; background: var(--line-strong); margin: 7px 6px; }
 #menu .owner-only button { width: 100%; }

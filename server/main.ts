@@ -19,7 +19,7 @@ const PORT = Number(process.env.PORT ?? 5317);
 const SHARE = process.argv.includes('--share') || process.env.BRAINBOARD_SHARE === '1';
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
 
@@ -29,8 +29,15 @@ const server = http.createServer(async (req, res) => {
   let file = path.normalize(path.join(DIST, decodeURIComponent(url.pathname)));
   if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
   try {
-    if ((await fs.stat(file)).isDirectory()) file = path.join(file, 'index.html');
+    if ((await fs.stat(file)).isDirectory()) {
+      if ((url.pathname === '/blog' || url.pathname.startsWith('/blog/')) && !url.pathname.endsWith('/')) {
+        res.writeHead(308, { location: url.pathname + '/' + url.search }).end();
+        return;
+      }
+      file = path.join(file, 'index.html');
+    }
   } catch {
+    if (url.pathname.startsWith('/blog/')) { res.writeHead(404).end('Blog page not found'); return; }
     file = path.join(DIST, 'index.html');
   }
   try {
