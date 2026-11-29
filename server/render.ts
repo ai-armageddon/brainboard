@@ -64,7 +64,8 @@ async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme]): Promise<string
     }
     case 'text': {
       const lh = it.fs * 1.25;
-      return textBlock(it.text.split('\n'), it.x + it.fs * 0.15, it.y + it.fs * 1.0, it.fs, lh, P.ink[it.color], 'start', 500, it);
+      const lines = it.boxed ? wrapLines(it.text, it.fs, it.w - it.fs * 0.3) : it.text.split('\n');
+      return textBlock(lines, it.x + it.fs * 0.15, it.y + it.fs * 1.0, it.fs, lh, P.ink[it.color], 'start', 500, it);
     }
     case 'shape': {
       const sw = it.fs / 8, lh = it.fs * 1.38;

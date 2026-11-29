@@ -13,6 +13,7 @@ const itemsLayer = q<HTMLDivElement>('#items');
 const edgesSvg = q<SVGSVGElement>('#edges');
 const labelsLayer = q<HTMLDivElement>('#labels');
 const selbox = q<HTMLDivElement>('#selbox');
+const resizeReadout = q<HTMLSpanElement>('#selbox .resize-readout');
 const cornerHandle = q<HTMLDivElement>('#selbox .corner-handle');
 export const live = {
   stroke: q<SVGPathElement>('#live .live-stroke'),
@@ -96,6 +97,11 @@ function updateNodeEl(el: NodeEl, it: NodeItem, z: number) {
   if ('fs' in it) st.fontSize = `${it.fs}px`;
 
   switch (it.type) {
+    case 'text':
+      el.classList.toggle('boxed', !!it.boxed);
+      st.width = it.boxed ? `${it.w}px` : '';
+      st.minHeight = it.boxed ? `${it.h}px` : '';
+      break;
     case 'note':
       st.width = `${it.w}px`;
       st.minHeight = `${it.h}px`;
@@ -220,6 +226,7 @@ function renderSelection(map: Map<string, Item>) {
   if (nodes.length) {
     const b = unionBox(nodes);
     selBounds = b;
+    if (selbox.classList.contains('resizing')) resizeReadout.textContent = `${Math.round(b.w)} × ${Math.round(b.h)}`;
     selbox.style.display = 'block';
     selbox.style.transform = `translate(${b.x}px,${b.y}px)`;
     selbox.style.width = `${b.w}px`;
@@ -266,7 +273,7 @@ export function render() {
     if (it.type !== 'note' && it.type !== 'text') continue;
     const el = els.get(it.id)!;
     const w = el.offsetWidth, h = el.offsetHeight;
-    const widthChanged = it.type === 'text' && w && Math.abs(w - it.w) > 0.5;
+    const widthChanged = it.type === 'text' && !it.boxed && w && Math.abs(w - it.w) > 0.5;
     const heightChanged = h && Math.abs(h - it.h) > 0.5;
     if (widthChanged || heightChanged) {
       const before = itemKey(it);

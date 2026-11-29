@@ -1,5 +1,5 @@
 import { S, changed, checkpoint, getItem, isBrushTool, redo, requestRender, undo } from './state';
-import { cornerRadius, type Box, type ImageItem, type Item, type NodeItem, type StrokeItem, type Tool } from './types';
+import { cornerRadius, type Box, type ImageItem, type Item, type NodeItem, type Pt, type StrokeItem, type Tool } from './types';
 import { applyCamera, live, marquee, nodeElOf, viewport } from './render';
 import {
   addImages, bumpFont, canEditText, createNode, createSibling, formatSelection, defaultSize, deleteSelection, duplicateSelection,
@@ -29,7 +29,7 @@ type Drag =
   | { kind: 'move'; sx: number; sy: number; started: boolean; orig: Map<string, { x: number; y: number }>; clickId: string; wasSelected: boolean; shift: boolean }
   | { kind: 'marquee'; sx: number; sy: number; base: Set<string> }
   | { kind: 'corners'; id: string }
-  | { kind: 'resize'; corner: string; start: Box; origs: Map<string, NodeItem> ; lock: boolean }
+  | { kind: 'resize'; corner: string; start: Box; down: Pt; origs: Map<string, NodeItem>; lock: boolean; minHeight: number; match?: HTMLElement }
   | {
     kind: 'draw'; pts: number[]; id: string; size: number; color: StrokeItem['color'];
     /** beauty mode: steadied input, tapered ink, shapes snap */
@@ -207,7 +207,26 @@ function beginResize(corner: string, e: PointerEvent) {
   checkpoint();
   const origs = new Map(nodes.map((n) => [n.id, structuredClone(n)]));
   const lock = nodes.length > 1 || nodes.some((n) => n.type === 'image' || n.type === 'text' || n.type === 'stroke');
-  begin({ kind: 'resize', corner, start: unionBox(nodes), origs, lock }, e);
+  const start = unionBox(nodes);
+  // Keep the opposite edge anchored when a note or text box reaches its content height.
+  let minHeight = 12 / S.cam.z;
+  if (corner === 'n' || corner === 's') {
+    for (const n of nodes) {
+      if ((n.type !== 'text' && n.type !== 'note') || !n.h) continue;
+      const el = nodeElOf(n.id);
+      const content = el?.querySelector<HTMLElement>('.txt');
+      if (!el || !content) continue;
+      const style = getComputedStyle(el);
+      const height = content.offsetHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      minHeight = Math.max(minHeight, Math.min(n.h, height) * start.h / n.h);
+    }
+  }
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  const down = screenToWorld(e.clientX, e.clientY);
+  begin({ kind: 'resize', corner, start, down, origs, lock, minHeight }, e);
+  document.getElementById('selbox')!.classList.add('resizing');
+  requestRender();
   setBusy(true);
 }
 
@@ -370,20 +389,51 @@ function onMove(e: PointerEvent) {
   }
 }
 
-function doResize(d: Extract<Drag, { kind: 'resize' }>, p: { x: number; y: number }, shift: boolean) {
+type ResizeDrag = Extract<Drag, { kind: 'resize' }>;
+
+/** Prefer a nearby item's dimension within 8 screen pixels, then use 24-unit size increments. */
+function snapSize(d: ResizeDrag, box: Box, axis: 'w' | 'h', min: number) {
+  const reach = 120 / S.cam.z;
+  const vicinity = { x: box.x - reach, y: box.y - reach, w: box.w + reach * 2, h: box.h + reach * 2 };
+  let match: NodeItem | undefined;
+  let closest = 8 / S.cam.z;
+  for (const it of S.items) {
+    if (!isNode(it) || d.origs.has(it.id) || it[axis] < min || !intersects(vicinity, it)) continue;
+    const gap = Math.abs(it[axis] - box[axis]);
+    if (gap <= closest) { match = it; closest = gap; }
+  }
+  d.match = match && nodeElOf(match.id);
+  d.match?.classList.add('size-match');
+  return match?.[axis] ?? Math.max(Math.ceil(min / 24), Math.round(box[axis] / 24)) * 24;
+}
+
+function finishResize(d: ResizeDrag) {
+  d.match?.classList.remove('size-match');
+  document.getElementById('selbox')!.classList.remove('resizing');
+}
+
+function doResize(d: ResizeDrag, p: Pt, shift: boolean) {
   const s = d.start;
   const min = 12 / S.cam.z;
-  let x0 = s.x, y0 = s.y, x1 = s.x + s.w, y1 = s.y + s.h;
   const west = d.corner.includes('w'), north = d.corner.includes('n');
-  if (west) x0 = Math.min(p.x, x1 - min); else x1 = Math.max(p.x, x0 + min);
-  if (north) y0 = Math.min(p.y, y1 - min); else y1 = Math.max(p.y, y0 + min);
-  let sx = (x1 - x0) / (s.w || 1), sy = (y1 - y0) / (s.h || 1);
-  if (d.lock !== shift) {
-    const k = Math.max(sx, sy);
-    sx = sy = k;
-    if (west) x0 = x1 - s.w * k; else x1 = x0 + s.w * k;
-    if (north) y0 = y1 - s.h * k; else y1 = y0 + s.h * k;
+  const horizontal = west || d.corner.includes('e');
+  const vertical = north || d.corner.includes('s');
+  const side = !(horizontal && vertical);
+  const dx = p.x - d.down.x, dy = p.y - d.down.y;
+  let w = horizontal ? Math.max(min, s.w + (west ? -dx : dx)) : s.w;
+  let h = vertical ? Math.max(d.minHeight, s.h + (north ? -dy : dy)) : s.h;
+  d.match?.classList.remove('size-match');
+  d.match = undefined;
+  if (side && shift) {
+    const box = { x: west ? s.x + s.w - w : s.x, y: north ? s.y + s.h - h : s.y, w, h };
+    if (horizontal) w = snapSize(d, box, 'w', min);
+    else h = snapSize(d, box, 'h', d.minHeight);
   }
+  let sx = horizontal ? w / (s.w || 1) : 1;
+  let sy = vertical ? h / (s.h || 1) : 1;
+  if (!side && d.lock !== shift) sx = sy = Math.max(sx, sy);
+  const x0 = west ? s.x + s.w * (1 - sx) : s.x;
+  const y0 = north ? s.y + s.h * (1 - sy) : s.y;
   const multi = d.origs.size > 1;
   for (const [id, o] of d.origs) {
     const it = getItem(id) as NodeItem | undefined;
@@ -393,8 +443,12 @@ function doResize(d: Extract<Drag, { kind: 'resize' }>, p: { x: number; y: numbe
     it.w = o.w * sx;
     it.h = o.h * sy;
     if (it.type === 'stroke' && o.type === 'stroke') resizeStroke(it, o, sx, sy);
-    if (it.type === 'text' && o.type === 'text') it.fs = o.fs * sx;
-    else if (multi && 'fs' in it && 'fs' in o) it.fs = o.fs * Math.min(sx, sy);
+    if (side && it.type === 'text' && o.type === 'text') {
+      if (o.boxed || sx !== 1 || sy !== 1) it.boxed = true;
+      else delete it.boxed;
+    }
+    if (!side && it.type === 'text' && o.type === 'text') it.fs = o.fs * sx;
+    else if (!side && multi && 'fs' in it && 'fs' in o) it.fs = o.fs * Math.min(sx, sy);
   }
   changed();
 }
@@ -449,6 +503,7 @@ function dropDrag(e: PointerEvent) {
   viewport.classList.remove('panning');
   const brief = e.timeStamp - dragSince < 400;
   switch (d.kind) {
+    case 'resize': finishResize(d); break;
     case 'draw': {
       clearTimeout(d.hold);
       live.stroke.style.removeProperty('opacity');
@@ -503,6 +558,7 @@ function onUp(e: PointerEvent) {
   const p = screenToWorld(e.clientX, e.clientY);
 
   switch (d.kind) {
+    case 'resize': finishResize(d); break;
     case 'erase':
       if (e.type === 'pointerup' && (d.last.x !== p.x || d.last.y !== p.y)) eraseAlong(d, p);
       break;
@@ -680,6 +736,10 @@ const TOOL_KEYS: Record<string, Tool> = {
 };
 
 function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Shift' && drag?.kind === 'resize' && !e.repeat) {
+    doResize(drag, screenToWorld(pointer.x, pointer.y), true);
+    return;
+  }
   const mod = e.metaKey || e.ctrlKey;
   if (e.key === PAN_KEY && !S.editing) viewport.classList.add('panmod');
 
@@ -812,6 +872,7 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 function onKeyUp(e: KeyboardEvent) {
+  if (e.key === 'Shift' && drag?.kind === 'resize') doResize(drag, screenToWorld(pointer.x, pointer.y), false);
   if (e.key === PAN_KEY || !panModifier(e)) viewport.classList.remove('panmod');
   if (e.key === ' ') {
     S.space = false;

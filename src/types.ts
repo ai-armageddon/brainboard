@@ -32,7 +32,7 @@ export const FONTS = {
 export type FontKey = keyof typeof FONTS;
 
 export interface NoteItem extends Base, FormattedText { type: 'note'; text: string; color: ColorKey; fs: number }
-export interface TextItem extends Base, FormattedText { type: 'text'; text: string; color: ColorKey; fs: number }
+export interface TextItem extends Base, FormattedText { type: 'text'; text: string; color: ColorKey; fs: number; boxed?: true }
 export interface ShapeItem extends Base, FormattedText { type: 'shape'; shape: ShapeKind; text: string; color: ColorKey; fs: number }
 /** `round` is the corner radius as a share of the shorter side: 0 square, 0.5 fully rounded. */
 export interface ImageItem extends Base { type: 'image'; blob: string; round?: number }
