@@ -2942,3 +2942,38 @@ body.recording.rec-nogrid #viewport { background-image: none !important; }
 #search-results strong { font: 550 14px var(--font); }
 #search-results small, .search-status { color: var(--fg-2); font: 12px var(--font); }
 .search-status { margin: 0; padding: 12px 16px; }
+
+.home-body[hidden], .home-top[hidden], .friend-invite[hidden], #inviter-nav[hidden] { display: none; }
+.home-nav { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.home-nav button { background: none; border: 0; padding: 8px 12px; color: var(--fg-2); font: inherit; cursor: pointer; }
+.home-nav button[aria-current="page"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
+.friend-row, .friend-profile { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.friend-row .avatar { --c: #596b82; flex: none; }
+.friend-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.friend-name small { display: block; color: var(--fg-3); font-size: 11px; }
+.friend-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.friend-profile { flex-wrap: wrap; }
+.friend-profile h3 { flex: 1; margin: 0; }
+.friends-results > .link-btn { align-self: flex-start; }
+
+#contributor-dots { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
+.contributor-dot {
+  position: absolute; width: 18px; height: 18px; padding: 0; border: 0; background: transparent;
+  transform-origin: top left; transform: scale(var(--iz)) translate(-20px, 2px);
+  pointer-events: auto; cursor: help; color: var(--fg); font: 500 12px/1.4 var(--font);
+}
+.contributor-dot.on-edge { transform: scale(var(--iz)) translate(4px, -20px); }
+.contributor-dot::before {
+  content: ''; display: block; margin: auto; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--contributor-color); box-shadow: 0 0 0 1.5px var(--bg), 0 1px 4px #0004;
+}
+.contributor-dot:is(:hover, :focus) { z-index: 1; }
+.contributor-dot:is(:hover, :focus)::after {
+  content: attr(aria-label); position: absolute; left: 15px; top: 14px; width: max-content;
+  max-width: min(240px, 45vw); padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg); color: var(--fg); box-shadow: 0 2px 8px #0002; text-align: left;
+  white-space: pre-line; overflow-wrap: anywhere; pointer-events: none;
+}
+.contributor-dot.opens-left::after { left: auto; right: 15px; }
+.contributor-dot.opens-up::after { top: auto; bottom: 14px; }
+body.busy .contributor-dot, #viewport:not([data-tool="select"]):not([data-tool="hand"]) .contributor-dot { pointer-events: none; }

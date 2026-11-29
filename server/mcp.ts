@@ -16,6 +16,10 @@ import { imageForModel, renderBoard } from './render.ts';
 import type { ImageItem } from '../src/types.ts';
 import metadata from '../package.json' with { type: 'json' };
 
+function editItems(id: string, change: Parameters<typeof updateBoard>[1]) {
+  return updateBoard(id, change, { name: 'AI agent', color: '#657690' });
+}
+
 const server = new McpServer(
   { name: 'brainboard', title: 'Brainboard', version: metadata.version },
   {
@@ -128,7 +132,7 @@ server.registerTool('add_items', {
 }, guard(async ({ board, items, direction }) => {
   const target = await resolveBoard(board);
   let added: ReturnType<typeof addItems> = [];
-  await updateBoard(target.id, (b) => { added = addItems(b, items as AddSpec[], direction); });
+  await editItems(target.id, (b) => { added = addItems(b, items as AddSpec[], direction); });
   return ok(`Added ${added.length} item${added.length === 1 ? '' : 's'} to "${target.name}":\n` +
     added.map((a) => `- ${a.ref ? `${a.ref} → ` : ''}[${a.id}] ${a.summary}`).join('\n'));
 }));
@@ -154,7 +158,7 @@ server.registerTool('update_items', {
 }, guard(async ({ board, updates }) => {
   const target = await resolveBoard(board);
   let done: string[] = [];
-  await updateBoard(target.id, (b) => { done = updateItems(b, updates); });
+  await editItems(target.id, (b) => { done = updateItems(b, updates); });
   return ok(`Updated on "${target.name}":\n${done.map((d) => `- ${d}`).join('\n')}`);
 }));
 
@@ -166,7 +170,7 @@ server.registerTool('delete_items', {
 }, guard(async ({ board, item_ids }) => {
   const target = await resolveBoard(board);
   let r = { removed: 0, edges: 0 };
-  await updateBoard(target.id, (b) => { r = deleteItems(b, item_ids); });
+  await editItems(target.id, (b) => { r = deleteItems(b, item_ids); });
   return ok(`Deleted ${r.removed} item${r.removed === 1 ? '' : 's'}${r.edges ? ` and ${r.edges} attached arrow${r.edges === 1 ? '' : 's'}` : ''} from "${target.name}". The user can undo this in the app.`);
 }));
 
@@ -208,7 +212,7 @@ server.registerTool('add_image', {
 
   const target = await resolveBoard(a.board);
   let summary = '';
-  await updateBoard(target.id, (b) => {
+  await editItems(target.id, (b) => {
     // Reuse the auto-layout by placing a stand-in note of the same size, then swapping in the image.
     const hasPos = typeof a.x === 'number' && typeof a.y === 'number';
     const [placed] = addItems(b, [{ type: 'note', text: '', w, h, x: a.x, y: a.y, near: hasPos ? undefined : a.near }]);
@@ -232,7 +236,7 @@ server.registerTool('create_board', {
 }, guard(async ({ name, items, direction }) => {
   const b = await createBoard(name);
   let added: ReturnType<typeof addItems> = [];
-  if (items?.length) await updateBoard(b.id, (bb) => { added = addItems(bb, items as AddSpec[], direction); });
+  if (items?.length) await editItems(b.id, (bb) => { added = addItems(bb, items as AddSpec[], direction); });
   return ok(`Created "${b.name}" (id ${b.id})${added.length ? ` with ${added.length} items:\n${added.map((x) => `- ${x.ref ? `${x.ref} → ` : ''}[${x.id}] ${x.summary}`).join('\n')}` : '.'}\nIt is open at http://localhost:5317/#${b.id} while the app is running.`);
 }));
 

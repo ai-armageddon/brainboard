@@ -293,7 +293,13 @@ export function toggleShortcuts(force?: boolean) {
 
 // ---------------------------------------------------------------- build
 
+function updateContributorDotToggle() {
+  $('contributor-dots-label').textContent = S.contributorDots ? 'On' : 'Off';
+  menu.querySelector('[data-action="contributor-dots"]')!.setAttribute('aria-checked', String(S.contributorDots));
+}
+
 export function buildUI() {
+  updateContributorDotToggle();
   initReleaseNotes();
   // ⌘Z, ⌥N… read Ctrl+Z, Alt+N… on Windows and Linux.
   localizeKeys();
@@ -424,6 +430,12 @@ export function buildUI() {
       case 'screenshot': openScreenshot(); break;
       case 'media': openMedia(undefined, openScreenshot); break;
       case 'import': fileBoard.click(); break;
+      case 'contributor-dots':
+        S.contributorDots = !S.contributorDots;
+        updateContributorDotToggle();
+        savePrefs();
+        requestRender();
+        break;
       case 'theme': {
         const order: Theme[] = ['auto', 'light', 'dark'];
         applyTheme(order[(order.indexOf(getTheme()) + 1) % 3]);
@@ -437,6 +449,7 @@ export function buildUI() {
       case 'account': if (account.user) void signOut(); else openAuth('signin'); break;
       case 'clear': clearBoard(); break;
       case 'new-board': void newBoard(); break;
+      case 'friends': openHome('friends'); break;
       case 'home': openHome(); break;
       case 'rename': startRename(); break;
       case 'delete-board': void deleteCurrentBoard(); break;

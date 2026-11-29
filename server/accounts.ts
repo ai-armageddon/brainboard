@@ -63,6 +63,14 @@ export const publicUser = (u: User) => ({
 });
 
 export const getUser = (id: string) => users.get(id) ?? null;
+export function searchAccounts(me: string, query: string) {
+  const name = cleanName(query).toLowerCase();
+  if (!name) return [];
+  return [...users.values()].filter(u => u.id !== me && (u.name.toLowerCase().includes(name) || u.id === query))
+    .sort((a, b) => Number(b.id === query) - Number(a.id === query) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .slice(0, 25);
+}
+
 export const userByEmail = (email: string) => [...users.values()].find((u) => u.email === email) ?? null;
 
 export function userByPasskey(credId: string): { user: User; passkey: Passkey } | null {

@@ -1,5 +1,6 @@
 // The boards screen: what's live now, what you opened recently, what was shared with you, and all your boards.
 // It only ever lists boards you own or that were shared with you (a link you opened, or an invite to your account).
+import { initFriends, showFriends } from './friends';
 import { avatarFace } from './avatar';
 import { account, api, boardCallCount, events, session, type BoardMeta, type LivePerson, type SharedBoard } from './net';
 import { navigateToBoard, openedAt } from './boards';
@@ -186,10 +187,18 @@ function go(id: string, kind: string) {
   if (board) navigateToBoard(board.id, board.name, 'token' in board ? board.token : undefined);
 }
 
-export function openHome() {
+export function openHome(page: 'boards' | 'friends' = 'boards') {
   closePopovers();
   const el = $('home');
   el.hidden = false;
+  clearInterval(refreshTimer);
+  el.querySelector<HTMLElement>('.home-body')!.hidden = page !== 'boards';
+  $('friends-body').hidden = page !== 'friends';
+  $('home-title').textContent = page === 'friends' ? 'Friends' : 'Boards';
+  for (const tab of el.querySelectorAll<HTMLElement>('[data-page]')) {
+    tab.setAttribute('aria-current', tab.dataset.page === page ? 'page' : 'false');
+  }
+  if (page === 'friends') return showFriends();
   query = '';
   const input = el.querySelector<HTMLInputElement>('.home-search')!;
   input.value = '';
@@ -207,6 +216,7 @@ export function closeHome() {
 
 export function initHome() {
   const el = $('home');
+  initFriends();
   events.addEventListener('peers', () => {
     if (!el.hidden) render();
     if (!$('menu').hidden) renderRecentBoards();
@@ -235,6 +245,9 @@ export function initHome() {
   el.addEventListener('click', (e) => {
     const t = e.target as Element;
     if (t === el || t.closest('.close')) return closeHome();
+    const tab = t.closest<HTMLElement>('[data-page]');
+    if (tab) return openHome(tab.dataset.page === 'friends' ? 'friends' : 'boards');
+    if (t.closest('#friends-body')) return;
     if (t.closest('.home-new')) { closeHome(); void newBoard(); return; }
     const b = t.closest<HTMLElement>('[data-id]');
     if (b) go(b.dataset.id!, b.dataset.kind!);
@@ -250,7 +263,7 @@ export function initHome() {
     if (first) go(first.dataset.id!, first.dataset.kind!);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !el.hidden) { e.preventDefault(); closeHome(); return; }
+    if (e.key === 'Escape' && !el.hidden && !document.querySelector('.auth-backdrop')) { e.preventDefault(); closeHome(); return; }
     // ⌥B: boards
     if (e.altKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyB') {
       const typing = (e.target as HTMLElement).closest?.('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]');

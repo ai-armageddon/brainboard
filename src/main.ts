@@ -3,6 +3,7 @@ import '@fontsource-variable/geist-mono';
 import './style.css';
 import { paintLogos } from './brand';
 import { initVim } from './vim';
+import { setInviter } from './friends';
 import { initAccount } from './account';
 import { initVoice } from './voice';
 import { startFirstTour, tourSeen } from './tour';
@@ -101,6 +102,7 @@ async function main() {
       showOverlay('invalid');
       return;
     }
+    setInviter(details.ownerId ?? null);
     showOverlay('join', () => openBoard(hashId), undefined, details);
     return;
   }

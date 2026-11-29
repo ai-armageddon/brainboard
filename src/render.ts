@@ -1,8 +1,9 @@
 import { S, setRenderer, scheduleSave } from './state';
 import { cornerRadius, type Box, type Item, type NodeItem } from './types';
 import { edgeGeom, shapePath, inkPath, unionBox } from './geometry';
+import { renderContributorDots } from './contributor-dots';
 import { drawText } from './format';
-import { imageUrl } from './net';
+import { imageUrl, itemKey, noteMeasurement } from './net';
 
 const q = <T extends Element>(sel: string) => document.querySelector(sel) as T;
 export const viewport = q<HTMLDivElement>('#viewport');
@@ -265,12 +266,20 @@ export function render() {
     if (it.type !== 'note' && it.type !== 'text') continue;
     const el = els.get(it.id)!;
     const w = el.offsetWidth, h = el.offsetHeight;
-    if (it.type === 'text' && w && Math.abs(w - it.w) > 0.5) { it.w = w; resized = true; }
-    if (h && Math.abs(h - it.h) > 0.5) { it.h = h; resized = true; }
+    const widthChanged = it.type === 'text' && w && Math.abs(w - it.w) > 0.5;
+    const heightChanged = h && Math.abs(h - it.h) > 0.5;
+    if (widthChanged || heightChanged) {
+      const before = itemKey(it);
+      if (widthChanged) it.w = w;
+      if (heightChanged) it.h = h;
+      noteMeasurement(it, before);
+      resized = true;
+    }
   }
   if (resized) scheduleSave();
 
   renderEdges(map);
+  renderContributorDots(edgeMids);
   renderSelection(map);
   hooks.afterRender();
 }

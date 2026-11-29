@@ -1,6 +1,7 @@
 // Live rooms over WebSocket: item-level sync, presence, presenting, and per-board settings.
 // The in-memory room is authoritative while people are connected; it is written to disk shortly
 // after each change. Writes from other processes (the MCP server) are merged in via a file watcher.
+import { creditEdits, getCredit, setCredit } from './item-credits.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { watch, type FSWatcher } from 'node:fs';
@@ -15,7 +16,7 @@ import { getSharing, inviteRole, noteInviteUse, revokeInvite, setSettings } from
 import { applyOps, diffItems, validOp } from '../src/ops.ts';
 import {
   MAX_VIEWS, cleanBrowserEvent, cleanView, type BoardSettings, type BrowserAction, type BrowserState, type ClientMsg, type LivePerson,
-  type Op, type PeerInfo, type Presence, type Role, type ServerMsg,
+  type CreditChange, type ItemCredit, type Op, type PeerInfo, type Presence, type Role, type ServerMsg,
 } from '../src/protocol.ts';
 import { BROWSE_ENABLED, browseKey, endBrowse, resolveAddress } from './browse.ts';
 import { COLORS, type Item } from '../src/types.ts';
@@ -41,6 +42,7 @@ interface Room {
   known: Map<string, string>;
   knownOrder: string[];
   writtenRev: number;
+  removedCredits: Map<string, ItemCredit>;
   dirty: boolean;
   timer: NodeJS.Timeout | null;
   clients: Set<Client>;
@@ -67,7 +69,7 @@ function getRoom(id: string): Promise<Room | null> {
       const s = snapshot(board.items);
       const sharing = await getSharing(id);
       return {
-        id, board, known: s.known, knownOrder: s.order, writtenRev: board.rev, dirty: false, timer: null,
+        id, board, removedCredits: new Map(), known: s.known, knownOrder: s.order, writtenRev: board.rev, dirty: false, timer: null,
         clients: new Set(), presenter: null, settings: { ...sharing.settings }, browser: null, dead: false,
       };
     })();
@@ -133,8 +135,17 @@ async function onFileChange(id: string) {
     broadcast(room, { t: 'views', views });
   }
   if (ops.length) {
+    const changes: CreditChange[] = [];
+    for (const op of ops) {
+      if (op.k === 'order') continue;
+      const id = op.k === 'put' ? op.item.id : op.id;
+      const credit = op.k === 'put' ? getCredit(b, id) ?? null : null;
+      setCredit(room.board, id, credit);
+      changes.push([id, credit]);
+    }
     room.board.items = applyOps(room.board.items, ops);
     broadcast(room, { t: 'ops', ops, from: 'agent' });
+    if (changes.length) broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
   }
   if (room.dirty) schedulePersist(room);
 }
@@ -359,9 +370,12 @@ async function handle(room: Room, c: Client, raw: string) {
       if (!Array.isArray(m.ops)) return;
       const ops = m.ops.filter(validOp) as Op[];
       if (ops.length) {
+        const changes = creditEdits(room.board, room.board.items, ops, { name: c.name, color: c.color }, room.removedCredits);
+        if (!c.identity.owner && changes.length) room.board.collaborative = true;
         room.board.items = applyOps(room.board.items, ops);
         schedulePersist(room);
         broadcast(room, { t: 'ops', ops, from: c.id }, c);
+        if (changes.length) broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
       }
       send(c, { t: 'ack', seq: m.seq });
       return;
@@ -478,9 +492,10 @@ async function handle(room: Room, c: Client, raw: string) {
       if (!target || target.identity.owner) return;
       // Retire their link too, or they could simply reload and walk back in.
       const token = target.identity.token;
-      await revokeInvite(room.id, token);
+      const publicViewer = (await getSharing(room.id)).publicInvite?.token === token;
+      if (!publicViewer) await revokeInvite(room.id, token);
       for (const o of room.clients) {
-        if (o.identity.token !== token) continue;
+        if (publicViewer ? o !== target : o.identity.token !== token) continue;
         send(o, { t: 'error', msg: 'The owner removed you from this board.' });
         o.ws.close(4403, 'removed');
       }
@@ -510,7 +525,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
   send(c, {
     t: 'welcome',
     you: info(room, c, false),
-    board: { id: room.id, name: room.board.name, items: room.board.items, views: room.board.views ?? [] },
+    board: { id: room.id, name: room.board.name, items: room.board.items, views: room.board.views ?? [], itemCredits: room.board.itemCredits, collaborative: room.board.collaborative },
     peers: [...room.clients].filter((o) => o !== c).map((o) => info(room, o)),
     presenter: room.presenter,
     settings: room.settings,

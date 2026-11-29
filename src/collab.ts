@@ -250,11 +250,11 @@ function openPeerPop(anchor: HTMLElement, id: string) {
       if (!b) return;
       if (b.dataset.act === 'kick' && !armed) {
         armed = true;
-        b.querySelector('span')!.innerHTML = 'Click again to remove<small>Their invite link stops working</small>';
+        b.querySelector('span')!.textContent = 'Click again to remove';
         return;
       }
       if (b.dataset.act === 'follow') follow(following === p.id ? null : p.id);
-      if (b.dataset.act === 'kick') { kick(p.id); toast(`Removed ${p.name}. Their link no longer works`); }
+      if (b.dataset.act === 'kick') { kick(p.id); toast(`Removed ${p.name} from this session`); }
       if (b.dataset.act === 'mute') { mute(p); toast(`Muted ${p.name}`); }
       pop.hidden = true;
     };
@@ -291,13 +291,14 @@ async function openShare() {
     try { saved = localStorage.getItem(linkBaseKey) ?? ''; } catch { /* ignore */ }
     const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
     linkBase = net.hosted ? (net.publicUrl ?? location.origin) : saved || (local && net.lanUrls[0]) || location.origin;
-    renderShare(sharing.invites, net);
+    renderShare(sharing, net, boardId);
   } catch (err) {
     body.innerHTML = `<p class="muted">Couldn’t load sharing settings: ${esc((err as Error).message)}</p>`;
   }
 }
 
-function renderShare(invites: Invite[], net: { lan: boolean; lanUrls: string[]; hosted: boolean }) {
+function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { lan: boolean; lanUrls: string[]; hosted: boolean }, boardId: string) {
+  const { invites, publicToken } = sharing;
   const body = $('share').querySelector<HTMLElement>('.share-body')!;
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(linkBase).hostname);
   const reachNote = net.hosted ? '' : !net.lan && (local || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))
@@ -314,11 +315,19 @@ function renderShare(invites: Invite[], net: { lan: boolean; lanUrls: string[]; 
         <input name="email" type="email" maxlength="200" placeholder="Their email (optional)" aria-label="Their email" />
         <button class="primary" type="submit">${icon('link', 16)} Create link</button>
       </form>
+      <form class="invite-form friend-invite" hidden>
+        <select name="friend" aria-label="Choose a friend" required></select>
+        <select name="role" aria-label="Friend permission"><option value="viewer">Can view</option><option value="editor">Can edit</option></select>
+        <button class="primary">Share with friend</button>
+      </form>
       <label class="field base" ${net.hosted ? 'hidden' : ''}><span>Link address</span>
         <input name="base" list="base-options" value="${esc(linkBase)}" spellcheck="false" />
         <datalist id="base-options">${[...net.lanUrls, location.origin].map((u) => `<option value="${esc(u)}">`).join('')}</datalist>
       </label>
     </section>
+    ${sharing.canPublish ? `<section><h3>Public board</h3>
+      <label class="toggle"><input type="checkbox" data-public ${publicToken ? 'checked' : ''}><span><b>List on my profile</b><em>Friends can find this board. Anyone with its public link can view it.</em></span></label>
+      ${publicToken ? '<button class="link-btn" data-public-copy>Copy public link</button>' : ''}</section>` : ''}
     <section>
       <h3>People <span class="count">${invites.length + 1}</span></h3>
       <div class="members"></div>
@@ -333,7 +342,35 @@ function renderShare(invites: Invite[], net: { lan: boolean; lanUrls: string[]; 
     </section>
 `;
 
-  const reload = async () => renderShare((await api.sharing(session.boardId!)).invites, net);
+  const reload = async () => renderShare(await api.sharing(boardId), net, boardId);
+  const toggle = body.querySelector<HTMLInputElement>('[data-public]');
+  toggle?.addEventListener('change', async () => {
+    toggle.disabled = true;
+    try { await api.visibility(boardId, toggle.checked); await reload(); }
+    catch (err) { toggle.checked = !!publicToken; toast((err as Error).message); }
+    finally { toggle.disabled = false; }
+  });
+  body.querySelector('[data-public-copy]')?.addEventListener('click', () => void copy(`${linkBase.replace(/\/+$/, '')}/?invite=${encodeURIComponent(publicToken!)}#${boardId}`));
+  const form = body.querySelector<HTMLFormElement>('.friend-invite')!;
+  if (account.user) void api.friends().then(people => {
+    const friends = people.filter(p => p.status === 'friends');
+    const select = form.elements.namedItem('friend') as HTMLSelectElement;
+    select.add(new Option('Choose a friend', ''));
+    for (const friend of friends) select.add(new Option(friend.name, friend.id));
+    form.hidden = !friends.length;
+  }).catch(err => toast(err.message));
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const data = new FormData(form);
+    const submit = form.querySelector('button')!;
+    submit.disabled = true;
+    try {
+      const inv = await api.createInvite(boardId, data.get('role') === 'editor' ? 'editor' : 'viewer', '', '', String(data.get('friend')));
+      toast(`Shared with ${inv.account?.name ?? 'your friend'}`);
+      await reload();
+    } catch (err) { toast((err as Error).message); }
+    finally { submit.disabled = false; }
+  });
   renderMembers(invites);
 
   body.querySelector<HTMLFormElement>('.invite-form')!.addEventListener('submit', async (e) => {
@@ -385,7 +422,7 @@ function renderMembers(invites: Invite[]) {
   const box = $('share').querySelector<HTMLElement>('.members');
   if (!box) return;
   const onLink = new Set(invites.flatMap((i) => (i.online ?? []).map((o) => o.id)));
-  // Connected without a link: the owner on another device.
+  // Other owner sessions and people viewing the public link.
   const elsewhere = [...session.peers.values()].filter((p) => !onLink.has(p.id));
   const you = session.you;
   box.innerHTML = `
@@ -412,7 +449,7 @@ function renderMembers(invites: Invite[]) {
         <button class="link-btn danger" data-act="remove">Remove</button>
       </div>`;
     }).join('')}
-    ${invites.length ? '' : '<p class="muted small">Nobody else yet. Create a link above for each person you invite; you can change what they can do or remove them at any time.</p>'}`;
+    ${invites.length || elsewhere.length ? '' : '<p class="muted small">Nobody else yet. Create a link above for each person you invite; you can change what they can do or remove them at any time.</p>'}`;
 
   box.querySelector<HTMLElement>('[data-me]')?.addEventListener('click', () => {
     $('share').hidden = true;

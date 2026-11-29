@@ -8,7 +8,7 @@ import type { ColorKey, Item } from './types';
 export interface Ink { id: string; color: ColorKey; size: number; add: number[]; end?: 'done' | 'cancel' }
 
 export type Op =
-  | { k: 'put'; item: Item }
+  | { k: 'put'; item: Item; measured?: boolean }
   | { k: 'del'; id: string }
   | { k: 'order'; ids: string[] };
 
@@ -36,6 +36,10 @@ export interface Presence {
   sel?: string[];
   editing?: string | null;
 }
+
+export interface Contributor { name: string; color: string }
+export interface ItemCredit { added?: Contributor; edited?: Contributor }
+export type CreditChange = [id: string, credit: ItemCredit | null];
 
 export interface LivePerson { name: string; color: string; picture?: string }
 
@@ -168,13 +172,14 @@ export type ServerMsg =
   | {
       t: 'welcome';
       you: PeerInfo;
-      board: { id: string; name: string; items: Item[]; views?: BoardView[] };
+      board: { id: string; name: string; items: Item[]; views?: BoardView[]; itemCredits?: Record<string, ItemCredit>; collaborative?: boolean };
       peers: PeerInfo[];
       presenter: string | null;
       settings: BoardSettings;
       browser?: BrowserState | null;
     }
   | { t: 'ops'; ops: Op[]; from: string }
+  | { t: 'itemCredits'; changes: CreditChange[]; collaborative: boolean }
   | { t: 'ack'; seq: number }
   | { t: 'meta'; name: string }
   | { t: 'deleted' }
@@ -198,3 +203,7 @@ export type ServerMsg =
 
 /** A board matched by title or by a text item the requester can read. */
 export interface BoardSearchHit { id: string; name: string; token?: string; excerpt?: string }
+
+export type FriendStatus = 'none' | 'incoming' | 'outgoing' | 'friends';
+export interface FriendProfile { id: string; name: string; picture: string; status: FriendStatus }
+export interface FriendBoard { id: string; name: string; token: string; role: 'editor' | 'viewer'; shared: boolean }

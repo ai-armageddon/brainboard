@@ -46,6 +46,6 @@ export default defineConfig({
       input: { board: 'index.html', changelog: 'changelog/index.html', ...blogPages },
     },
   },
-  server: { port: 5317, host: 'localhost' },
+  server: { port: 5317, host: '127.0.0.1' },
   preview: { port: 5317, host: 'localhost' },
 });

@@ -1,4 +1,5 @@
 // HTTP API (mounted in the Vite dev server and in server/main.ts). Live editing goes over /ws.
+import { acceptFriend, friendProfile, friendStatus, listFriends, removeFriend, requestFriend } from './friends.ts';
 import { searchBoards } from './search.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import os from 'node:os';
@@ -12,7 +13,7 @@ import {
   principal, sessionCookie, userKey, type Principal,
 } from './auth.ts';
 import {
-  createInvite, findInvite, getOwner, getSharing, revokeInvite, setOwner, sharedWith, tokenBoards, transferMemberships,
+  createInvite, findInvite, friendBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, sharedWith, tokenBoards, transferMemberships,
   transferOwnership, updateInvite, type Invite, type InviteRole,
 } from './sharing.ts';
 import { liveBoard, liveBoardPresence, onlineByInvite, refreshAccess } from './realtime.ts';
@@ -23,7 +24,7 @@ import {
 } from './media.ts';
 import {
   checkPassword, cleanEmail, cleanName, createSession, createUser, endSession, getUser, limited, publicUser, updateUser, userByEmail,
-  validEmail, type User,
+  searchAccounts, validEmail, type User,
 } from './accounts.ts';
 import { authenticationOptions, authenticationVerify, registrationOptions, registrationVerify, relyingParty } from './passkeys.ts';
 import { HOSTED, ICE_SERVERS, PUBLIC_URL } from './config.ts';
@@ -119,6 +120,34 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
     if (parts[0] === 'auth') return await handleAuth(req, res, parts.slice(1), method, p), true;
 
+    if (parts[0] === 'friends') {
+      if (!p.user) return send(res, 401, { error: 'Sign in to use Friends.' }), true;
+      const me = p.user.id;
+      if (parts.length === 1 && method === 'GET') return send(res, 200, listFriends(me)), true;
+      if (parts[1] === 'search' && method === 'GET') {
+        const query = url.searchParams.get('q')?.trim() ?? '';
+        return send(res, 200, searchAccounts(me, query).map(u => friendProfile(me, u))), true;
+      }
+      const other = getUser(parts[1]);
+      if (!other || other.id === me) return send(res, 404, { error: 'Account unavailable.' }), true;
+      if (parts[2] === 'boards' && method === 'GET') {
+        if (friendStatus(me, other.id) !== 'friends') return send(res, 403, { error: 'Accept the friend request first.' }), true;
+        const keys = [userKey(me)];
+        if (p.anonId) keys.push(anonKey(p.anonId));
+        return send(res, 200, await friendBoards(userKey(other.id), keys, me)), true;
+      }
+      if (parts.length === 2 && method === 'POST') {
+        if (friendStatus(me, other.id) === 'none' && limited(`friends:${me}`, 40)) {
+          return send(res, 429, { error: 'Too many friend requests. Try again later.' }), true;
+        }
+        requestFriend(me, other.id);
+      } else if (parts.length === 2 && method === 'PATCH') {
+        if (!acceptFriend(me, other.id)) return send(res, 409, { error: 'There is no incoming request to accept.' }), true;
+      } else if (parts.length === 2 && method === 'DELETE') removeFriend(me, other.id);
+      else if (parts.length !== 2 || method !== 'GET') return send(res, 404, { error: 'Unknown action.' }), true;
+      return send(res, 200, friendProfile(me, other)), true;
+    }
+
     // ---- boards shared with me: ones I joined with a link, or addressed to my account. Only ever my own.
     if ((parts[0] === 'shared' || parts[0] === 'board-search') && method === 'GET') {
       const keys = [p.user ? userKey(p.user.id) : null, p.anonId ? anonKey(p.anonId) : null].filter((k): k is string => !!k);
@@ -183,6 +212,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         role: inv.role,
         name: inv.name ?? null,
         from: ownerName ?? inv.from ?? null,
+        ownerId: owner?.startsWith('user:') ? owner.slice(5) : null,
         board: (await readBoard(boardId))?.name ?? null,
       }), true;
     }
@@ -377,29 +407,45 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         if (method === 'POST') {
           const key = ownerKeyOf(p);
           if (!key && !p.local) return send(res, 403, { error: 'forbidden' }), true;
-          const body = await readJson<{ name?: string; items?: unknown[] }>(req);
-          const b = await createBoard(String(body.name ?? 'Untitled board').slice(0, 80), Array.isArray(body.items) ? (body.items as never[]) : []);
+          const body = await readJson<{ name?: string; items?: unknown[]; contributor?: { name?: string; color?: string } }>(req);
+          const color = body.contributor?.color;
+          const actor = {
+            name: p.user?.name || cleanName(body.contributor?.name) || 'Owner',
+            color: typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#657690',
+          };
+          const b = await createBoard(String(body.name ?? 'Untitled board').slice(0, 80), Array.isArray(body.items) ? (body.items as never[]) : [], actor);
           if (key) await setOwner(b.id, key);
           return send(res, 201, metaOf(b)), true;
         }
       }
       if (!isValidId(id) || !(await owns(p, id))) return send(res, 403, { error: 'Only the board owner can do that.' }), true;
+      if (parts[2] === 'visibility' && method === 'PUT') {
+        if (!p.user || (await getOwner(id)) !== userKey(p.user.id)) return send(res, 403, { error: 'Sign in as the board owner.' }), true;
+        const body = await readJson<{ enabled?: boolean }>(req);
+        if (typeof body.enabled !== 'boolean') return send(res, 400, { error: 'Choose a board visibility.' }), true;
+        const publicToken = await setBoardPublic(id, body.enabled);
+        await refreshAccess(id);
+        return send(res, 200, { publicToken }), true;
+      }
       if (parts[2] === 'share') {
         if (method === 'GET') {
           const s = await getSharing(id);
           const online = await onlineByInvite(id);
-          return send(res, 200, { invites: s.invites.map((i) => ({ ...publicInvite(i), online: online[i.token] ?? [] })), settings: s.settings }), true;
+          return send(res, 200, { canPublish: !!p.user && s.owner === userKey(p.user.id), publicToken: s.publicInvite?.token ?? null, invites: s.invites.map((i) => ({ ...publicInvite(i), online: online[i.token] ?? [] })), settings: s.settings }), true;
         }
       } else if (parts[2] === 'invites') {
         const token = parts[3];
         if (!token && method === 'POST') {
-          const body = await readJson<{ role?: InviteRole; label?: string; from?: string; email?: string }>(req);
+          const body = await readJson<{ role?: InviteRole; label?: string; from?: string; email?: string; friendId?: string }>(req);
           const inviter = p.user?.name ?? String(body.from ?? '');
           const email = cleanEmail(body.email);
           if (email && !validEmail(email)) return send(res, 400, { error: 'That email doesn’t look right' }), true;
           // Bind to the account that has this email right now. Emails aren't verified, so an account made later
           // with the same address must not pick the board up; the link itself still works for whoever gets it.
-          const account = email ? userByEmail(email) : null;
+          if (body.friendId && (!p.user || friendStatus(p.user.id, body.friendId) !== 'friends')) {
+            return send(res, 403, { error: 'Choose someone from your friends list.' }), true;
+          }
+          const account = body.friendId ? getUser(body.friendId) : email ? userByEmail(email) : null;
           const label = String(body.label ?? '').trim() || account?.name || email;
           const inv = await createInvite(id, body.role === 'editor' ? 'editor' : 'viewer', label, inviter, {
             email: email || undefined, userId: account?.id,

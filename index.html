@@ -65,6 +65,7 @@
         <svg id="edges"></svg>
         <div id="items"></div>
         <div id="labels"></div>
+        <div id="contributor-dots" hidden></div>
         <svg id="live"><path class="live-edge" /><path class="live-arrow" /><path class="live-stroke" /></svg>
         <div id="selbox">
           <div class="handle" data-corner="nw"></div>
@@ -171,6 +172,8 @@
     <div id="menu" class="panel" role="menu" hidden>
       <button data-action="search" aria-haspopup="dialog" aria-controls="board-search">Search… <kbd>⌘K</kbd></button>
       <button data-action="home" class="menu-home">All boards <kbd>⌥B</kbd></button>
+      <button data-action="friends">Friends</button>
+      <button id="inviter-nav" data-action="friends" hidden>Board inviter</button>
       <button data-action="new-board" class="owner-only accent">New board <kbd>⌥N</kbd></button>
       <section id="recent-menu" class="owner-only" aria-labelledby="recent-menu-title" hidden>
         <hr />
@@ -187,6 +190,7 @@
       <button data-action="export">Export… <kbd>⇧⌘E</kbd></button>
       <button data-action="import" class="owner-only">Import board…</button>
       <hr />
+      <button data-action="contributor-dots" role="menuitemcheckbox" aria-checked="true">Contributor dots <span id="contributor-dots-label" class="muted">On</span></button>
       <button data-action="theme">Theme <span id="theme-label" class="muted">Auto</span></button>
       <button data-action="writing">Spelling and suggestions <span id="writing-label" class="muted">On</span></button>
       <button data-action="vim">Vim keys <span id="vim-label" class="muted">Off</span></button>
@@ -226,7 +230,11 @@
           <h2><span class="logo"></span><span id="home-title">Boards</span></h2>
           <button class="close" aria-label="Close">Esc</button>
         </div>
+        <nav class="home-nav" aria-label="Board navigation">
+          <button data-page="boards">Boards</button><button data-page="friends">Friends</button>
+        </nav>
         <div class="home-body"></div>
+        <div id="friends-body" class="home-body" hidden></div>
       </div>
     </div>
 

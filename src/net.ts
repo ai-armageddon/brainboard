@@ -2,7 +2,7 @@
 import { S, getItem, noteLocalChange, pruneSelection, requestRender, resetHistory, setCollector, setSyncScheduler } from './state';
 import type { Item } from './types';
 import type {
-  BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal,
+  ItemCredit, FriendBoard, FriendProfile, BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal,
   ServerMsg,
 } from './protocol';
 import { validPicture } from './profile-picture';
@@ -37,6 +37,8 @@ export const session = {
   boardId: null as string | null,
   /** a blank board that exists only in this tab until the first edit */
   draft: false,
+  itemCredits: new Map<string, ItemCredit>(),
+  collaborative: false,
   boardName: '',
   /** named areas of the board to jump between */
   views: [] as BoardView[],
@@ -127,17 +129,22 @@ export const api = {
   searchBoards: (query: string, signal: AbortSignal) =>
     j<BoardSearchHit[]>('GET', `/api/board-search?q=${encodeURIComponent(query)}`, undefined, signal),
   board: (id: string) => j<{ id: string; name: string; items: Item[] }>('GET', `/api/boards/${id}`),
-  createBoard: (name: string, items?: Item[]) => j<BoardMeta>('POST', '/api/boards', { name, items }),
+  createBoard: (name: string, items?: Item[]) => j<BoardMeta>('POST', '/api/boards', { name, items, contributor: { name: session.profile.name, color: session.profile.color } }),
   renameBoard: (id: string, name: string) => j<BoardMeta>('PATCH', `/api/boards/${id}`, { name }),
   deleteBoard: (id: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}`),
-  sharing: (id: string) => j<{ invites: Invite[]; settings: BoardSettings }>('GET', `/api/boards/${id}/share`),
-  createInvite: (id: string, role: 'editor' | 'viewer', label = '', email = '') =>
-    j<Invite & { account?: { name: string } | null }>('POST', `/api/boards/${id}/invites`, { role, label, email, from: session.profile.name }),
+  sharing: (id: string) => j<{ invites: Invite[]; settings: BoardSettings; canPublish: boolean; publicToken: string | null }>('GET', `/api/boards/${id}/share`),
+  createInvite: (id: string, role: 'editor' | 'viewer', label = '', email = '', friendId?: string) =>
+    j<Invite & { account?: { name: string } | null }>('POST', `/api/boards/${id}/invites`, { role, label, email, friendId, from: session.profile.name }),
+  friends: () => j<FriendProfile[]>('GET', '/api/friends'),
+  findFriends: (q: string) => j<FriendProfile[]>('GET', `/api/friends/search?q=${encodeURIComponent(q)}`),
+  friend: (id: string, method = 'GET') => j<FriendProfile>(method, `/api/friends/${encodeURIComponent(id)}`),
+  friendBoards: (id: string) => j<FriendBoard[]>('GET', `/api/friends/${encodeURIComponent(id)}/boards`),
+  visibility: (id: string, enabled: boolean) => j<{ publicToken: string | null }>('PUT', `/api/boards/${id}/visibility`, { enabled }),
   shared: () => j<SharedBoard[]>('GET', '/api/shared'),
   updateInvite: (id: string, token: string, patch: Partial<Pick<Invite, 'role' | 'label'>>) => j<Invite>('PATCH', `/api/boards/${id}/invites/${token}`, patch),
   revokeInvite: (id: string, token: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}/invites/${token}`),
   net: () => j<{ lan: boolean; lanUrls: string[]; hosted: boolean; publicUrl: string | null }>('GET', '/api/net'),
-  me: (board: string) => j<{ role: Role; saved?: boolean; name?: string | null; from?: string | null; board?: string | null }>('GET', `/api/me?board=${encodeURIComponent(board)}`),
+  me: (board: string) => j<{ role: Role; saved?: boolean; ownerId?: string | null; name?: string | null; from?: string | null; board?: string | null }>('GET', `/api/me?board=${encodeURIComponent(board)}`),
   session: () => j<{ user: Account | null; local: boolean; hosted: boolean; publicUrl: string | null; passkeys: boolean; ice: RTCIceServer[]; browser?: boolean }>('GET', '/api/session'),
   auth: <T = { user: Account; claimed: number }>(path: string, body?: unknown, method = 'POST') => j<T>(method, `/api/auth/${path}`, body ?? {}),
   /** Upload an image; `onProgress` hears the share sent so far (0–1). XHR, because fetch can't report upload progress. */
@@ -195,6 +202,13 @@ export function itemKey(it: Item): string {
 /** State the server has (plus what we've already sent). */
 let known = new Map<string, string>();
 let knownOrder: string[] = [];
+const measuredItems = new Map<string, string>();
+
+export function noteMeasurement(it: Item, before: string) {
+  if (known.get(it.id) === before || measuredItems.get(it.id) === before) {
+    measuredItems.set(it.id, itemKey(it));
+  }
+}
 /** Items with ops the server hasn't acknowledged yet → remote ops for them are stale. */
 const pending = new Map<string, number>();
 let pendingOrder = 0;
@@ -204,6 +218,7 @@ let flushTimer = 0;
 let firstWelcome = true;
 
 const setKnown = (items: Item[]) => {
+  measuredItems.clear();
   known = new Map(items.map((i) => [i.id, itemKey(i)]));
   knownOrder = items.map((i) => i.id);
 };
@@ -220,8 +235,14 @@ export function collect() {
   if (!ws || ws.readyState !== WebSocket.OPEN || !canEdit()) return; // kept pending until we reconnect
   const s = ++seq;
   for (const o of ops) {
-    if (o.k === 'put') { known.set(o.item.id, itemKey(o.item)); pending.set(o.item.id, s); }
-    else if (o.k === 'del') { known.delete(o.id); pending.set(o.id, s); }
+    if (o.k === 'put') {
+      const key = itemKey(o.item);
+      if (measuredItems.get(o.item.id) === key) o.measured = true;
+      measuredItems.delete(o.item.id);
+      known.set(o.item.id, key);
+      pending.set(o.item.id, s);
+    }
+    else if (o.k === 'del') { measuredItems.delete(o.id); known.delete(o.id); pending.set(o.id, s); }
     else { knownOrder = o.ids; pendingOrder = s; }
   }
   sendMsg({ t: 'ops', ops, seq: s });
@@ -280,6 +301,7 @@ function connect() {
     session.presenter = null;
     emit('status');
     emit('peers');
+    requestRender();
     if (ev.code === 4403 || ev.code === 4404 || ev.code === 4410) {
       emit('fatal', ev.code === 4410 ? 'This board was deleted.' : ev.code === 4404 ? 'This board doesn’t exist any more.' : (ev.reason === 'revoked' ? 'Your invite was revoked.' : 'You were removed from this board.'));
       return;
@@ -297,6 +319,8 @@ function handle(m: ServerMsg) {
       session.role = m.you.role;
       session.boardName = m.board.name;
       session.views = m.board.views ?? [];
+      session.itemCredits = new Map(Object.entries(m.board.itemCredits ?? {}));
+      session.collaborative = !!m.board.collaborative;
       session.peers = new Map(m.peers.map((p) => [p.id, p]));
       session.presenter = m.presenter;
       session.settings = m.settings;
@@ -326,10 +350,18 @@ function handle(m: ServerMsg) {
       return;
     }
     case 'ops': applyRemoteOps(m.ops); emit('remote-ops', m.from); return;
+    case 'itemCredits':
+      for (const [id, credit] of m.changes) {
+        if (credit) session.itemCredits.set(id, credit);
+        else session.itemCredits.delete(id);
+      }
+      session.collaborative = m.collaborative;
+      requestRender();
+      return;
     case 'ack': onAck(m.seq); return;
     case 'meta': session.boardName = m.name; emit('meta'); return;
     case 'deleted': emit('fatal', 'This board was deleted.'); return;
-    case 'join': session.peers.set(m.peer.id, m.peer); emit('peers'); emit('join', m.peer); return;
+    case 'join': session.peers.set(m.peer.id, m.peer); emit('peers'); emit('join', m.peer); requestRender(); return;
     case 'leave': {
       const peer = session.peers.get(m.id);
       session.peers.delete(m.id);
@@ -338,6 +370,7 @@ function handle(m: ServerMsg) {
       emit('peers');
       emit('presenter');
       if (peer) emit('leave', peer);
+      requestRender();
       return;
     }
     case 'peer': {
@@ -376,6 +409,8 @@ function handle(m: ServerMsg) {
 function resetBoardState() {
   clearTimeout(retryTimer);
   if (ws) { const old = ws; ws = null; old.close(); }
+  session.itemCredits.clear();
+  session.collaborative = false;
   session.peers.clear();
   session.presenter = null;
   session.browser = null;
@@ -383,6 +418,7 @@ function resetBoardState() {
   firstWelcome = true;
   retry = 0;
   known = new Map();
+  measuredItems.clear();
   knownOrder = [];
   pending.clear();
   pendingOrder = 0;
@@ -429,6 +465,8 @@ export function joinBoard(id: string) {
   session.draft = false;
   session.boardId = id;
   session.views = [];
+  session.itemCredits.clear();
+  session.collaborative = false;
   session.peers.clear();
   session.presenter = null;
   session.browser = null;
@@ -436,6 +474,7 @@ export function joinBoard(id: string) {
   firstWelcome = true;
   retry = 0;
   known = new Map();
+  measuredItems.clear();
   knownOrder = [];
   pending.clear();
   pendingOrder = 0;

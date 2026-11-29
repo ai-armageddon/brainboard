@@ -7,6 +7,7 @@ export const S = {
   tool: 'select' as Tool,
   editing: null as string | null,
   space: false,
+  contributorDots: true,
   pen: { color: 'ink' as ColorKey, size: 3, beauty: true },
   eraser: { size: 16, mode: 'partial' as 'partial' | 'whole' },
   last: { note: 'yellow', shape: 'ink', text: 'ink', edge: 'gray' } as Record<'note' | 'shape' | 'text' | 'edge', ColorKey>,
@@ -142,6 +143,7 @@ const prefKey = 'bb-prefs';
 export function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(prefKey) ?? '{}');
+    S.contributorDots = p.contributorDots !== false;
     if (p.pen) S.pen = { ...S.pen, ...p.pen };
     if (Number.isFinite(p.eraser?.size)) S.eraser.size = Math.max(1, Math.round(p.eraser.size));
     S.eraser.mode = p.eraser?.mode === 'whole' ? 'whole' : 'partial';
@@ -152,6 +154,6 @@ let prefTimer = 0;
 export function savePrefs() {
   clearTimeout(prefTimer);
   prefTimer = window.setTimeout(() => {
-    try { localStorage.setItem(prefKey, JSON.stringify({ pen: S.pen, eraser: S.eraser, last: S.last })); } catch { /* ignore */ }
+    try { localStorage.setItem(prefKey, JSON.stringify({ contributorDots: S.contributorDots, pen: S.pen, eraser: S.eraser, last: S.last })); } catch { /* ignore */ }
   }, 300);
 }

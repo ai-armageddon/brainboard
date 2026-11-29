@@ -2,7 +2,8 @@
 import { promises as fs, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DATA_DIR, isValidId } from './store.ts';
+import type { FriendBoard } from '../src/protocol.ts';
+import { DATA_DIR, isValidId, readBoard } from './store.ts';
 import { DEFAULT_SETTINGS, type BoardSettings } from '../src/protocol.ts';
 
 export type InviteRole = 'editor' | 'viewer';
@@ -27,6 +28,7 @@ export interface Invite {
 export interface Sharing {
   /** "user:<id>" or "anon:<id>"; missing for boards that belong to this machine (older boards, MCP-made boards) */
   owner?: string;
+  publicInvite?: Invite;
   invites: Invite[];
   settings: BoardSettings;
 }
@@ -45,18 +47,33 @@ export async function getSharing(boardId: string): Promise<Sharing> {
   let s: Sharing = { invites: [], settings: { ...DEFAULT_SETTINGS } };
   try {
     const raw = JSON.parse(await fs.readFile(file(boardId), 'utf8')) as Partial<Sharing>;
-    s = { owner: raw.owner, invites: raw.invites ?? [], settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
+    s = { owner: raw.owner, publicInvite: raw.publicInvite, invites: raw.invites ?? [], settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
   } catch { /* none yet */ }
+  const loaded = cache.get(boardId);
+  if (loaded) return loaded;
   cache.set(boardId, s);
   return s;
 }
 
+const writes = new Map<string, Promise<void>>();
 async function save(boardId: string, s: Sharing) {
-  mkdirSync(DIR, { recursive: true });
-  cache.set(boardId, s);
-  const tmp = `${file(boardId)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(s, null, 2));
-  await fs.rename(tmp, file(boardId));
+  const write = (writes.get(boardId) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    mkdirSync(DIR, { recursive: true });
+    const tmp = `${file(boardId)}.${process.pid}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(s, null, 2));
+    await fs.rename(tmp, file(boardId));
+  });
+  writes.set(boardId, write);
+  try { await write; } finally { if (writes.get(boardId) === write) writes.delete(boardId); }
+}
+
+export async function setBoardPublic(boardId: string, enabled: boolean) {
+  const s = await getSharing(boardId);
+  if (enabled) {
+    s.publicInvite ??= { token: crypto.randomBytes(18).toString('base64url'), role: 'viewer', label: 'Public board', created: new Date().toISOString() };
+  } else delete s.publicInvite;
+  await save(boardId, s);
+  return s.publicInvite?.token ?? null;
 }
 
 export async function getOwner(boardId: string): Promise<string | null> {
@@ -154,6 +171,19 @@ async function allSharing(): Promise<{ boardId: string; s: Sharing }[]> {
   return out;
 }
 
+export async function friendBoards(owner: string, keys: string[], userId: string): Promise<FriendBoard[]> {
+  const boards: FriendBoard[] = [];
+  for (const { boardId, s } of await allSharing()) {
+    if (s.owner !== owner) continue;
+    const shared = s.invites.filter(i => i.userId === userId || i.members?.some(m => keys.includes(m.key)));
+    const invite = shared.find(i => i.role === 'editor') ?? shared[0] ?? s.publicInvite;
+    if (!invite) continue;
+    const board = await readBoard(boardId);
+    if (board) boards.push({ id: boardId, name: board.name, token: invite.token, role: invite.role, shared: !!shared.length });
+  }
+  return boards.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /**
  * Boards shared with this browser/account: invites it has joined, or ones addressed to its account.
  * Never includes boards it owns. One entry per board (the best role wins).
@@ -199,12 +229,13 @@ export async function setSettings(boardId: string, patch: Partial<BoardSettings>
 }
 
 export async function findInvite(boardId: string, token: string): Promise<Invite | null> {
-  return (await getSharing(boardId)).invites.find((i) => i.token === token) ?? null;
+  const s = await getSharing(boardId);
+  if (s.publicInvite?.token === token) return s.publicInvite;
+  return s.invites.find(i => i.token === token) ?? null;
 }
 
 export async function inviteRole(boardId: string, token: string): Promise<InviteRole | null> {
-  const s = await getSharing(boardId);
-  return s.invites.find((i) => i.token === token)?.role ?? null;
+  return (await findInvite(boardId, token))?.role ?? null;
 }
 
 /** Any board this invite token belongs to (used to authorise image reads). */

@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Item } from '../src/types.ts';
-import type { BoardView } from '../src/protocol.ts';
+import { creditEdits } from './item-credits.ts';
+import { diffItems, validOp } from '../src/ops.ts';
+import type { BoardView, Contributor, ItemCredit } from '../src/protocol.ts';
 
 export const DATA_DIR = process.env.BRAINBOARD_DIR
   ? path.resolve(process.env.BRAINBOARD_DIR.replace(/^~(?=$|\/)/, os.homedir()))
@@ -27,6 +29,8 @@ export interface Board {
   items: Item[];
   /** named areas people can jump between */
   views?: BoardView[];
+  itemCredits?: Record<string, ItemCredit>;
+  collaborative?: boolean;
 }
 export interface BoardMeta {
   id: string;
@@ -93,18 +97,27 @@ export async function listBoards(): Promise<BoardMeta[]> {
   return out.sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
-export async function createBoard(name: string, items: Item[] = []): Promise<Board> {
+export async function createBoard(name: string, items: Item[] = [], addedBy?: Contributor): Promise<Board> {
   ensureDirs();
   const now = new Date().toISOString();
   const b: Board = { id: newId(), name: name.trim() || 'Untitled board', rev: 1, created: now, updated: now, items };
+  if (items.length && addedBy) {
+    const puts = items.map(item => ({ k: 'put' as const, item })).filter(validOp);
+    creditEdits(b, [], puts, addedBy);
+  }
   await writeBoard(b);
   return b;
 }
 
 /** Read-modify-write a board, bumping its revision. */
-export async function updateBoard(id: string, fn: (b: Board) => void | Promise<void>): Promise<Board> {
+export async function updateBoard(id: string, fn: (b: Board) => void | Promise<void>, actor?: Contributor): Promise<Board> {
   const b = await mustReadBoard(id);
+  const before = actor ? structuredClone(b.items) : null;
   await fn(b);
+  if (actor && before) {
+    const ops = diffItems(new Map(before.map(it => [it.id, JSON.stringify(it)])), before.map(it => it.id), b.items);
+    creditEdits(b, before, ops, actor);
+  }
   b.rev++;
   await writeBoard(b);
   return b;
