@@ -40,6 +40,7 @@ const edgeEls = new Map<string, EdgeEls>();
 
 export const textElOf = (id: string): HTMLDivElement | null =>
   els.get(id)?._txt ?? edgeEls.get(id)?.txt ?? null;
+export const edgeElsOf = (id: string) => edgeEls.get(id);
 export const nodeElOf = (id: string) => els.get(id);
 
 function makeTxt(): HTMLDivElement {

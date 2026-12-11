@@ -202,7 +202,7 @@ export type ServerMsg =
   | { t: 'bev'; n: number; e: BrowserEvent };
 
 /** A board matched by title or by a text item the requester can read. */
-export interface BoardSearchHit { id: string; name: string; token?: string; excerpt?: string }
+export interface BoardSearchHit { id: string; name: string; token?: string; excerpt?: string; elementId?: string }
 
 export type FriendStatus = 'none' | 'incoming' | 'outgoing' | 'friends';
 export interface FriendProfile { id: string; name: string; picture: string; status: FriendStatus }

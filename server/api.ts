@@ -154,7 +154,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       if (!keys.length) return send(res, 200, []), true;
       const invited = await sharedWith(keys, p.user?.id ?? null);
       if (parts[0] === 'board-search') {
-        const hits = await searchBoards(p, invited, url.searchParams.get('q') ?? '', () => res.destroyed);
+        const hits = await searchBoards(p, invited, url.searchParams.get('q') ?? '', () => res.destroyed, url.searchParams.get('localBoard'));
         return send(res, 200, hits), true;
       }
       const presence = await liveBoardPresence();

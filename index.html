@@ -222,11 +222,12 @@
     <dialog id="board-search" aria-label="Search Brainboard">
       <div class="search-field">
         <span data-icon="search" aria-hidden="true"></span>
-        <input type="text" role="combobox" aria-label="Search tools, menus and boards" aria-controls="search-results"
-          aria-expanded="true" aria-autocomplete="list" placeholder="Search tools, menus and boards…" maxlength="120" autocomplete="off" spellcheck="false" autofocus />
+        <input type="text" role="combobox" aria-label="Search tools, boards and elements" aria-controls="search-results"
+          aria-expanded="true" aria-autocomplete="list" placeholder="Search tools, boards and elements…" maxlength="120" autocomplete="off" spellcheck="false" autofocus />
         <button type="button" aria-label="Close search">Esc</button>
       </div>
       <div id="search-results" role="listbox" aria-label="Search results"></div>
+      <div id="search-preview" inert aria-hidden="true" hidden></div>
       <p class="search-status" role="status" hidden></p>
     </dialog>
 
@@ -349,7 +350,8 @@
             <h3>Tools</h3>
             <dl>
               <dt>Search board commands</dt><dd>Right-click or <kbd>Shift+F10</kbd></dd>
-              <dt>Search tools, menus and boards</dt><dd><kbd>⌘K</kbd></dd>
+              <dt>Find elements on this board</dt><dd><kbd>⌘F</kbd></dd>
+              <dt>Search tools, boards and elements</dt><dd><kbd>⌘K</kbd></dd>
               <dt>Select</dt><dd><kbd>V</kbd></dd>
               <dt>Hand tool (pan)</dt><dd><kbd>H</kbd>, hold <kbd>Space</kbd>, or <kbd class="pan-key">⌘</kbd>-drag</dd>
               <dt>Pen / Eraser</dt><dd><kbd>P</kbd> <kbd>E</kbd></dd>

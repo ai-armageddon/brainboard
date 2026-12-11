@@ -1,16 +1,19 @@
 // The palette invokes the same controls as the toolbar and menu so their normal behavior applies.
 import { S } from './state';
-import { screenToWorld, selectIds, selectionItems } from './actions';
+import { screenToWorld, selectIds, selectionItems, stopEditing } from './actions';
 import { pasteFromMenu } from './input';
 import { render as renderBoard, textElOf, viewport } from './render';
 import type { Pt } from './types';
+import { matchElement } from './element-search';
+import { elementBox, showSearchPreview } from './search-preview';
+import { goToView } from './views';
 import { navigateToBoard } from './boards';
 import { closeHome } from './home';
 import { icon } from './icons';
 import { api, canEdit, events, session } from './net';
 import { closePopovers, toast } from './ui';
 
-interface Result { name: string; detail: string; symbol: string; run: () => void }
+interface Result { name: string; detail: string; symbol: string; previewId?: string; run: () => void }
 
 function commands(query: string, contextAt: Pt | null, textSelected: boolean): Result[] {
   const words = query.toLowerCase().split(/\s+/);
@@ -59,11 +62,39 @@ function commands(query: string, contextAt: Pt | null, textSelected: boolean): R
   return results;
 }
 
+function revealElement(id: string) {
+  const box = elementBox(id);
+  if (!box) { toast('This element is no longer on the board'); return; }
+  selectIds([id]);
+  goToView({ x: box.x - 64, y: box.y - 64, w: box.w + 128, h: box.h + 128 }, 1.5);
+}
+
 export function initSearch() {
   const dialog = document.querySelector<HTMLDialogElement>('#board-search')!;
   const input = dialog.querySelector('input')!;
   const list = dialog.querySelector<HTMLElement>('[role=listbox]')!;
   const status = dialog.querySelector<HTMLElement>('[role=status]')!;
+  const preview = dialog.querySelector<HTMLElement>('#search-preview')!;
+  let local = false;
+  let destination: { board: string; element: string } | null = null;
+  const arrival = new URL(location.href);
+  const arrivalId = arrival.searchParams.get('element');
+  if (arrivalId && arrival.hash) {
+    destination = { board: arrival.hash.slice(1), element: arrivalId };
+    arrival.searchParams.delete('element');
+    history.replaceState(history.state, '', arrival);
+  }
+  events.addEventListener('welcome', () => {
+    const target = destination;
+    destination = null;
+    if (target && session.boardId === target.board) queueMicrotask(() => {
+      if (session.boardId !== target.board) return;
+      renderBoard(); // Text and edge labels need their measured bounds on the newly opened board.
+      revealElement(target.element);
+    });
+  });
+  events.addEventListener('fatal', () => { destination = null; });
+
   const defaultLabel = input.getAttribute('aria-label')!;
   const defaultPlaceholder = input.placeholder;
   let anchor: Pt | null = null;
@@ -76,6 +107,7 @@ export function initSearch() {
 
   function select(index: number, scroll = false) {
     selected = index;
+    showSearchPreview(preview, rows[index]?.previewId);
     for (const [i, el] of Array.from(list.children).entries()) el.setAttribute('aria-selected', String(i === index));
     const option = list.children[index];
     if (!option) { input.removeAttribute('aria-activedescendant'); return; }
@@ -110,9 +142,20 @@ export function initSearch() {
     selected = 0;
     list.scrollTop = 0;
     const query = input.value.trim();
+    const words = query.toLowerCase().split(/\s+/);
+    const elements: Result[] = [];
+    if (!anchor && query) {
+      for (const item of S.items) {
+        const excerpt = matchElement(item, words);
+        if (excerpt) elements.push({ name: excerpt, detail: item.type + ' · ' + session.boardName,
+          symbol: 'search', previewId: item.id, run: () => revealElement(item.id) });
+      }
+    }
+    if (local) { render(elements, query && !elements.length ? 'No matching elements on this board' : ''); return; }
     const actions = commands(query, pasteAt, !!editorRange && !editorRange.collapsed);
     if (anchor) { render(actions, actions.length ? '' : 'No matching commands'); return; }
-    render(actions, query ? 'Searching boards…' : '');
+    const initial = [...actions, ...elements];
+    render(initial, query ? 'Searching boards…' : '');
     if (!query) return;
     const controller = new AbortController();
     request = controller;
@@ -120,13 +163,18 @@ export function initSearch() {
       try {
         const hits = await api.searchBoards(query, controller.signal);
         if (!dialog.open || controller.signal.aborted) return;
-        const boards = hits.map((hit): Result => ({
-          name: hit.name, detail: hit.excerpt || (hit.token ? 'Shared board' : 'Board'),
-          symbol: hit.token ? 'users' : 'views', run: () => navigateToBoard(hit.id, hit.name, hit.token),
+        const boards = hits.filter(hit => !(hit.elementId && hit.id === session.boardId)).map((hit): Result => ({
+          name: hit.excerpt || hit.name,
+          detail: hit.elementId ? hit.name : hit.token ? 'Shared board' : 'Board',
+          symbol: hit.elementId ? 'search' : hit.token ? 'users' : 'views',
+          run: () => {
+            destination = hit.elementId ? { board: hit.id, element: hit.elementId } : null;
+            navigateToBoard(hit.id, hit.name, hit.token, hit.elementId);
+          },
         }));
-        render([...actions, ...boards], actions.length || boards.length ? '' : 'No matches');
+        render([...initial, ...boards], initial.length || boards.length ? '' : 'No matches');
       } catch {
-        if (!controller.signal.aborted && dialog.open) render(actions, 'Board search is unavailable.');
+        if (!controller.signal.aborted && dialog.open) render(initial, 'Board search is unavailable.');
       }
     }, 160);
   }
@@ -139,11 +187,16 @@ export function initSearch() {
     dialog.style.top = y + 'px';
   }
 
-  function open(point: Pt | null = null, target?: Element) {
-    if (dialog.open) { input.focus(); return true; }
+  function open(point: Pt | null = null, target?: Element, findElements = false) {
+    if (dialog.open) {
+      if (local === findElements && !!anchor === !!point) { input.focus(); input.select(); return true; }
+      dismiss();
+    }
     if (!session.boardId && !session.draft) return false;
     if (document.querySelector('dialog[open], .auth-backdrop, body.shooting, #overlay:not([hidden]), #share:not([hidden]), #shortcuts:not([hidden])')) return false;
     if (point && document.querySelector('#home:not([hidden])')) return false;
+    if (findElements && S.editing) stopEditing();
+    local = findElements;
     closeHome();
     closePopovers();
     anchor = point;
@@ -162,9 +215,9 @@ export function initSearch() {
       renderBoard(); // The selection toolbar must match the clicked item before collecting commands.
     }
     dialog.classList.toggle('context-menu', !!point);
-    dialog.setAttribute('aria-label', point ? 'Board commands' : 'Search Brainboard');
-    input.setAttribute('aria-label', point ? 'Search commands' : defaultLabel);
-    input.placeholder = point ? 'Search commands…' : defaultPlaceholder;
+    dialog.setAttribute('aria-label', point ? 'Board commands' : local ? 'Find elements on this board' : 'Search Brainboard');
+    input.setAttribute('aria-label', point ? 'Search commands' : local ? 'Find elements on this board' : defaultLabel);
+    input.placeholder = point ? 'Search commands…' : local ? 'Find elements on this board…' : defaultPlaceholder;
     dialog.style.removeProperty('left');
     dialog.style.removeProperty('top');
     input.value = '';
@@ -178,6 +231,7 @@ export function initSearch() {
   function dismiss() {
     cancelRequest();
     dialog.close();
+    showSearchPreview(preview);
     const editor = S.editing && textElOf(S.editing);
     if (editor && editorRange && editor.contains(editorRange.commonAncestorContainer)) {
       editor.focus({ preventScroll: true });
@@ -221,10 +275,12 @@ export function initSearch() {
   window.addEventListener('keydown', event => {
     const menuKey = !event.metaKey && !event.ctrlKey && !event.altKey &&
       ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu');
-    const searchKey = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k';
+    const searchKey = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey;
+    const key = event.key.toLowerCase();
     const target = event.target instanceof Element ? event.target : null;
     if (menuKey && target?.closest('input,textarea,select,[contenteditable=true]:not(.txt)')) return;
-    if ((menuKey && open(keyboardPoint())) || (searchKey && !S.editing && open())) {
+    if ((menuKey && open(keyboardPoint())) || (searchKey && key === 'k' && !S.editing && open()) ||
+        (searchKey && key === 'f' && open(null, undefined, true))) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -249,6 +305,10 @@ export function initSearch() {
   list.addEventListener('click', e => {
     const option = (e.target as Element).closest<HTMLElement>('[data-index]');
     if (option) activate(Number(option.dataset.index));
+  });
+  list.addEventListener('pointermove', e => {
+    const option = (e.target as Element).closest<HTMLElement>('[data-index]');
+    if (option && Number(option.dataset.index) !== selected) select(Number(option.dataset.index));
   });
   input.addEventListener('input', update);
 }

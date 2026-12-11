@@ -110,10 +110,12 @@ export function openBoard(id: string, name?: string) {
 
 
 /** Switching to or from a guest board needs a fresh page with the destination's invite. */
-export function navigateToBoard(id: string, name: string, token?: string) {
+export function navigateToBoard(id: string, name: string, token?: string, elementId?: string) {
   if (id === session.boardId) return;
   if (token || session.invite) {
-    const search = token ? `?invite=${encodeURIComponent(token)}` : '';
-    location.href = `/${search}#${encodeURIComponent(id)}`;
+    const dest = new URL('/', location.origin);
+    if (token) dest.searchParams.set('invite', token);
+    if (elementId) dest.searchParams.set('element', elementId);
+    location.href = `${dest.href}#${encodeURIComponent(id)}`;
   } else openBoard(id, name);
 }
