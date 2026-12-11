@@ -106,6 +106,7 @@ function markdownText(it: TextualItem | EdgeItem) {
     let value = text.slice(start, end);
     const href = linkUrl(style.href);
     if (href) value = value.replace(/[\\[\]]/g, '\\$&').replaceAll('<', '&lt;');
+    if (style.highlight) value = `<mark>${value}</mark>`;
     if (style.bold) value = `<strong>${value}</strong>`;
     if (style.underline) value = `<u>${value}</u>`;
     result += href ? `[${value}](<${href.replaceAll('>', '%3E').replaceAll('<', '%3C')}>)` : value;

@@ -1,7 +1,8 @@
 // Render a board (or part of it) to PNG so multimodal agents can see what the user sees.
+import { createCanvas, type SKRSContext2D } from '@napi-rs/canvas';
 import { Resvg } from '@resvg/resvg-js';
 import { linkUrl, textSpans } from '../src/text-runs.ts';
-import { FONTS, cornerRadius, type Box, type ColorKey, type Item, type NodeItem, type TextualItem, type EdgeItem } from '../src/types.ts';
+import { FONTS, TEXT_HIGHLIGHT, cornerRadius, type Box, type ColorKey, type Item, type NodeItem, type TextualItem, type EdgeItem } from '../src/types.ts';
 import { edgeGeom, shapePath, inkPath, unionBox } from '../src/geometry.ts';
 import { imageSize, readImage, type Board } from './store.ts';
 import { SHAPE_TEXT_W, isEdge, isNode, wrapLines } from './agent.ts';
@@ -26,31 +27,51 @@ const FONT = "'Geist Variable', Geist, Inter, 'Helvetica Neue', Helvetica, Arial
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n = (v: number) => Math.round(v * 100) / 100;
 
+// SVG text spans have no background paint. Measure the styled advances to place highlights behind each line.
+let metrics: SKRSContext2D | undefined;
+function textWidth(text: string, face: string, size: number, weight: number) {
+  metrics ??= createCanvas(1, 1).getContext('2d');
+  metrics.font = `${weight} ${size}px ${face || FONT}`;
+  return metrics.measureText(text).width;
+}
+
 function textBlock(lines: string[], x: number, y: number, fs: number, lh: number, fill: string, anchor: 'start' | 'middle', weight = 400, item?: TextualItem | EdgeItem) {
   const text = item?.type === 'edge' ? item.label : item?.text ?? '';
   const pieces = item?.runs?.length ? [...textSpans(text, item.runs)] : [];
+  const hasHighlights = pieces.some(p => p.style.highlight);
+  const backgrounds: string[] = [];
   let offset = 0, piece = 0;
-  function lineContent(line: string) {
+  function lineContent(line: string, lineIndex: number) {
     if (!pieces.length || !line) return esc(line) || ' ';
     const start = text.indexOf(line, offset);
     if (start < 0) return esc(line);
     offset = start + line.length;
-    let content = '';
+    let content = '', width = 0;
+    const marks: { at: number; w: number }[] = [];
     while (piece < pieces.length) {
       const { start: a, end: b, style } = pieces[piece];
       if (a >= offset) break;
       if (b > start) {
-        const value = esc(text.slice(Math.max(a, start), Math.min(b, offset)));
+        const part = text.slice(Math.max(a, start), Math.min(b, offset));
         const face = style.font && Object.hasOwn(FONTS, style.font) ? FONTS[style.font][1] : '';
-        content += `<tspan${face ? ` font-family="${esc(face)}"` : ''}${style.bold ? ' font-weight="700"' : ''}${style.underline || linkUrl(style.href) ? ' text-decoration="underline"' : ''}>${value}</tspan>`;
+        if (hasHighlights) {
+          const advance = textWidth(part, face, fs, style.bold ? 700 : weight);
+          if (style.highlight) marks.push({ at: width, w: advance });
+          width += advance;
+        }
+        content += `<tspan${face ? ` font-family="${esc(face)}"` : ''}${style.bold ? ' font-weight="700"' : ''}${style.underline || linkUrl(style.href) ? ' text-decoration="underline"' : ''}>${esc(part)}</tspan>`;
       }
       if (b > offset) break;
       piece++;
     }
+    const left = anchor === 'middle' ? x - width / 2 : x;
+    for (const mark of marks) {
+      backgrounds.push(`<rect x="${n(left + mark.at)}" y="${n(y + lineIndex * lh - fs)}" width="${n(mark.w)}" height="${n(fs * 1.2)}" fill="${TEXT_HIGHLIGHT}"/>`);
+    }
     return content;
   }
-  const spans = lines.map((l, i) => `<tspan x="${n(x)}" dy="${i ? n(lh) : 0}">${lineContent(l)}</tspan>`).join('');
-  return `<text x="${n(x)}" y="${n(y)}" font-family="${esc(FONT)}" font-size="${n(fs)}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" xml:space="preserve">${spans}</text>`;
+  const spans = lines.map((l, i) => `<tspan x="${n(x)}" dy="${i ? n(lh) : 0}">${lineContent(l, i)}</tspan>`).join('');
+  return backgrounds.join('') + `<text x="${n(x)}" y="${n(y)}" font-family="${esc(FONT)}" font-size="${n(fs)}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" xml:space="preserve">${spans}</text>`;
 }
 
 async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme]): Promise<string> {

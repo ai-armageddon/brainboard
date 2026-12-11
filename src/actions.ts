@@ -3,8 +3,8 @@ import type { Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, ShapeK
 import { applyCamera, render, textElOf, viewport } from './render';
 import { api, canEdit, session } from './net';
 import { showUploading } from './uploading';
-import { FONTS, type FontKey, type TextRun } from './types';
-import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, sameStyle } from './format';
+import { FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
+import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, sameStyle, selectionHighlighted } from './format';
 import { clamp, intersects, unionBox } from './geometry';
 import { dismissWelcomeBoards } from './home';
 import { toast, updateToolUI } from './ui';
@@ -153,18 +153,22 @@ export function setShape(kind: ShapeKind) {
   changed();
 }
 
-type Format = 'bold' | 'underline' | 'font';
+type Format = 'bold' | 'underline' | 'highlight' | 'font';
 function stylesFromStart(it: TextualItem | EdgeItem): TextRun[] {
   const runs = it.runs ?? [];
   return runs[0]?.at === 0 ? runs : [{ at: 0 }, ...runs];
 }
 
 export function currentTextStyle(items: (TextualItem | EdgeItem)[]) {
-  if (S.editing) return { bold: document.queryCommandState('bold'), underline: document.queryCommandState('underline'), font: editorFont() };
+  if (S.editing) return {
+    bold: document.queryCommandState('bold'), underline: document.queryCommandState('underline'),
+    highlight: selectionHighlighted(), font: editorFont(),
+  };
   const styles = items.flatMap(stylesFromStart);
   const font = styles[0]?.font ?? 'geist';
   return {
     bold: styles.every((s) => s.bold), underline: styles.every((s) => s.underline),
+    highlight: styles.every(s => s.highlight),
     font: styles.every((s) => (s.font ?? 'geist') === font) ? font : null,
   };
 }
@@ -174,7 +178,9 @@ export function formatSelection(key: Format, font: FontKey = 'geist') {
   const items = S.items.filter((it) => S.selected.has(it.id)).filter(canEditText);
   if (!items.length) return false;
   if (S.editing) {
-    document.execCommand(key === 'font' ? 'fontName' : key, false, key === 'font' ? FONTS[font][1] : undefined);
+    if (key === 'highlight') {
+      document.execCommand('hiliteColor', false, currentTextStyle(items).highlight ? 'transparent' : TEXT_HIGHLIGHT);
+    } else document.execCommand(key === 'font' ? 'fontName' : key, false, key === 'font' ? FONTS[font][1] : undefined);
     liveText();
     requestRender();
     return true;
@@ -322,6 +328,7 @@ export function startEditing(id: string) {
     if (style.font && Object.hasOwn(FONTS, style.font)) document.execCommand('fontName', false, FONTS[style.font][1]);
     if (style.bold) document.execCommand('bold');
     if (style.underline) document.execCommand('underline');
+    if (style.highlight) document.execCommand('hiliteColor', false, TEXT_HIGHLIGHT);
   }
   if (isNode(it)) panIntoView(it);
 }

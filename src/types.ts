@@ -14,8 +14,10 @@ export interface Camera { x: number; y: number; z: number }
 
 interface Base extends Box { id: string }
 
+export const TEXT_HIGHLIGHT = 'rgba(255, 214, 0, 0.44)';
+
 /** Sparse formatting changes at UTF-16 offsets in the item's plain text. */
-export interface TextRun { at: number; bold?: true; underline?: true; font?: FontKey; href?: string }
+export interface TextRun { at: number; bold?: true; underline?: true; highlight?: true; font?: FontKey; href?: string }
 export interface FormattedText { runs?: TextRun[] }
 export const FONTS = {
   geist: ['Geist', '"Geist Variable", "Helvetica Neue", Arial, sans-serif'],

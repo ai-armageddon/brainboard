@@ -158,6 +158,7 @@ function buildCtx(sel: Item[]) {
       <div class="font-list panel">${fonts}</div></details>` +
       '<button class="cbtn" data-act="bold" aria-label="Bold" title="Bold · ⌘B"><b>B</b></button>' +
       '<button class="cbtn" data-act="underline" aria-label="Underline" title="Underline · ⌘U"><u>U</u></button>' +
+      btn('highlight', 'highlighter', 'Highlight text') +
       (sel.length === 1 ? btn('text-link', 'link', 'Add or edit link · ⌘K while editing') : '') +
       btn('font-down', 'sizeDown', 'Smaller text') + btn('font-up', 'sizeUp', 'Larger text'));
   }
@@ -192,10 +193,10 @@ function updateTextTools(sel: Item[]) {
   const items = sel.filter(canEditText);
   if (!items.length) return;
   const style = currentTextStyle(items);
-  const sig = `${style.bold}|${style.underline}|${style.font}`;
+  const sig = `${style.bold}|${style.underline}|${style.highlight}|${style.font}`;
   if (sig === textToolSig) return;
   textToolSig = sig;
-  for (const key of ['bold', 'underline'] as const) {
+  for (const key of ['bold', 'underline', 'highlight'] as const) {
     const b = ctx.querySelector<HTMLElement>(`[data-act="${key}"]`)!;
     b.classList.toggle('on', style[key]);
     b.setAttribute('aria-pressed', String(style[key]));
@@ -396,7 +397,7 @@ export function buildUI() {
     if (b.dataset.corners && Object.hasOwn(CORNERS, b.dataset.corners)) return setCorners(CORNERS[b.dataset.corners as CornerKey]);
     switch (b.dataset.act) {
       case 'text-link': return editTextLink();
-      case 'bold': case 'underline': return formatSelection(b.dataset.act);
+      case 'bold': case 'underline': case 'highlight': return formatSelection(b.dataset.act);
       case 'font-down':
       case 'font-up':
         beginTextSizing();
