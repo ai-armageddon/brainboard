@@ -2,6 +2,7 @@
   {
     "version": "0.6.0",
     "title": "Find and preview board elements",
+    "guide": { "href": "/blog/find-a-board/", "label": "Read the search guide" },
     "changes": [
       "Press Cmd+F on Mac or Ctrl+F on Windows and Linux to find elements on this board. Use the arrow keys to preview each match and its surroundings, then press Enter to center it.",
       "Press Cmd+K or Ctrl+K to search across your boards and boards shared with you. Choose an element to open its board and jump straight to it.",

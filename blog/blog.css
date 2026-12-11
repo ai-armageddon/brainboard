@@ -173,3 +173,8 @@ kbd { display: inline-block; padding: .05em .35em; font: .86em ui-monospace, mon
   .guide-index, .related-list { grid-template-columns: 1fr; }
   .post-tags a, .topic-filter a { min-height: 38px; }
 }
+
+.search-practice select { margin-bottom: .8rem; padding: .45rem .6rem; font: inherit; }
+.sample-board ul { display: flex; gap: .65rem; flex-wrap: wrap; list-style: none; padding: 0; }
+.sample-board li { max-width: 15rem; padding: .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.sample-board .matched { outline: 2px solid var(--ink); background: var(--amber); }

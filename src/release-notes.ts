@@ -25,6 +25,14 @@ export function initReleaseNotes() {
   dialog.querySelector('[data-release-details]')!.append(releaseChanges(latest.changes));
   const link = dialog.querySelector<HTMLAnchorElement>('a')!;
   link.href = import.meta.env.VITE_CHANGELOG_URL?.trim() || '/changelog/';
+  if (latest.guide) {
+    const guide = document.createElement('a');
+    guide.href = latest.guide.href;
+    guide.textContent = latest.guide.label + ' ↗';
+    guide.target = '_blank';
+    guide.rel = 'noopener noreferrer';
+    link.before(guide);
+  }
   for (const label of document.querySelectorAll('[data-version]')) label.textContent = `v${version}`;
   let opener: HTMLButtonElement | undefined;
   dialog.addEventListener('close', () => {
