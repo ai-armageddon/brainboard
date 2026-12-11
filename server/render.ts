@@ -22,6 +22,11 @@ const PALETTE: Record<Theme, { fill: Record<ColorKey, string>; ink: Record<Color
     bg: '#0a0a0a', text: '#fafafa', label: '#a3a3a3', placeholder: '#262626', noteEdge: 'rgba(255,255,255,0.08)', dot: '#262626',
   },
 };
+export function inlineInk(color: ColorKey | undefined, palette = PALETTE.light) {
+  if (!color || !Object.hasOwn(palette.ink, color)) return undefined;
+  return color === 'ink' ? (palette === PALETTE.dark ? palette.ink.white : palette.ink.black) : palette.ink[color];
+}
+
 const FONT = "'Geist Variable', Geist, Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -35,7 +40,7 @@ function textWidth(text: string, face: string, size: number, weight: number) {
   return metrics.measureText(text).width;
 }
 
-function textBlock(lines: string[], x: number, y: number, fs: number, lh: number, fill: string, anchor: 'start' | 'middle', weight = 400, item?: TextualItem | EdgeItem) {
+function textBlock(lines: string[], x: number, y: number, fs: number, lh: number, fill: string, anchor: 'start' | 'middle', weight = 400, item?: TextualItem | EdgeItem, palette = PALETTE.light) {
   const text = item?.type === 'edge' ? item.label : item?.text ?? '';
   const pieces = item?.runs?.length ? [...textSpans(text, item.runs)] : [];
   const hasHighlights = pieces.some(p => p.style.highlight);
@@ -59,7 +64,8 @@ function textBlock(lines: string[], x: number, y: number, fs: number, lh: number
           if (style.highlight) marks.push({ at: width, w: advance, size });
           width += advance;
         }
-        content += `<tspan${face ? ` font-family="${esc(face)}"` : ''}${size !== fs ? ` font-size="${n(size)}"` : ''}${style.bold ? ' font-weight="700"' : ''}${style.underline || linkUrl(style.href) ? ' text-decoration="underline"' : ''}>${esc(part)}</tspan>`;
+        const color = inlineInk(style.color, palette);
+        content += `<tspan${color ? ` fill="${color}"` : ''}${face ? ` font-family="${esc(face)}"` : ''}${size !== fs ? ` font-size="${n(size)}"` : ''}${style.bold ? ' font-weight="700"' : ''}${style.underline || linkUrl(style.href) ? ' text-decoration="underline"' : ''}>${esc(part)}</tspan>`;
       }
       if (b > offset) break;
       piece++;
@@ -88,20 +94,20 @@ async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme]): Promise<string
       const lines = wrapLines(it.text, fs, it.w - padX * 2);
       const h = Math.max(it.h, lines.length * lh + padY * 2);
       return `<rect x="${n(it.x)}" y="${n(it.y)}" width="${n(it.w)}" height="${n(h)}" rx="${n(fs * 0.08)}" fill="${P.fill[it.color]}" stroke="${P.noteEdge}"/>` +
-        textBlock(lines, it.x + padX, it.y + padY + fs * 1.0, fs, lh, P.text, 'start', 400, it);
+        textBlock(lines, it.x + padX, it.y + padY + fs * 1.0, fs, lh, P.text, 'start', 400, it, P);
     }
     case 'text': {
       const lh = it.fs * 1.25;
       const lines = it.boxed ? wrapLines(it.text, it.fs, it.w - it.fs * 0.3) : it.text.split('\n');
-      const ink = it.color === 'ink' ? (P === PALETTE.dark ? P.ink.white : P.ink.black) : P.ink[it.color];
-      return textBlock(lines, it.x + it.fs * 0.15, it.y + it.fs * 1.0, it.fs, lh, ink, 'start', 500, it);
+      const ink = inlineInk(it.color, P) ?? P.text;
+      return textBlock(lines, it.x + it.fs * 0.15, it.y + it.fs * 1.0, it.fs, lh, ink, 'start', 500, it, P);
     }
     case 'shape': {
       const sw = it.fs / 8, lh = it.fs * 1.38;
       const lines = wrapLines(it.text, it.fs, it.w * SHAPE_TEXT_W[it.shape] - it.fs * 1.4);
       const top = it.y + it.h / 2 - (lines.length * lh) / 2 + it.fs * 0.98;
       return `<path transform="translate(${n(it.x)} ${n(it.y)})" d="${shapePath(it.shape, it.w, it.h, sw / 2)}" fill="${P.fill[it.color]}" stroke="${P.ink[it.color]}" stroke-width="${n(sw)}" stroke-linejoin="round"/>` +
-        textBlock(lines, it.x + it.w / 2, top, it.fs, lh, P.text, 'middle', 500, it);
+        textBlock(lines, it.x + it.w / 2, top, it.fs, lh, P.text, 'middle', 500, it, P);
     }
     case 'image': {
       const img = await readImage(it.blob);
@@ -178,7 +184,7 @@ export async function boardSvg(b: Board, opts: SvgOpts = {}): Promise<{ svg: str
     const w = Math.max(...lines.map((l) => l.length)) * e.fs * 0.56 + e.fs * 1.1;
     const h = lines.length * e.fs * 1.3 + e.fs * 0.36;
     parts.push(`<rect x="${n(g.mid.x - w / 2)}" y="${n(g.mid.y - h / 2)}" width="${n(w)}" height="${n(h)}" rx="${n(e.fs * 0.25)}" fill="${P.bg}"/>` +
-      textBlock(lines, g.mid.x, g.mid.y - h / 2 + e.fs * 1.12, e.fs, e.fs * 1.3, P.label, 'middle', 500, e));
+      textBlock(lines, g.mid.x, g.mid.y - h / 2 + e.fs * 1.12, e.fs, e.fs * 1.3, P.label, 'middle', 500, e, P));
   }
   if (opts.showIds) {
     const fs = 11 / (opts.idScale ?? 1);

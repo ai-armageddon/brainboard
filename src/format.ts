@@ -1,9 +1,9 @@
-import { FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
+import { COLORS, FONTS, TEXT_HIGHLIGHT, type ColorKey, type FontKey, type TextRun } from './types';
 import { linkUrl, textSpans } from './text-runs';
 
 export type TextStyle = Omit<TextRun, 'at'>;
 export const sameStyle = (a: TextStyle, b: TextStyle) =>
-  a.bold === b.bold && a.underline === b.underline && a.highlight === b.highlight && a.sizeScale === b.sizeScale && a.font === b.font && a.href === b.href;
+  a.color === b.color && a.bold === b.bold && a.underline === b.underline && a.highlight === b.highlight && a.sizeScale === b.sizeScale && a.font === b.font && a.href === b.href;
 
 export function appendStyle(runs: TextRun[], at: number, style: TextStyle) {
   if (!sameStyle(runs.at(-1) ?? {}, style)) runs.push({ at, ...style });
@@ -32,6 +32,8 @@ export function readEditor(root: HTMLElement, visitText?: (node: Text, offset: n
       return;
     }
     const next = { ...style };
+    const color = node.dataset.textColor as ColorKey | undefined;
+    if (color && COLORS.includes(color)) next.color = color;
     if (node.tagName === 'A') next.href = linkUrl(node.getAttribute('href'));
     const background = node.style.backgroundColor;
     if (background) next.highlight = background === TEXT_HIGHLIGHT || undefined;
@@ -83,6 +85,11 @@ export function drawText(root: HTMLElement, text: string, runs?: TextRun[]) {
   for (const { style: run, start, end } of textSpans(text, runs)) {
     let node: Node = document.createTextNode(text.slice(start, end));
     const wrap = (tag: string) => { const el = document.createElement(tag); el.append(node); node = el; return el; };
+    if (run.color && COLORS.includes(run.color)) {
+      const span = wrap('span');
+      span.dataset.textColor = run.color;
+      span.style.color = run.color === 'ink' ? 'var(--text-ink)' : `var(--s-${run.color})`;
+    }
     if (run.bold) wrap('b');
     if (run.underline) wrap('u');
     if (run.sizeScale && Number.isFinite(run.sizeScale) && run.sizeScale > 0) wrap('span').style.fontSize = `${run.sizeScale}em`;
@@ -104,7 +111,7 @@ export function drawText(root: HTMLElement, text: string, runs?: TextRun[]) {
 }
 
 /** Preserve the selected characters, even when the range crosses links, styles or paragraph breaks. */
-export function resizeEditorRange(root: HTMLElement, baseSize: number, factor: number) {
+export function formatEditorRange(root: HTMLElement, changeStyle: (style: TextStyle) => TextStyle) {
   const selection = getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return false;
   const range = selection.getRangeAt(0);
@@ -117,18 +124,16 @@ export function resizeEditorRange(root: HTMLElement, baseSize: number, factor: n
     if (to > from) { first = Math.min(first, at + from); last = Math.max(last, at + to); }
   });
   if (first >= last) return true;
-  const resized: TextRun[] = [];
+  const formatted: TextRun[] = [];
   for (const { style: { at, ...style }, start, end } of textSpans(text, runs)) {
     const from = Math.max(first, start), to = Math.min(last, end);
-    if (from >= to) { appendStyle(resized, start, style); continue; }
-    if (start < from) appendStyle(resized, start, style);
-    const size = Math.min(4000, Math.max(2, baseSize * (style.sizeScale ?? 1) * factor));
-    const scale = Number((size / baseSize).toFixed(6));
-    appendStyle(resized, from, { ...style, sizeScale: scale === 1 ? undefined : scale });
-    if (to < end) appendStyle(resized, to, style);
+    if (from >= to) { appendStyle(formatted, start, style); continue; }
+    if (start < from) appendStyle(formatted, start, style);
+    appendStyle(formatted, from, changeStyle(style));
+    if (to < end) appendStyle(formatted, to, style);
   }
   const replacement = document.createElement('div');
-  drawText(replacement, text, resized);
+  drawText(replacement, text, formatted);
   const backward = selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
   const original = range.cloneRange();
   range.selectNodeContents(root);
@@ -154,18 +159,38 @@ export function resizeEditorRange(root: HTMLElement, baseSize: number, factor: n
   return true;
 }
 
-/** A selection can cross several linked or bold spans with the same highlight. */
+function* selectedTextNodes(range: Range) {
+  const common = range.commonAncestorContainer;
+  const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
+  for (let node = common.nodeType === Node.TEXT_NODE ? common : walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.textContent && range.intersectsNode(node) &&
+        !(node === range.startContainer && range.startOffset === node.textContent.length) &&
+        !(node === range.endContainer && range.endOffset === 0)) yield node;
+  }
+}
+
+/** Mixed foreground colors have no single active swatch. */
+export function selectedTextColor(root: HTMLElement, fallback: ColorKey): ColorKey | null {
+  const sel = getSelection();
+  if (!sel?.rangeCount || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return null;
+  let common: ColorKey | undefined;
+  for (const node of selectedTextNodes(range)) {
+    const el = node.parentElement;
+    const run = el?.closest<HTMLElement>('[data-text-color]');
+    const color = (run?.dataset.textColor as ColorKey | undefined) ?? (el?.closest('a[href]') ? 'blue' : fallback);
+    if (common !== undefined && common !== color) return null;
+    common = color;
+  }
+  return common ?? null;
+}
+
 export function selectionHighlighted() {
   const selection = getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return document.queryCommandValue('backColor') === TEXT_HIGHLIGHT;
-  const range = selection.getRangeAt(0);
-  const common = range.commonAncestorContainer;
-  const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
   let found = false;
-  for (let node = common.nodeType === Node.TEXT_NODE ? common : walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.textContent || !range.intersectsNode(node) ||
-        (node === range.startContainer && range.startOffset === node.textContent.length) ||
-        (node === range.endContainer && range.endOffset === 0)) continue;
+  for (const node of selectedTextNodes(selection.getRangeAt(0))) {
     let el = node.parentElement;
     while (el && !el.classList.contains('txt') && !el.style.backgroundColor) el = el.parentElement;
     if (el?.style.backgroundColor !== TEXT_HIGHLIGHT) return false;

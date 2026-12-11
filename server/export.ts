@@ -2,7 +2,7 @@
 import zlib from 'node:zlib';
 import type { Board } from './store.ts';
 import { readImage } from './store.ts';
-import { boardSvg, rasterize, type Theme } from './render.ts';
+import { boardSvg, inlineInk, rasterize, type Theme } from './render.ts';
 import { isEdge, isNode } from './agent.ts';
 import { linkUrl, textSpans } from '../src/text-runs.ts';
 import type { Box, Item, NodeItem, TextualItem, EdgeItem } from '../src/types.ts';
@@ -106,6 +106,8 @@ function markdownText(it: TextualItem | EdgeItem) {
     let value = text.slice(start, end);
     const href = linkUrl(style.href);
     if (href) value = value.replace(/[\\[\]]/g, '\\$&').replaceAll('<', '&lt;');
+    const color = inlineInk(style.color);
+    if (color) value = `<span style="color:${color}">${value}</span>`;
     if (style.sizeScale && Number.isFinite(style.sizeScale) && style.sizeScale > 0) {
       value = `<span style="font-size:${style.sizeScale}em">${value}</span>`;
     }

@@ -5,7 +5,7 @@ import { api, canEdit, session } from './net';
 import { textColorAt } from './text-contrast';
 import { showUploading } from './uploading';
 import { isCameraTool, FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
-import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, resizeEditorRange, sameStyle, selectionHighlighted } from './format';
+import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, formatEditorRange, sameStyle, selectionHighlighted } from './format';
 import { clamp, intersects, resizeStroke, unionBox } from './geometry';
 import { dismissWelcomeBoards } from './home';
 import { toast, updateToolUI } from './ui';
@@ -155,11 +155,27 @@ export function nudge(dx: number, dy: number) {
 
 export function setColor(c: ColorKey) {
   if (!canEdit()) return;
+  const editor = S.editing ? textElOf(S.editing) : null;
+  if (editor && formatEditorRange(editor, style => ({ ...style, color: c }))) {
+    liveText();
+    requestRender();
+    return;
+  }
   const its = S.items.filter((i) => S.selected.has(i.id) && 'color' in i) as (Item & { color: ColorKey })[];
   if (!its.length) return;
   checkpoint();
   for (const it of its) {
     it.color = c;
+    if (it.type === 'text' && it.runs?.some(run => run.color)) {
+      const runs: TextRun[] = [];
+      for (const { at, color, ...other } of it.runs) appendStyle(runs, at, other);
+      if (runs.length) it.runs = runs;
+      else delete it.runs;
+      editor?.querySelectorAll<HTMLElement>('[data-text-color]').forEach(span => {
+        delete span.dataset.textColor;
+        span.style.removeProperty('color');
+      });
+    }
     if (it.type === 'note' || it.type === 'shape' || it.type === 'edge') S.last[it.type] = c;
   }
   changed();
@@ -240,7 +256,11 @@ export function stepSelectionSize(direction: 'larger' | 'smaller', includeImages
   const factor = direction === 'larger' ? 1.2 : 1 / 1.2;
   if (S.editing) {
     const editor = textElOf(S.editing), item = getItem(S.editing);
-    if (editor && canEditText(item) && resizeEditorRange(editor, item.fs, factor)) {
+    if (editor && canEditText(item) && formatEditorRange(editor, style => {
+      const size = clamp(item.fs * (style.sizeScale ?? 1) * factor, 2, 4000);
+      const scale = Number((size / item.fs).toFixed(6));
+      return { ...style, sizeScale: scale === 1 ? undefined : scale };
+    })) {
       liveText();
       requestRender();
       return true;

@@ -3,7 +3,8 @@ import { icon } from './icons';
 import { initReleaseNotes } from './release-notes';
 import { clearFontPreview, previewFont } from './font-preview';
 import { S, canRedo, canUndo, checkpoint, getItem, isBrushTool, redo, requestRender, savePrefs, undo } from './state';
-import { hooks, selBounds, viewport } from './render';
+import { selectedTextColor } from './format';
+import { hooks, selBounds, textElOf, viewport } from './render';
 import { COLORS, CORNERS, FONTS, SHAPES, type CornerKey, type FontKey, type ColorKey, type Item, type ShapeKind, type Tool } from './types';
 import {
   stepSelectionSize, setCorners, canEditText, currentTextStyle, formatSelection, clearBoard, deleteSelection, duplicateSelection,
@@ -200,9 +201,19 @@ function updateTextTools(sel: Item[]) {
   const items = sel.filter(canEditText);
   if (!items.length) return;
   const style = currentTextStyle(items);
-  const sig = `${style.bold}|${style.underline}|${style.highlight}|${style.font}`;
+  const editor = S.editing ? textElOf(S.editing) : null;
+  const selection = getSelection();
+  const hasRange = !!editor && !!selection?.rangeCount && !selection.isCollapsed &&
+    editor.contains(selection.getRangeAt(0).commonAncestorContainer);
+  const color = hasRange ? selectedTextColor(editor, items[0].type === 'text' ? items[0].color : 'ink') : null;
+  const sig = `${style.bold}|${style.underline}|${style.highlight}|${style.font}|${hasRange}|${color}`;
   if (sig === textToolSig) return;
   textToolSig = sig;
+  for (const b of ctx.querySelectorAll<HTMLElement>('[data-color]')) {
+    const match = hasRange ? color === b.dataset.color : sel.every(it => !('color' in it) || it.color === b.dataset.color);
+    b.classList.toggle('on', match);
+    b.setAttribute('aria-pressed', String(match));
+  }
   for (const key of ['bold', 'underline', 'highlight'] as const) {
     const b = ctx.querySelector<HTMLElement>(`[data-act="${key}"]`)!;
     b.classList.toggle('on', style[key]);
