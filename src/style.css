@@ -2261,6 +2261,15 @@ body.viewer #modeline { bottom: calc(16px + var(--sa-b)); }
   animation: pop 0.14s ease-out;
 }
 #browse { container-type: inline-size; }
+#browse:is(:focus-within, .frame-focused)::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--s-blue), 0 0 8px color-mix(in srgb, var(--s-blue) 40%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #browse:is(:focus-within, .frame-focused)::after { animation: browse-focus 480ms ease-out; }
+  @keyframes browse-focus { from { opacity: .35; } 65% { opacity: .75; } to { opacity: 1; } }
+}
 @container (max-width: 550px) {
   .bw-bar { flex-wrap: wrap; }
   .bw-bar .bw-address { order: -1; flex-basis: 100%; }

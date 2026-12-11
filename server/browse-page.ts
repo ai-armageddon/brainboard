@@ -17,6 +17,15 @@ export const PAGE_SCRIPT = String.raw`function (cfg) {
 
   function post(m) { m.bb = 1; try { host.postMessage(m, '*'); } catch (e) {} }
 
+  // Keyboard events inside the sandbox do not bubble to the board. Clipboard operations stay native.
+  window.addEventListener('focus', function () { post({ t: 'focus' }); });
+  window.addEventListener('keydown', function (e) {
+    if (!e.isTrusted || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'r') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) post({ t: 'reload' });
+  }, true);
+
   // ---- the frame has no origin of its own, so storage and cookies throw. Give pages harmless stand-ins.
   function memoryStore() {
     var d = {};

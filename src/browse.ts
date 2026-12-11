@@ -20,6 +20,7 @@ import { toast } from './ui';
 const el = document.createElement('section');
 el.id = 'browse';
 el.className = 'panel';
+el.tabIndex = -1;
 el.hidden = true;
 el.setAttribute('role', 'dialog');
 el.setAttribute('aria-label', 'Shared browser');
@@ -205,6 +206,7 @@ function hide() {
   if (!open) return;
   open = false;
   el.hidden = true;
+  el.classList.remove('frame-focused');
   full = false;
   unload();
 }
@@ -222,10 +224,19 @@ let revealTimer = 0;
 let pageRequest: AbortController | undefined;
 const loadId = (s: BrowserState) => `${s.key}|${s.n}`;
 
+// :focus-within covers the toolbar, but not an active document inside a cross-origin iframe.
+function syncFrameFocus() {
+  el.classList.toggle('frame-focused', !!frame && document.activeElement === frame && document.hasFocus());
+}
+
 function reveal() {
   clearTimeout(revealTimer);
+  if (stale && document.activeElement === stale) {
+    (frame !== stale && frame?.isConnected ? frame : el).focus({ preventScroll: true });
+  }
   stale?.remove();
   stale = null;
+  syncFrameFocus();
 }
 function unload() {
   pageRequest?.abort();
@@ -334,6 +345,10 @@ window.addEventListener('message', (ev) => {
       if (amDriver() && url && url !== s.url) browserDo({ a: 'loc', url, n: s.n });
       return;
     case 'no-pictures': offerImageSearch(f); return;
+    case 'focus': syncFrameFocus(); return;
+    case 'reload':
+      if (document.activeElement === f && document.hasFocus()) reloadPage();
+      return;
     case 'ready': reveal(); return;
     case 'title': pageTitle = typeof m.title === 'string' ? m.title.slice(0, 200) : ''; render(); return;
     case 'nav': if (amDriver() && url) browserDo({ a: 'nav', q: url }); return;
@@ -350,6 +365,12 @@ window.addEventListener('message', (ev) => {
 });
 
 // ---------------------------------------------------------------- controls
+
+function reloadPage() {
+  if (!open || !session.browser) return;
+  if (amDriver()) browserDo({ a: 'reload' });
+  else void load(session.browser); // A viewer refreshes only their local copy.
+}
 
 function openPageTab() {
   const url = session.browser?.url;
@@ -529,6 +550,24 @@ function dragging(e: PointerEvent, handle: HTMLElement, move: (dx: number, dy: n
 
 export function initBrowse() {
   document.body.append(el, pill);
+  document.addEventListener('focusin', syncFrameFocus);
+  window.addEventListener('focus', syncFrameFocus);
+  window.addEventListener('blur', () => setTimeout(syncFrameFocus, 0));
+  el.addEventListener('pointerdown', e => {
+    if (e.button === 0 && !(e.target as Element).closest('button, input')) el.focus({ preventScroll: true });
+  }, true);
+  el.addEventListener('keydown', e => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'r') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) reloadPage();
+    } else if (key === 'c' || key === 'v' || key === 'x') {
+      e.stopPropagation(); // Keep native clipboard behavior inside the browser.
+    }
+  });
+  for (const type of ['copy', 'cut', 'paste']) el.addEventListener(type, e => e.stopPropagation());
   const launch = document.getElementById('browse-btn');
   launch?.insertAdjacentHTML('afterbegin', icon('globe', 18));
   if (launch) launch.hidden = !account.browser;
@@ -553,7 +592,7 @@ export function initBrowse() {
   q<HTMLFormElement>('.bw-address').addEventListener('submit', (e) => {
     e.preventDefault();
     const text = address.value;
-    address.blur();
+    el.focus({ preventScroll: true });
     void go(text);
   });
   address.addEventListener('focus', () => { if (!address.readOnly) address.select(); });
@@ -561,7 +600,7 @@ export function initBrowse() {
   address.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
-    address.blur();
+    el.focus({ preventScroll: true });
   });
   shield.addEventListener('click', () => {
     const d = driver();
