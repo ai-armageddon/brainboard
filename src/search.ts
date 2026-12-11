@@ -1,29 +1,60 @@
 // The palette invokes the same controls as the toolbar and menu so their normal behavior applies.
 import { S } from './state';
+import { screenToWorld, selectIds, selectionItems } from './actions';
+import { pasteFromMenu } from './input';
+import { render as renderBoard, textElOf, viewport } from './render';
+import type { Pt } from './types';
 import { navigateToBoard } from './boards';
 import { closeHome } from './home';
 import { icon } from './icons';
-import { api, canEdit, session } from './net';
-import { closePopovers } from './ui';
+import { api, canEdit, events, session } from './net';
+import { closePopovers, toast } from './ui';
 
 interface Result { name: string; detail: string; symbol: string; run: () => void }
 
-function commands(query: string): Result[] {
+function commands(query: string, contextAt: Pt | null, textSelected: boolean): Result[] {
   const words = query.toLowerCase().split(/\s+/);
   const results: Result[] = [];
-  const buttons = document.querySelectorAll<HTMLButtonElement>('#toolbar button, #menu [data-action], #menu [data-release-notes]');
-  for (const button of buttons) {
-    if (button.disabled || button.dataset.action === 'search' || button.closest('[hidden]:not(#menu)')) continue;
-    if (session.invite && button.closest('.owner-only')) continue;
-    if (!canEdit() && button.classList.contains('edit-tool')) continue;
-    if (getComputedStyle(button).display === 'none') continue;
+  function add(row: Result, keywords = '') {
+    const searchable = (row.name + ' ' + keywords).toLowerCase();
+    if (words.every(word => searchable.includes(word))) results.push(row);
+  }
+  function addButton(button: HTMLButtonElement, detail: string) {
+    if (button.disabled || button.dataset.action === 'search' || button.closest('[hidden]:not(#menu)')) return;
+    if (session.invite && button.closest('.owner-only')) return;
+    if (!canEdit() && button.classList.contains('edit-tool')) return;
+    if (getComputedStyle(button).display === 'none') return;
     const label = button.cloneNode(true) as HTMLElement;
     label.querySelectorAll('kbd, .muted, [data-version]').forEach(el => el.remove());
-    const name = button.getAttribute('aria-label') || label.textContent!.trim();
-    const keywords = [name, button.dataset.tool, button.dataset.action, button.dataset.tip].join(' ').toLowerCase();
-    if (!words.every(word => keywords.includes(word))) continue;
-    const tool = !!button.closest('#toolbar');
-    results.push({ name, detail: tool ? 'Tool' : 'Menu', symbol: button.dataset.icon || 'chevronRight', run: () => button.click() });
+    const name = button.getAttribute('aria-label') || button.title || label.textContent!.trim();
+    add({ name, detail, symbol: button.dataset.icon || 'chevronRight', run: () => { if (button.isConnected) button.click(); } },
+      [button.dataset.tool, button.dataset.action, button.dataset.act, button.dataset.arrange, button.dataset.tip,
+        button.dataset.color && 'color', button.dataset.font && 'font', button.dataset.shape, button.dataset.corners].join(' '));
+  }
+  if (contextAt) {
+    if (canEdit() && S.selected.size) {
+      const selector = query ? '#ctxbar.show button' : '#ctxbar.show button[data-act], #ctxbar.show button[data-arrange]';
+      for (const button of document.querySelectorAll<HTMLButtonElement>(selector)) addButton(button, 'Selection');
+    }
+    if (S.editing ? textSelected : selectionItems().length > 0) {
+      for (const command of ['copy', 'cut'] as const) {
+        if (command === 'cut' && !canEdit()) continue;
+        add({ name: command === 'copy' ? 'Copy' : 'Cut', detail: 'Clipboard', symbol: 'copy', run: () => {
+          if (!document.execCommand(command)) toast('Use your keyboard shortcut to ' + command);
+        } });
+      }
+    }
+    if (canEdit()) {
+      add({ name: 'Paste', detail: 'Clipboard', symbol: 'copy', run: () => { void pasteFromMenu(contextAt); } });
+      if (S.editing) {
+        for (const command of ['undo', 'redo']) add({ name: command === 'undo' ? 'Undo' : 'Redo', detail: 'Text', symbol: command, run: () => { document.execCommand(command); } });
+      } else {
+        for (const button of document.querySelectorAll<HTMLButtonElement>('#undobar button')) addButton(button, 'Board');
+      }
+    }
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#toolbar button, #menu [data-action], #menu [data-release-notes]')) {
+    addButton(button, button.closest('#toolbar') ? 'Tool' : 'Menu');
   }
   return results;
 }
@@ -33,6 +64,11 @@ export function initSearch() {
   const input = dialog.querySelector('input')!;
   const list = dialog.querySelector<HTMLElement>('[role=listbox]')!;
   const status = dialog.querySelector<HTMLElement>('[role=status]')!;
+  const defaultLabel = input.getAttribute('aria-label')!;
+  const defaultPlaceholder = input.placeholder;
+  let anchor: Pt | null = null;
+  let pasteAt: Pt | null = null;
+  let editorRange: Range | null = null;
   let rows: Result[] = [];
   let selected = 0;
   let timer = 0;
@@ -74,7 +110,8 @@ export function initSearch() {
     selected = 0;
     list.scrollTop = 0;
     const query = input.value.trim();
-    const actions = commands(query);
+    const actions = commands(query, pasteAt, !!editorRange && !editorRange.collapsed);
+    if (anchor) { render(actions, actions.length ? '' : 'No matching commands'); return; }
     render(actions, query ? 'Searching boards…' : '');
     if (!query) return;
     const controller = new AbortController();
@@ -94,34 +131,106 @@ export function initSearch() {
     }, 160);
   }
 
-  function open() {
+  function positionMenu() {
+    if (!anchor || !dialog.open) return;
+    const x = Math.max(8, Math.min(anchor.x, innerWidth - dialog.offsetWidth - 8));
+    const y = Math.max(8, Math.min(anchor.y, innerHeight - dialog.offsetHeight - 8));
+    dialog.style.left = x + 'px';
+    dialog.style.top = y + 'px';
+  }
+
+  function open(point: Pt | null = null, target?: Element) {
     if (dialog.open) { input.focus(); return true; }
     if (!session.boardId && !session.draft) return false;
     if (document.querySelector('dialog[open], .auth-backdrop, body.shooting, #overlay:not([hidden]), #share:not([hidden]), #shortcuts:not([hidden])')) return false;
+    if (point && document.querySelector('#home:not([hidden])')) return false;
     closeHome();
     closePopovers();
+    anchor = point;
+    pasteAt = point ? screenToWorld(point.x, point.y) : null;
+    editorRange = null;
+    if (point) {
+      const editor = S.editing && textElOf(S.editing);
+      const selection = getSelection();
+      if (editor && selection?.rangeCount && editor.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+        editorRange = selection.getRangeAt(0).cloneRange();
+      }
+      if (target && !editor) {
+        const id = target.closest<HTMLElement>('[data-id]')?.dataset.id;
+        if (!id || !S.selected.has(id)) selectIds(id ? [id] : []);
+      }
+      renderBoard(); // The selection toolbar must match the clicked item before collecting commands.
+    }
+    dialog.classList.toggle('context-menu', !!point);
+    dialog.setAttribute('aria-label', point ? 'Board commands' : 'Search Brainboard');
+    input.setAttribute('aria-label', point ? 'Search commands' : defaultLabel);
+    input.placeholder = point ? 'Search commands…' : defaultPlaceholder;
+    dialog.style.removeProperty('left');
+    dialog.style.removeProperty('top');
     input.value = '';
     dialog.showModal();
     input.focus();
     update();
+    positionMenu();
     return true;
+  }
+
+  function dismiss() {
+    cancelRequest();
+    dialog.close();
+    const editor = S.editing && textElOf(S.editing);
+    if (editor && editorRange && editor.contains(editorRange.commonAncestorContainer)) {
+      editor.focus({ preventScroll: true });
+      const selection = getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(editorRange);
+    }
+    anchor = pasteAt = editorRange = null;
   }
 
   function activate(index: number) {
     const row = rows[index];
     if (!row) return;
-    dialog.close();
+    dismiss();
     row.run();
   }
 
-  document.querySelector('#menu [data-action="search"]')!.addEventListener('click', open);
+  function keyboardPoint(): Pt {
+    const selected = viewport.querySelector('.item.selected, .edge-label.selected');
+    const box = selected?.getBoundingClientRect();
+    return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : { x: innerWidth / 2, y: innerHeight / 2 };
+  }
+
+  document.querySelector('#menu [data-action="search"]')!.addEventListener('click', () => open());
+  document.addEventListener('contextmenu', event => {
+    if (event.shiftKey) return; // Native spellcheck and browser commands.
+    const point = { x: event.clientX, y: event.clientY };
+    let target = event.target instanceof Element ? event.target : null;
+    if (anchor && dialog.open && target === dialog) {
+      dismiss();
+      target = document.elementFromPoint(point.x, point.y);
+    }
+    if (!target || target.closest('input,textarea,select,[contenteditable=true]:not(.txt)')) return;
+    if (dialog.open && dialog.contains(target)) { if (anchor) event.preventDefault(); return; }
+    const boardControl = target.closest('#toolbar, #ctxbar, #undobar, #zoombar, #penbar, #topbar, #board-areas');
+    if (!boardControl && !viewport.contains(target)) return;
+    if (open(point, boardControl ? undefined : target)) event.preventDefault();
+  });
+  window.addEventListener('resize', positionMenu);
+  for (const name of ['board-leaving', 'fatal', 'role']) events.addEventListener(name, () => { if (dialog.open) dismiss(); });
   window.addEventListener('keydown', event => {
-    if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'k') return;
-    if (!S.editing && open()) {
+    const menuKey = !event.metaKey && !event.ctrlKey && !event.altKey &&
+      ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu');
+    const searchKey = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k';
+    const target = event.target instanceof Element ? event.target : null;
+    if (menuKey && target?.closest('input,textarea,select,[contenteditable=true]:not(.txt)')) return;
+    if ((menuKey && open(keyboardPoint())) || (searchKey && !S.editing && open())) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
   }, true);
+  dialog.addEventListener('paste', e => e.stopPropagation());
+  dialog.addEventListener('cancel', e => { e.preventDefault(); dismiss(); });
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
     if (event.isComposing || event.target !== input) return;
@@ -131,12 +240,11 @@ export function initSearch() {
       select((selected + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length, true);
     }
   });
-  dialog.addEventListener('close', cancelRequest);
-  dialog.querySelector('button')!.addEventListener('click', () => dialog.close());
+  dialog.querySelector('button')!.addEventListener('click', dismiss);
   dialog.addEventListener('click', e => {
     if (e.target !== dialog) return;
     const r = dialog.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dismiss();
   });
   list.addEventListener('click', e => {
     const option = (e.target as Element).closest<HTMLElement>('[data-index]');

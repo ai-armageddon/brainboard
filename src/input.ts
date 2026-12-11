@@ -9,7 +9,7 @@ import {
 } from './actions';
 import { clamp, intersects, resizeStroke, edgeGeom, strokePath, unionBox } from './geometry';
 import { closePopovers, openImagePicker, setBrushSize, toast, toggleShortcuts } from './ui';
-import { canEdit } from './net';
+import { canEdit, session } from './net';
 import { userMovedCamera } from './collab';
 import { vimKey } from './vim';
 import { insertFiles, openPdfImport } from './pdf-import';
@@ -935,8 +935,13 @@ function onCopy(e: ClipboardEvent, cut: boolean) {
 function onPaste(e: ClipboardEvent) {
   const dt = e.clipboardData;
   if (!dt) return;
+  if (!canEdit() || (!S.editing && isEditableTarget(e.target))) return;
+  e.preventDefault();
+  pasteData(dt, pointerWorld());
+}
+
+function pasteData(dt: DataTransfer, at: Pt) {
   if (S.editing) {
-    e.preventDefault();
     const text = dt.getData('text/plain');
     const href = linkUrl(text.trim());
     if (href) {
@@ -946,9 +951,6 @@ function onPaste(e: ClipboardEvent) {
     } else document.execCommand('insertText', false, text);
     return;
   }
-  if (isEditableTarget(e.target) || !canEdit()) return;
-  e.preventDefault();
-  const at = pointerWorld();
   const files = [...dt.files].filter((f) => f.type.startsWith('image/'));
   if (files.length) { void addImages(files, at); return; }
 
@@ -973,6 +975,22 @@ function onPaste(e: ClipboardEvent) {
   if (S.tool !== 'select') setTool('select');
   S.selected = new Set([it.id]);
   changed();
+}
+
+/** Read the clipboard during an explicit menu action, then use the keyboard paste path. */
+export async function pasteFromMenu(at: Pt) {
+  const board = session.boardId, editor = S.editing;
+  try {
+    const data = new DataTransfer();
+    if (navigator.clipboard.read) {
+      for (const item of await navigator.clipboard.read()) {
+        const type = !editor && item.types.find(t => t.startsWith('image/'));
+        if (type) data.items.add(new File([await item.getType(type)], 'Clipboard image', { type }));
+        else if (item.types.includes('text/plain')) data.setData('text/plain', await (await item.getType('text/plain')).text());
+      }
+    } else data.setData('text/plain', await navigator.clipboard.readText());
+    if (canEdit() && board === session.boardId && editor === S.editing && (data.files.length || data.getData('text/plain'))) pasteData(data, at);
+  } catch { toast(keyLabel('Press ⌘V to paste from your clipboard')); }
 }
 
 // ------------------------------------------------------------------ setup
@@ -1070,7 +1088,7 @@ export function initInput() {
 
   // Commit text when focus leaves an editor (but not when the window itself loses focus).
   viewport.addEventListener('focusout', (e) => {
-    if (document.querySelector('#text-link-dialog[open]')) return;
+    if (document.querySelector('#text-link-dialog[open], #board-search.context-menu[open]')) return;
     if ((e.target as Element).classList?.contains('txt') && S.editing && document.hasFocus()) stopEditing();
   });
   viewport.addEventListener('input', () => { liveText(); requestRender(); });

@@ -2954,6 +2954,12 @@ body.recording.rec-nogrid #viewport { background-image: none !important; }
   border: 1px solid var(--line-strong); border-radius: 10px;
   color: var(--fg); background: var(--panel-solid); box-shadow: var(--shadow);
 }
+#board-search.context-menu {
+  position: fixed; inset: auto; margin: 0;
+  width: min(340px, calc(100vw - 16px)); max-height: min(420px, calc(100dvh - 16px));
+}
+#board-search.context-menu::backdrop { background: transparent; }
+#board-search.context-menu #search-results [role=option] { padding-block: 6px; }
 #board-search[open] { display: flex; flex-direction: column; }
 #board-search::backdrop { background: rgb(0 0 0 / 30%); }
 .search-field { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
