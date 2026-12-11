@@ -1,4 +1,5 @@
 // Collaboration UI: people, live cursors, follow & present, sharing and roles.
+import { isCameraTool } from './types';
 import { avatarFace, bindPicturePicker, picturePicker } from './avatar';
 import { S, requestRender } from './state';
 import { hooks, nodeElOf, viewport } from './render';
@@ -513,7 +514,7 @@ function applyRole(prev?: Role) {
   $('role-badge').textContent = viewer ? (session.settings.paused ? 'View only · paused' : 'View only') : ROLE_LABEL[session.role];
   if (viewer) {
     stopEditing();
-    if (S.tool !== 'select' && S.tool !== 'hand') setTool('select');
+    if (S.tool !== 'select' && !isCameraTool(S.tool)) setTool('select');
   }
   if (prev && prev !== session.role) {
     toast(viewer ? 'You can view this board, but not edit it' : 'You can edit this board now');

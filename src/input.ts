@@ -9,7 +9,7 @@ import {
 } from './actions';
 import { clamp, intersects, resizeStroke, edgeGeom, strokePath, unionBox } from './geometry';
 import { closePopovers, openImagePicker, setBrushSize, toast, toggleShortcuts } from './ui';
-import { canEdit, session } from './net';
+import { canEdit, events, session } from './net';
 import { userMovedCamera } from './collab';
 import { vimKey } from './vim';
 import { insertFiles, openPdfImport } from './pdf-import';
@@ -25,9 +25,11 @@ import { eraseStroke } from './erase';
 import { IS_MAC, keyLabel } from './keys';
 import { recognize, smoothLine, steady, taper, type ShapeFix, type ShapeName } from './beautify';
 import { arrange, arrangeForKey } from './arrange';
+import { clearZoomEffects, finishZoom, moveZoom, type ZoomDrag } from './zoom-tool';
 import { acceptSuggestion } from './writing';
 
 type Drag =
+  | ZoomDrag
   | { kind: 'brush-size'; tool: 'pen' | 'eraser'; pointerId: number; startX: number; startSize: number }
   | { kind: 'pan'; lx: number; ly: number }
   | { kind: 'move'; sx: number; sy: number; started: boolean; orig: Map<string, { x: number; y: number }>; clickId: string; wasSelected: boolean; shift: boolean }
@@ -125,6 +127,14 @@ function onDown(e: PointerEvent) {
     return;
   }
   if (e.button !== 0) return;
+  if (S.tool === 'zoom' || S.tool === 'zoom-box') {
+    e.preventDefault();
+    if (!userMovedCamera()) return;
+    clearZoomEffects();
+    begin({ kind: 'zoom', start: { x: e.clientX, y: e.clientY }, initialZoom: S.cam.z,
+      box: S.tool === 'zoom-box' || e.shiftKey, out: e.altKey, moved: false }, e);
+    return;
+  }
   const ro = !canEdit();
 
   if (isBrushTool(S.tool)) {
@@ -254,6 +264,10 @@ function onMove(e: PointerEvent) {
   const p = screenToWorld(e.clientX, e.clientY);
 
   switch (drag.kind) {
+    case 'zoom':
+      if (S.tool === 'zoom' || S.tool === 'zoom-box') moveZoom(drag, e.clientX, e.clientY);
+      else cancelZoomGesture();
+      return;
     case 'brush-size':
       if (S.tool === drag.tool) setBrushSize(drag.startSize + (e.clientX - drag.startX) / 4);
       return;
@@ -511,6 +525,7 @@ function dropDrag(e: PointerEvent) {
   viewport.classList.remove('panning');
   const brief = e.timeStamp - dragSince < 400;
   switch (d.kind) {
+    case 'zoom': clearZoomEffects(); break;
     case 'resize': finishResize(d); break;
     case 'draw': {
       clearTimeout(d.hold);
@@ -566,6 +581,10 @@ function onUp(e: PointerEvent) {
   const p = screenToWorld(e.clientX, e.clientY);
 
   switch (d.kind) {
+    case 'zoom':
+      if (e.type === 'pointerup' && (S.tool === 'zoom' || S.tool === 'zoom-box')) finishZoom(d, e.clientX, e.clientY);
+      else clearZoomEffects();
+      break;
     case 'resize': finishResize(d); break;
     case 'erase':
       if (e.type === 'pointerup' && (d.last.x !== p.x || d.last.y !== p.y)) eraseAlong(d, p);
@@ -597,7 +616,7 @@ function onUp(e: PointerEvent) {
         checkpoint();
         if (d.tool === 'text') {
           const fs = 22 / S.cam.z;
-          id = createNode('text', { x: d.start.x - fs * 0.2, y: d.start.y - fs * 0.75, w: 0, h: 0 }).id;
+          id = createNode('text', { x: d.start.x - fs * 0.2, y: d.start.y - fs * 0.75, w: 0, h: 0 }, d.start).id;
         } else {
           const kind = d.tool === 'note' ? 'note' : (d.tool as 'ellipse' | 'rect' | 'diamond');
           const sz = defaultSize(kind);
@@ -743,7 +762,19 @@ const TOOL_KEYS: Record<string, Tool> = {
   o: 'ellipse', r: 'rect', d: 'diamond', c: 'connect',
 };
 
+function cancelZoomGesture() {
+  clearZoomEffects();
+  if (drag?.kind !== 'zoom') return;
+  drag = null;
+  if (viewport.hasPointerCapture(dragPointer)) viewport.releasePointerCapture(dragPointer);
+}
+
 function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && drag?.kind === 'zoom') {
+    e.preventDefault();
+    cancelZoomGesture();
+    return;
+  }
   if (e.key === 'Shift' && drag?.kind === 'resize' && !e.repeat) {
     doResize(drag, screenToWorld(pointer.x, pointer.y), true);
     return;
@@ -831,6 +862,7 @@ function onKeyDown(e: KeyboardEvent) {
     if (!S.space) { S.space = true; viewport.classList.add('space'); }
     return;
   }
+  if (e.key.toLowerCase() === 'z' && document.querySelector('dialog[open], .auth-backdrop, #overlay:not([hidden]), #home:not([hidden]), #shortcuts:not([hidden])')) return;
   if (vimKey(e)) return;
 
   if (ro && ['Delete', 'Backspace', 'Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '[', ']'].includes(e.key)) {
@@ -1010,7 +1042,7 @@ export function initInput() {
   });
 
   viewport.addEventListener('dblclick', (e) => {
-    if (!canEdit() || (e.shiftKey && isBrushTool(S.tool))) return;
+    if (!canEdit() || S.tool === 'zoom' || S.tool === 'zoom-box' || (e.shiftKey && isBrushTool(S.tool))) return;
     // Pointer capture from the first click can retarget dblclick to the viewport, so hit-test the point too.
     const t = (document.elementFromPoint(e.clientX, e.clientY) ?? e.target) as Element;
     if (t.closest('.txt.editing, .txt a[href]') || t.closest('.handle, .port')) return;
@@ -1023,7 +1055,7 @@ export function initInput() {
       const p = screenToWorld(e.clientX, e.clientY);
       const fs = 22 / S.cam.z;
       checkpoint();
-      const it = createNode('text', { x: p.x - fs * 0.2, y: p.y - fs * 0.75, w: 0, h: 0 });
+      const it = createNode('text', { x: p.x - fs * 0.2, y: p.y - fs * 0.75, w: 0, h: 0 }, p);
       startEditing(it.id);
     }
   });
@@ -1056,6 +1088,8 @@ export function initInput() {
   }
   document.getElementById('penbar')!.addEventListener('wheel', resizeWithWheel, { passive: false });
   viewport.addEventListener('wheel', (e) => {
+    if (drag?.kind === 'zoom') { e.preventDefault(); return; }
+    clearZoomEffects();
     if (resizeWithWheel(e)) return;
     e.preventDefault();
     if (!userMovedCamera()) return;
@@ -1096,7 +1130,8 @@ export function initInput() {
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', () => { S.space = false; viewport.classList.remove('space', 'panmod'); });
+  events.addEventListener('board-leaving', () => { cancelZoomGesture(); stopCamAnim(); });
+  window.addEventListener('blur', () => { cancelZoomGesture(); S.space = false; viewport.classList.remove('space', 'panmod'); });
 
   document.addEventListener('copy', (e) => onCopy(e, false));
   document.addEventListener('cut', (e) => onCopy(e, true));

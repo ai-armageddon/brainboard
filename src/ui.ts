@@ -54,7 +54,9 @@ export function toast(msg: string) {
 
 export function updateToolUI() {
   document.querySelectorAll<HTMLElement>('#toolbar [data-tool]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.tool === S.tool);
+    const on = b.dataset.tool === S.tool || (b.dataset.tool === 'zoom' && S.tool === 'zoom-box');
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
   });
   penbar.hidden = !isBrushTool(S.tool);
   if (!isBrushTool(S.tool)) return;
@@ -117,7 +119,7 @@ export function openImagePicker() {
 // ---------------------------------------------------------------- context bar
 
 const swatch = (c: ColorKey, on: boolean) =>
-  `<button class="sw ${on ? 'on' : ''}" data-color="${c}" style="--f:var(--f-${c});--s:var(--s-${c})" aria-label="${c}" data-tip="${c[0].toUpperCase() + c.slice(1)}"></button>`;
+  `<button class="sw ${on ? 'on' : ''}" data-color="${c}" style="--f:var(--f-${c});--s:var(--s-${c})" aria-label="${c === 'ink' ? 'Theme ink' : c}" aria-pressed="${on}" data-tip="${c === 'ink' ? 'Theme ink' : c[0].toUpperCase() + c.slice(1)}"></button>`;
 const btn = (act: string, ic: string, tip: string, extra = '') =>
   `<button class="cbtn ${extra}" data-act="${act}" data-tip="${tip}" aria-label="${tip}">${icon(ic, 18)}</button>`;
 const SEP = '<span class="sep"></span>';
@@ -436,6 +438,7 @@ export function buildUI() {
     const act = b.dataset.action;
     if (act !== 'theme' && act !== 'vim' && act !== 'writing') closePopovers();
     switch (act) {
+      case 'zoom-box': setTool('zoom-box'); break;
       case 'fit': if (userMovedCamera()) zoomToFit(); break;
       case 'record': if (recordingActive()) stopRecording(); else openScreenshot('video'); break;
       case 'export': openExport(); break;

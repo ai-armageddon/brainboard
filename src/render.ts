@@ -93,7 +93,7 @@ function updateNodeEl(el: NodeEl, it: NodeItem, z: number) {
   el.classList.toggle('solo', sel && S.selected.size === 1);
   if ('color' in it) {
     st.setProperty('--f', `var(--f-${it.color})`);
-    st.setProperty('--s', `var(--s-${it.color})`);
+    st.setProperty('--s', it.type === 'text' && it.color === 'ink' ? 'var(--text-ink)' : `var(--s-${it.color})`);
   }
   if ('fs' in it) st.fontSize = `${it.fs}px`;
 

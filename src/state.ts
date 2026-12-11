@@ -10,7 +10,7 @@ export const S = {
   contributorDots: true,
   pen: { color: 'ink' as ColorKey, size: 3, beauty: true },
   eraser: { size: 16, mode: 'partial' as 'partial' | 'whole' },
-  last: { note: 'yellow', shape: 'ink', text: 'ink', edge: 'gray' } as Record<'note' | 'shape' | 'text' | 'edge', ColorKey>,
+  last: { note: 'yellow', shape: 'ink', edge: 'gray' } as Record<'note' | 'shape' | 'edge', ColorKey>,
 };
 
 export const isBrushTool = (tool: Tool): tool is 'pen' | 'eraser' => tool === 'pen' || tool === 'eraser';

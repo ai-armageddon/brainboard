@@ -1,9 +1,10 @@
 import { S, changed, checkpoint, expandGroups, getItem, requestRender, scheduleSave } from './state';
-import type { Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, ShapeKind, TextualItem, Tool } from './types';
+import type { Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, Pt, ShapeKind, TextualItem, Tool } from './types';
 import { applyCamera, render, textElOf, viewport } from './render';
 import { api, canEdit, session } from './net';
+import { textColorAt } from './text-contrast';
 import { showUploading } from './uploading';
-import { FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
+import { isCameraTool, FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
 import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, sameStyle, selectionHighlighted } from './format';
 import { clamp, intersects, unionBox } from './geometry';
 import { dismissWelcomeBoards } from './home';
@@ -20,11 +21,16 @@ export const canEditText = (it: Item | undefined) => isTextual(it) || it?.type =
 // ---------------------------------------------------------------- tools & selection
 
 export function setTool(t: Tool) {
-  if (!canEdit() && t !== 'select' && t !== 'hand') return;
+  const navigation = t === 'select' || isCameraTool(t);
+  if (!canEdit() && !navigation) return;
   dismissWelcomeBoards();
   if (S.editing) stopEditing();
+  if (t !== S.tool) {
+    if (t === 'zoom') toast('Drag right to zoom in, left to zoom out');
+    if (t === 'zoom-box') toast('Drag a box around the area to zoom into');
+  }
   S.tool = t;
-  if (t !== 'select' && t !== 'hand') S.selected.clear();
+  if (!navigation) S.selected.clear();
   viewport.dataset.tool = t;
   updateToolUI();
   requestRender();
@@ -154,7 +160,7 @@ export function setColor(c: ColorKey) {
   checkpoint();
   for (const it of its) {
     it.color = c;
-    if (it.type === 'note' || it.type === 'shape' || it.type === 'text' || it.type === 'edge') S.last[it.type] = c;
+    if (it.type === 'note' || it.type === 'shape' || it.type === 'edge') S.last[it.type] = c;
   }
   changed();
 }
@@ -254,12 +260,12 @@ export function defaultSize(kind: 'note' | 'text' | ShapeKind) {
 }
 
 /** Caller is responsible for checkpoint(). */
-export function createNode(kind: 'note' | 'text' | ShapeKind, box: Box): TextualItem {
+export function createNode(kind: 'note' | 'text' | ShapeKind, box: Box, placement: Pt = box): TextualItem {
   const k = 1 / S.cam.z;
   const { x, y, w, h } = box;
   let it: TextualItem;
   if (kind === 'note') it = { id: uid(), type: 'note', x, y, w, h, text: '', color: S.last.note, fs: 16 * k };
-  else if (kind === 'text') it = { id: uid(), type: 'text', x, y, w, h, text: '', color: S.last.text, fs: 22 * k };
+  else if (kind === 'text') it = { id: uid(), type: 'text', x, y, w, h, text: '', color: textColorAt(placement), fs: 22 * k };
   else it = { id: uid(), type: 'shape', shape: kind, x, y, w, h, text: '', color: S.last.shape, fs: 16 * k };
   S.items.push(it);
   return it;

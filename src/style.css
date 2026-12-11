@@ -21,8 +21,9 @@
   --logo-tile: #0a0a0a;
   --logo-ink: #fafafa;
 
+  --f-white: var(--f-ink); --s-white: #ffffff;
   --f-black: var(--f-ink); --s-black: #000000;
-  --f-ink: #ffffff;   --s-ink: #0a0a0a;
+  --f-ink: #ffffff;   --s-ink: #0a0a0a; --text-ink: #000000;
   --f-gray: #f0f0f0;  --s-gray: #8a8a8a;
   --f-red: #ffe1e3;   --s-red: #e5484d;
   --f-orange: #ffe7cf; --s-orange: #f0701f;
@@ -62,7 +63,7 @@
     --logo-tile: #fafafa;
     --logo-ink: #0a0a0a;
     --glow-o: 0.24;
-    --f-ink: #141414;   --s-ink: #fafafa;
+    --f-ink: #141414;   --s-ink: #fafafa; --text-ink: #ffffff;
     --f-gray: #262626;  --s-gray: #9a9a9a;
     --f-red: #47252a;   --s-red: #ff6b70;
     --f-orange: #48301f; --s-orange: #ff8d45;
@@ -94,7 +95,7 @@
   --logo-tile: #fafafa;
   --logo-ink: #0a0a0a;
   --glow-o: 0.24;
-  --f-ink: #141414;   --s-ink: #fafafa;
+  --f-ink: #141414;   --s-ink: #fafafa; --text-ink: #ffffff;
   --f-gray: #262626;  --s-gray: #9a9a9a;
   --f-red: #47252a;   --s-red: #ff6b70;
   --f-orange: #48301f; --s-orange: #ff8d45;
@@ -152,6 +153,9 @@ kbd {
 }
 #viewport[data-tool="hand"], #viewport.space, #viewport.panmod { cursor: grab; }
 #viewport.panning { cursor: grabbing !important; }
+#viewport[data-tool="zoom"]:not(.space, .panmod, .panning) { cursor: zoom-in; }
+#viewport[data-tool="zoom-box"]:not(.space, .panmod, .panning) { cursor: crosshair; }
+#viewport:is([data-tool="zoom"], [data-tool="zoom-box"]) :is(.item, .edge-label, .txt, a) { cursor: inherit; }
 #viewport[data-tool="pen"] { cursor: crosshair; }
 #viewport[data-tool="text"] { cursor: text; }
 #viewport:is([data-tool="note"], [data-tool="ellipse"], [data-tool="rect"], [data-tool="diamond"]) { cursor: crosshair; }
@@ -515,6 +519,28 @@ body.busy .item.image { transition: none; }
   border-radius: 0;
   pointer-events: none;
 }
+
+/* The focus rings live in screen space, independent of board scale and hit testing. */
+#zoom-frame, #zoom-lens { position: absolute; z-index: 6; pointer-events: none; }
+#zoom-frame {
+  border: 1px solid var(--s-blue);
+  outline: 1px solid rgb(255 255 255 / .65);
+  background: color-mix(in srgb, var(--s-blue) 8%, transparent);
+  box-shadow: 0 0 0 100vmax rgb(12 21 34 / .13);
+}
+#zoom-lens {
+  width: 144px; height: 144px; margin: -72px 0 0 -72px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--s-blue) 65%, transparent);
+  background: radial-gradient(circle, transparent 54%, rgb(108 193 250 / .12) 65%, transparent 70%);
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / .25), 0 0 0 3px rgb(36 71 96 / .09);
+}
+#zoom-lens::before, #zoom-lens::after { content: ''; position: absolute; border-radius: 50%; }
+#zoom-lens::before {
+  inset: 5px; background: repeating-conic-gradient(var(--s-blue) 0deg 1deg, transparent 1deg 15deg);
+  mask-image: radial-gradient(circle closest-side, transparent calc(100% - 4px), black calc(100% - 3px));
+}
+#zoom-lens::after { inset: 17px; border: 1px solid rgb(120 184 223 / .55); }
+@media (prefers-reduced-motion: reduce) { #zoom-lens { display: none; } }
 
 /* ---------------------------------------------------------------- empty state */
 #hint {
@@ -1159,8 +1185,16 @@ body.busy #ctxbar { opacity: 0; pointer-events: none; transition: none; }
 #penbar[data-tool="eraser"] :is(#pen-colors, #pen-colors + .sep) { display: none; }
 #penbar[hidden] { display: none; }
 #penbar .sw::after { background: var(--s); box-shadow: none; }
-#penbar .sw[data-color="black"]::after { box-shadow: inset 0 0 0 1px #fff; }
-#penbar .sw.on[data-color="black"]::after { box-shadow: inset 0 0 0 2px #fff; }
+/* Theme ink is two-tone. Fixed black and white keep their opposing hairlines in both themes. */
+.sw[data-color="ink"]::after, #penbar .sw[data-color="ink"]::after {
+  background: linear-gradient(135deg, #000 50%, #fff 50%); box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.sw[data-color="black"]::after, #penbar .sw[data-color="black"]::after {
+  background: #000; box-shadow: inset 0 0 0 1px #fff;
+}
+.sw[data-color="white"]::after, #penbar .sw[data-color="white"]::after {
+  background: #fff; box-shadow: inset 0 0 0 1px #000;
+}
 .size {
   width: 30px;
   height: 30px;

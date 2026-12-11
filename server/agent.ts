@@ -16,7 +16,7 @@ const SHAPE_ALIAS: Record<string, ShapeKind> = {
   decision: 'diamond', diamond: 'diamond',
 };
 const COLOR_ALIAS: Record<string, ColorKey> = {
-  default: 'ink', ink: 'ink', black: 'black', white: 'ink', none: 'ink',
+  default: 'ink', ink: 'ink', black: 'black', white: 'white', none: 'ink',
   gray: 'gray', grey: 'gray', red: 'red', pink: 'red', orange: 'orange', yellow: 'yellow',
   green: 'green', blue: 'blue', purple: 'purple', violet: 'purple',
 };

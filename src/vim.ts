@@ -789,22 +789,27 @@ function clearPending() {
 
 /** Returns true if the key was handled here. Called for unmodified keys outside text editing. */
 export function vimKey(e: KeyboardEvent): boolean {
-  const k = e.key;
+  const k = e.key.toLowerCase() === 'z' ? (e.shiftKey ? 'Z' : 'z') : e.key;
   if (pending) {
     if (k === 'Shift') return true;
     const seq = pending + k;
     const p = pending;
     clearPending();
-    if (k === 'Escape') return true;
-    e.preventDefault();
-    if (p === 'm') setMark(k);
-    else if (p === "'" || p === '`') jumpMark(k);
-    else (SEQS[seq] ?? (vimMode ? VIM_SEQS[seq] : undefined))?.(e);
-    return true;
+    // Z enters the zoom tool immediately. Keep zz / zi / zo and let other keys act normally.
+    if (p !== 'z' || SEQS[seq]) {
+      if (k === 'Escape') return true;
+      e.preventDefault();
+      if (p === 'm') setMark(k);
+      else if (p === "'" || p === '`') jumpMark(k);
+      else (SEQS[seq] ?? (vimMode ? VIM_SEQS[seq] : undefined))?.(e);
+      return true;
+    }
   }
+  if (k === 'Z') { e.preventDefault(); setTool('zoom-box'); return true; }
   if (k.length !== 1) return false;
   if (PREFIXES.has(k) || (vimMode && VIM_PREFIXES.has(k))) {
     e.preventDefault();
+    if (k === 'z') setTool('zoom');
     pending = k;
     clearTimeout(pendTimer);
     pendTimer = window.setTimeout(clearPending, 1500);

@@ -12,13 +12,13 @@ export type Theme = 'light' | 'dark';
 /** Colours match the app's light and dark themes. */
 const PALETTE: Record<Theme, { fill: Record<ColorKey, string>; ink: Record<ColorKey, string>; bg: string; text: string; label: string; placeholder: string; noteEdge: string; dot: string }> = {
   light: {
-    fill: { ink: '#ffffff', black: '#ffffff', gray: '#f0f0f0', red: '#ffe1e3', orange: '#ffe7cf', yellow: '#fff2a8', green: '#d8f5e1', blue: '#dbecff', purple: '#ece2ff' },
-    ink: { ink: '#0a0a0a', black: '#000000', gray: '#8a8a8a', red: '#e5484d', orange: '#f0701f', yellow: '#cf9d00', green: '#2f9e5e', blue: '#1a82f0', purple: '#8b4fd0' },
+    fill: { ink: '#ffffff', black: '#ffffff', white: '#ffffff', gray: '#f0f0f0', red: '#ffe1e3', orange: '#ffe7cf', yellow: '#fff2a8', green: '#d8f5e1', blue: '#dbecff', purple: '#ece2ff' },
+    ink: { ink: '#0a0a0a', black: '#000000', white: '#ffffff', gray: '#8a8a8a', red: '#e5484d', orange: '#f0701f', yellow: '#cf9d00', green: '#2f9e5e', blue: '#1a82f0', purple: '#8b4fd0' },
     bg: '#fafafa', text: '#0a0a0a', label: '#525252', placeholder: '#e8e8e8', noteEdge: 'rgba(0,0,0,0.07)', dot: '#d6d6d6',
   },
   dark: {
-    fill: { ink: '#141414', black: '#141414', gray: '#262626', red: '#47252a', orange: '#48301f', yellow: '#463d1c', green: '#1e3c2a', blue: '#1b334f', purple: '#33294b' },
-    ink: { ink: '#fafafa', black: '#000000', gray: '#9a9a9a', red: '#ff6b70', orange: '#ff8d45', yellow: '#f2c84b', green: '#4cc38a', blue: '#5aaeff', purple: '#b48cf2' },
+    fill: { ink: '#141414', black: '#141414', white: '#141414', gray: '#262626', red: '#47252a', orange: '#48301f', yellow: '#463d1c', green: '#1e3c2a', blue: '#1b334f', purple: '#33294b' },
+    ink: { ink: '#fafafa', black: '#000000', white: '#ffffff', gray: '#9a9a9a', red: '#ff6b70', orange: '#ff8d45', yellow: '#f2c84b', green: '#4cc38a', blue: '#5aaeff', purple: '#b48cf2' },
     bg: '#0a0a0a', text: '#fafafa', label: '#a3a3a3', placeholder: '#262626', noteEdge: 'rgba(255,255,255,0.08)', dot: '#262626',
   },
 };
@@ -86,7 +86,8 @@ async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme]): Promise<string
     case 'text': {
       const lh = it.fs * 1.25;
       const lines = it.boxed ? wrapLines(it.text, it.fs, it.w - it.fs * 0.3) : it.text.split('\n');
-      return textBlock(lines, it.x + it.fs * 0.15, it.y + it.fs * 1.0, it.fs, lh, P.ink[it.color], 'start', 500, it);
+      const ink = it.color === 'ink' ? (P === PALETTE.dark ? P.ink.white : P.ink.black) : P.ink[it.color];
+      return textBlock(lines, it.x + it.fs * 0.15, it.y + it.fs * 1.0, it.fs, lh, ink, 'start', 500, it);
     }
     case 'shape': {
       const sw = it.fs / 8, lh = it.fs * 1.38;

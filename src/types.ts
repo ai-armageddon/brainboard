@@ -1,12 +1,14 @@
-export type ColorKey = 'ink' | 'black' | 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple';
-export const COLORS: ColorKey[] = ['ink', 'black', 'gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'];
+export type ColorKey = 'ink' | 'black' | 'white' | 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple';
+export const COLORS: ColorKey[] = ['ink', 'black', 'white', 'gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'];
 
 export type ShapeKind = 'ellipse' | 'pill' | 'rect' | 'diamond';
 export const SHAPES: ShapeKind[] = ['ellipse', 'pill', 'rect', 'diamond'];
 
 export type Tool =
-  | 'select' | 'hand' | 'pen' | 'eraser'
+  | 'select' | 'hand' | 'zoom' | 'zoom-box' | 'pen' | 'eraser'
   | 'note' | 'text' | 'ellipse' | 'rect' | 'diamond' | 'connect';
+
+export const isCameraTool = (tool: Tool) => tool === 'hand' || tool === 'zoom' || tool === 'zoom-box';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Pt { x: number; y: number }

@@ -82,6 +82,8 @@
       </div>
       <div id="brush-cursor" aria-hidden="true" hidden></div>
       <div id="marquee"></div>
+      <div id="zoom-frame" aria-hidden="true" hidden></div>
+      <div id="zoom-lens" aria-hidden="true" hidden></div>
       <div id="cursors"></div>
     </div>
     <div id="hint">
@@ -187,6 +189,7 @@
       </section>
       <hr />
       <button data-action="rename" class="owner-only">Rename board…</button>
+      <button data-action="zoom-box">Zoom to area <kbd>⇧Z</kbd></button>
       <button data-action="fit">Zoom to fit <kbd>⇧1</kbd></button>
       <hr />
       <button data-action="screenshot">Screenshot…</button>
@@ -261,6 +264,7 @@
     <nav id="toolbar" class="panel" aria-label="Tools">
       <button class="tbtn" data-tool="select" data-icon="select" data-tip="Select · V" aria-label="Select"></button>
       <button class="tbtn" data-tool="hand" data-icon="hand" data-tip="Hand · H, Space or ⌘-drag to pan" aria-label="Hand tool" aria-keyshortcuts="H"></button>
+      <button class="tbtn" data-tool="zoom" data-icon="search" data-tip="Zoom · Z · drag right or left · Shift-drag to frame" aria-label="Zoom tool" aria-keyshortcuts="Z"></button>
       <button id="shot-btn" class="tbtn" data-icon="camera" data-tip="Camera · record with ⇧⌘S" data-vim-tip="Camera · :shot or :record · record with ⇧⌘S" aria-label="Screenshot or recording"></button>
       <span class="sep"></span>
       <button class="tbtn edit-tool" data-tool="pen" data-icon="pen" data-tip="Pen · P" aria-label="Pen"></button>
@@ -369,6 +373,7 @@
             <dl>
               <dt>Pan</dt><dd>Scroll / two-finger drag</dd>
               <dt>Zoom</dt><dd>Pinch or <kbd>⌘</kbd> + scroll</dd>
+              <dt>Zoom tool / Zoom to area</dt><dd><kbd>Z</kbd> <kbd>⇧Z</kbd></dd>
               <dt>Zoom to fit</dt><dd><kbd>⇧1</kbd></dd>
               <dt>Zoom to 100%</dt><dd><kbd>⌘0</kbd></dd>
               <dt>Start or stop recording</dt><dd><kbd>⇧⌘S</kbd></dd>
