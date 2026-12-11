@@ -1,9 +1,9 @@
-import { S, changed, checkpoint, getItem, isBrushTool, redo, requestRender, undo } from './state';
+import { S, changed, checkpoint, expandGroups, getItem, isBrushTool, redo, requestRender, undo } from './state';
 import { cornerRadius, type Box, type ImageItem, type Item, type NodeItem, type Pt, type StrokeItem, type Tool } from './types';
 import { applyCamera, live, marquee, nodeElOf, viewport } from './render';
 import {
   addImages, bumpFont, canEditText, createNode, createSibling, formatSelection, defaultSize, deleteSelection, duplicateSelection,
-  importBoard, isNode, isTextual, liveText, makeEdge, nudge, pasteItems, reorder, screenToWorld, selectAll,
+  groupSelection, importBoard, isNode, isTextual, liveText, makeEdge, nudge, pasteItems, reorder, screenToWorld, selectAll,
   selectionItems, setTool, siblingOf, startEditing, stopCamAnim, stopEditing, uid, zoomAt, zoomBy,
   zoomToFit, setZoom, type Side,
 } from './actions';
@@ -189,18 +189,17 @@ function onDown(e: PointerEvent) {
       return;
     case 'select':
     case 'hand':
-      if (id && ro) {
-        S.selected = e.shiftKey ? new Set([...S.selected, id]) : new Set([id]);
-        requestRender();
-      } else if (id) {
+      if (id) {
+        const members = expandGroups(new Set([id]));
         const wasSelected = S.selected.has(id);
         if (e.shiftKey) {
-          if (wasSelected) { S.selected.delete(id); requestRender(); return; }
-          S.selected.add(id);
-        } else if (!wasSelected) {
-          S.selected = new Set([id]);
-        }
+          for (const member of members) {
+            if (wasSelected) S.selected.delete(member);
+            else S.selected.add(member);
+          }
+        } else if (!wasSelected || ro) S.selected = members;
         requestRender();
+        if (ro || (wasSelected && e.shiftKey)) return;
         begin({ kind: 'move', sx: e.clientX, sy: e.clientY, started: false, orig: new Map(), clickId: id, wasSelected, shift: e.shiftKey }, e);
       } else {
         const base = e.shiftKey ? new Set(S.selected) : new Set<string>();
@@ -295,7 +294,7 @@ function onMove(e: PointerEvent) {
       const rect = { x: a.x, y: a.y, w: w / z, h: h / z };
       const sel = new Set(drag.base);
       for (const it of S.items) if (isNode(it) && intersects(rect, it)) sel.add(it.id);
-      S.selected = sel;
+      S.selected = expandGroups(sel);
       requestRender();
       return;
     }
@@ -572,7 +571,7 @@ function onUp(e: PointerEvent) {
       if (e.type === 'pointerup' && (d.last.x !== p.x || d.last.y !== p.y)) eraseAlong(d, p);
       break;
     case 'move':
-      if (!d.started && !d.shift && d.wasSelected && S.selected.size > 1) S.selected = new Set([d.clickId]);
+      if (!d.started && !d.shift && d.wasSelected && S.selected.size > 1) S.selected = expandGroups(new Set([d.clickId]));
       break;
     case 'marquee':
       marquee.style.display = 'none';
@@ -626,7 +625,7 @@ function finishConnect(d: Extract<Drag, { kind: 'connect' }>, p: { x: number; y:
       checkpoint();
       S.items.push(makeEdge(d.from, d.target));
     }
-    S.selected = new Set([d.target]);
+    S.selected = expandGroups(new Set([d.target]));
     changed();
     return;
   }
@@ -793,6 +792,11 @@ function onKeyDown(e: KeyboardEvent) {
 
   if (mod) {
     const k = e.key.toLowerCase();
+    if (k === 'g' && !e.altKey && !ro && !document.querySelector('dialog[open], .auth-backdrop, #home:not([hidden]), #shortcuts:not([hidden])')) {
+      e.preventDefault();
+      if (!e.repeat) groupSelection(e.shiftKey);
+      return;
+    }
     if (ro && ['z', 'y', 'd', 'x'].includes(k)) { e.preventDefault(); return; }
     if (k === 'e' && e.shiftKey) { e.preventDefault(); openExport(); return; }
     if (k === 'r' && e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); if (!ro) redo(); return; } // vim redo

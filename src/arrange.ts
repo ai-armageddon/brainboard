@@ -3,7 +3,7 @@ import { S, changed, checkpoint, requestRender } from './state';
 import { isNode } from './actions';
 import { canEdit } from './net';
 import { unionBox } from './geometry';
-import type { NodeItem } from './types';
+import type { Box, NodeItem } from './types';
 
 export type AlignKind = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 export type ArrangeKind = AlignKind | 'space-h' | 'space-v' | 'tidy';
@@ -28,17 +28,20 @@ export function arrangeForKey(code: string, shift: boolean): ArrangeKind | null 
 
 const selectedNodes = () => S.items.filter((i): i is NodeItem => isNode(i) && S.selected.has(i.id));
 
+export const arrangeUnitId = (node: NodeItem) => node.groupId ? `group:${node.groupId}` : node.id;
+type ArrangeBox = Box & { id: string };
+
 /** How many items are selected, and whether each action makes sense for them. */
-export function arrangeAvailable(kind: ArrangeKind, count = selectedNodes().length) {
+export function arrangeAvailable(kind: ArrangeKind, count = new Set(selectedNodes().map(arrangeUnitId)).size) {
   return kind === 'space-h' || kind === 'space-v' ? count >= 3 : count >= 2;
 }
 
 const GAP = 24;
 
-function targets(kind: ArrangeKind, nodes: NodeItem[]): Map<string, { x: number; y: number }> {
+function targets(kind: ArrangeKind, nodes: ArrangeBox[]): Map<string, { x: number; y: number }> {
   const out = new Map<string, { x: number; y: number }>();
   const b = unionBox(nodes);
-  const set = (n: NodeItem, x = n.x, y = n.y) => out.set(n.id, { x, y });
+  const set = (n: ArrangeBox, x = n.x, y = n.y) => out.set(n.id, { x, y });
   switch (kind) {
     case 'left': for (const n of nodes) set(n, b.x); break;
     case 'center': for (const n of nodes) set(n, b.x + (b.w - n.w) / 2); break;
@@ -48,7 +51,7 @@ function targets(kind: ArrangeKind, nodes: NodeItem[]): Map<string, { x: number;
     case 'bottom': for (const n of nodes) set(n, n.x, b.y + b.h - n.h); break;
     case 'space-h': case 'space-v': {
       const h = kind === 'space-h';
-      const pos = (n: NodeItem) => (h ? n.x : n.y), size = (n: NodeItem) => (h ? n.w : n.h);
+      const pos = (n: ArrangeBox) => (h ? n.x : n.y), size = (n: ArrangeBox) => (h ? n.w : n.h);
       const sorted = [...nodes].sort((p, q) => pos(p) + size(p) / 2 - (pos(q) + size(q) / 2));
       const first = sorted[0], last = sorted[sorted.length - 1];
       const span = pos(last) + size(last) - pos(first);
@@ -63,7 +66,7 @@ function targets(kind: ArrangeKind, nodes: NodeItem[]): Map<string, { x: number;
     case 'tidy': {
       // Keep the rough rows the user already made, in reading order, then lay them out on a neat grid.
       const byY = [...nodes].sort((p, q) => p.y + p.h / 2 - (q.y + q.h / 2));
-      const rows: NodeItem[][] = [];
+      const rows: ArrangeBox[][] = [];
       let band = -Infinity;
       for (const n of byY) {
         const mid = n.y + n.h / 2;
@@ -109,8 +112,21 @@ export function arrange(kind: ArrangeKind): boolean {
   if (!canEdit()) return false;
   finish?.();
   const nodes = selectedNodes();
-  if (!arrangeAvailable(kind, nodes.length)) return false;
-  const to = targets(kind, nodes);
+  const members = new Map<string, NodeItem[]>();
+  for (const node of nodes) {
+    const id = arrangeUnitId(node);
+    const unit = members.get(id);
+    if (unit) unit.push(node);
+    else members.set(id, [node]);
+  }
+  if (!arrangeAvailable(kind, members.size)) return false;
+  const boxes = Array.from(members, ([id, items]) => ({ id, ...unionBox(items) }));
+  const positions = targets(kind, boxes);
+  const to = new Map<string, { x: number; y: number }>();
+  for (const box of boxes) {
+    const next = positions.get(box.id)!;
+    for (const node of members.get(box.id)!) to.set(node.id, { x: node.x + next.x - box.x, y: node.y + next.y - box.y });
+  }
   const from = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y }]));
   if (nodes.every((n) => Math.abs(to.get(n.id)!.x - n.x) < 0.01 && Math.abs(to.get(n.id)!.y - n.y) < 0.01)) return true;
 

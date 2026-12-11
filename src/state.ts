@@ -113,10 +113,22 @@ export function resetHistory() {
   redoStack.length = 0;
 }
 
+/** Include every member of any group touched by a canvas selection. */
+export function expandGroups(ids: Set<string>) {
+  if (!ids.size) return ids;
+  const groups = new Set<string>();
+  for (const it of S.items) if (it.type !== 'edge' && it.groupId && ids.has(it.id)) groups.add(it.groupId);
+  if (groups.size) for (const it of S.items) {
+    if (it.type !== 'edge' && it.groupId && groups.has(it.groupId)) ids.add(it.id);
+  }
+  return ids;
+}
+
 export function pruneSelection() {
   const ids = new Set(S.items.map((i) => i.id));
   for (const id of [...S.selected]) if (!ids.has(id)) S.selected.delete(id);
   if (S.editing && !ids.has(S.editing)) S.editing = null;
+  if (!S.editing) expandGroups(S.selected);
 }
 
 // ---------------------------------------------------------------- render + sync scheduling

@@ -33,6 +33,8 @@ const P: Record<string, string> = {
   alignBottom: '<path d="M4 19.5h16"/><rect x="6.5" y="5.5" width="4" height="11" rx="1"/><rect x="13.5" y="9.5" width="4" height="7" rx="1"/>',
   spaceH: '<path d="M4 4v16M20 4v16"/><rect x="9.5" y="7" width="5" height="10" rx="1"/>',
   spaceV: '<path d="M4 4h16M4 20h16"/><rect x="7" y="9.5" width="10" height="5" rx="1"/>',
+  group: '<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2"/><rect x="7" y="7" width="6" height="6"/><path d="M13 11h4v6h-6v-4"/>',
+  ungroup: '<rect x="3" y="5" width="7" height="7"/><rect x="14" y="12" width="7" height="7"/>',
   tidy: '<rect x="4.5" y="4.5" width="6" height="6" rx="1"/><rect x="13.5" y="4.5" width="6" height="6" rx="1"/><rect x="4.5" y="13.5" width="6" height="6" rx="1"/><rect x="13.5" y="13.5" width="6" height="6" rx="1"/>',
   cornerSquare: '<path d="M6 19V6h13"/>',
   cornerSoft: '<path d="M6 19V10a4 4 0 0 1 4-4h9"/>',

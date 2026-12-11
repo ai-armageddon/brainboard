@@ -1,4 +1,4 @@
-import { S, changed, checkpoint, getItem, requestRender, scheduleSave } from './state';
+import { S, changed, checkpoint, expandGroups, getItem, requestRender, scheduleSave } from './state';
 import type { Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, ShapeKind, TextualItem, Tool } from './types';
 import { applyCamera, render, textElOf, viewport } from './render';
 import { api, canEdit, session } from './net';
@@ -31,7 +31,7 @@ export function setTool(t: Tool) {
 }
 
 export function selectIds(ids: Iterable<string>) {
-  S.selected = new Set(ids);
+  S.selected = expandGroups(new Set(ids));
   requestRender();
 }
 
@@ -56,13 +56,40 @@ export function deleteSelection() {
   changed();
 }
 
+export function groupSelection(ungroup = false) {
+  if (!canEdit()) return;
+  if (S.editing) stopEditing();
+  expandGroups(S.selected);
+  const nodes = S.items.filter((it): it is NodeItem => isNode(it) && S.selected.has(it.id));
+  if (ungroup) {
+    if (!nodes.some(n => n.groupId)) return toast('Select a group to ungroup');
+    checkpoint();
+    for (const n of nodes) delete n.groupId;
+    toast('Ungrouped');
+  } else {
+    if (nodes.length < 2) return toast('Select at least two items to group');
+    if (nodes[0].groupId && nodes.every(n => n.groupId === nodes[0].groupId)) return toast('Already grouped');
+    checkpoint();
+    const groupId = uid();
+    for (const n of nodes) n.groupId = groupId;
+    toast(`Grouped ${nodes.length} items`);
+  }
+  changed();
+}
+
 export function cloneItems(src: Item[], dx: number, dy: number): Item[] {
   const ids = new Map<string, string>();
+  const groups = new Map<string, string>();
   const out: Item[] = [];
   for (const it of src) {
     if (it.type === 'edge') continue;
     const n = structuredClone(it);
     n.id = uid();
+    if (n.groupId) {
+      const copy = groups.get(n.groupId) ?? uid();
+      groups.set(n.groupId, copy);
+      n.groupId = copy;
+    }
     n.x += dx;
     n.y += dy;
     ids.set(it.id, n.id);
@@ -246,7 +273,11 @@ export function makeEdge(from: string, to: string): EdgeItem {
 
 /** A blank node shaped like `src` (used for "add connected bubble"). Not yet added to the board. */
 export function siblingOf(src: NodeItem): NodeItem {
-  if (src.type === 'shape' || src.type === 'note') return { ...structuredClone(src), id: uid(), text: '' };
+  if (src.type === 'shape' || src.type === 'note') {
+    const sibling = { ...structuredClone(src), id: uid(), text: '' };
+    delete sibling.groupId;
+    return sibling;
+  }
   const sz = defaultSize('ellipse');
   return { id: uid(), type: 'shape', shape: 'ellipse', x: 0, y: 0, w: sz.w, h: sz.h, text: '', color: S.last.shape, fs: 16 / S.cam.z };
 }
@@ -369,6 +400,7 @@ export function stopEditing() {
     S.selected.delete(it.id);
   }
   liveSession = false;
+  expandGroups(S.selected);
   getSelection()?.removeAllRanges();
   changed();
 }

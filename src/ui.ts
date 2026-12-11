@@ -7,7 +7,7 @@ import { hooks, selBounds, viewport } from './render';
 import { COLORS, CORNERS, FONTS, SHAPES, type CornerKey, type FontKey, type ColorKey, type Item, type ShapeKind, type Tool } from './types';
 import {
   bumpFont, setCorners, canEditText, currentTextStyle, formatSelection, clearBoard, deleteSelection, duplicateSelection,
-  importBoard, reorder, setColor, setShape, setTool, setZoom, startEditing, viewCenter, zoomBy, zoomToFit,
+  groupSelection, importBoard, reorder, setColor, setShape, setTool, setZoom, startEditing, viewCenter, zoomBy, zoomToFit,
 } from './actions';
 import { clamp } from './geometry';
 import { account, api, events, saveProfile, session } from './net';
@@ -17,7 +17,7 @@ import { paintLogos } from './brand';
 import { userMovedCamera } from './collab';
 import { keyLabel, localizeKeys } from './keys';
 import { uploadsPending } from './uploading';
-import { ARRANGE, arrange, arrangeAvailable, type ArrangeKind } from './arrange';
+import { ARRANGE, arrange, arrangeAvailable, arrangeUnitId, type ArrangeKind } from './arrange';
 import { isVimMode, setVimMode } from './vim';
 import { isWritingHelp, setWritingHelp } from './writing';
 import { startTour } from './tour';
@@ -162,7 +162,12 @@ function buildCtx(sel: Item[]) {
       (sel.length === 1 ? btn('text-link', 'link', 'Add or edit link · ⌘K while editing') : '') +
       btn('font-down', 'sizeDown', 'Smaller text') + btn('font-up', 'sizeUp', 'Larger text'));
   }
-  const nodes = sel.filter((i) => i.type !== 'edge').length;
+  const selectedNodes = sel.filter(i => i.type !== 'edge');
+  const nodes = new Set(selectedNodes.map(arrangeUnitId)).size;
+  const grouping = [];
+  if (nodes >= 2) grouping.push(btn('group', 'group', 'Group · ⌘G'));
+  if (selectedNodes.some(n => n.groupId)) grouping.push(btn('ungroup', 'ungroup', 'Ungroup · ⇧⌘G'));
+  if (grouping.length) parts.push(grouping.join(''));
   if (nodes >= 2) {
     const align = (k: ArrangeKind) => { const a = ARRANGE[k]; return `<button class="arr-btn" data-arrange="${k}" title="${a.tip} · ${a.key}">${icon(a.icon, 20)}<span>${a.label}</span></button>`; };
     const row = (k: ArrangeKind) => {
@@ -213,7 +218,7 @@ function updateCtxBar() {
     ctxSig = '';
     return;
   }
-  const sig = sel.map((i) => `${i.id}:${'color' in i ? i.color : ''}:${i.type === 'shape' ? i.shape : ''}:${i.type === 'image' ? i.round ?? 0 : ''}`).join('|');
+  const sig = sel.map((i) => `${i.id}:${i.type !== 'edge' ? i.groupId ?? '' : ''}:${'color' in i ? i.color : ''}:${i.type === 'shape' ? i.shape : ''}:${i.type === 'image' ? i.round ?? 0 : ''}`).join('|');
   if (sig !== ctxSig) {
     clearFontPreview();
     ctxSig = sig;
@@ -396,6 +401,8 @@ export function buildUI() {
     if (b.dataset.arrange && Object.hasOwn(ARRANGE, b.dataset.arrange)) return void arrange(b.dataset.arrange as ArrangeKind);
     if (b.dataset.corners && Object.hasOwn(CORNERS, b.dataset.corners)) return setCorners(CORNERS[b.dataset.corners as CornerKey]);
     switch (b.dataset.act) {
+      case 'group': return groupSelection();
+      case 'ungroup': return groupSelection(true);
       case 'text-link': return editTextLink();
       case 'bold': case 'underline': case 'highlight': return formatSelection(b.dataset.act);
       case 'font-down':

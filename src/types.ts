@@ -12,7 +12,7 @@ export interface Box { x: number; y: number; w: number; h: number }
 export interface Pt { x: number; y: number }
 export interface Camera { x: number; y: number; z: number }
 
-interface Base extends Box { id: string }
+interface Base extends Box { id: string; groupId?: string }
 
 export const TEXT_HIGHLIGHT = 'rgba(255, 214, 0, 0.44)';
 

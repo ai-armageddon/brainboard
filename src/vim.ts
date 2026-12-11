@@ -10,7 +10,7 @@ import { COLORS, type Box, type ColorKey, type Item, type NodeItem, type ShapeKi
 import { hooks, selBounds, textElOf } from './render';
 import {
   animateCam, canEditText, clearBoard, createSibling, deleteSelection, isNode, isTextual,
-  panIntoView, selectionItems, setColor, setShape, setTool, setZoom, startEditing, zoomBy, zoomToFit,
+  panIntoView, selectIds, selectionItems, setColor, setShape, setTool, setZoom, startEditing, zoomBy, zoomToFit,
 } from './actions';
 import { api, canEdit, isOwner, session } from './net';
 import { isWritingHelp, setWritingHelp } from './writing';
@@ -109,7 +109,10 @@ function readingOrder(list: Item[]): Item[] {
 
 function current(): Item | undefined {
   if (!S.selected.size) return undefined;
-  return readingOrder(S.items.filter((i) => S.selected.has(i.id)))[0];
+  const selected = S.items.filter(i => S.selected.has(i.id));
+  const first = getItem(S.selected.values().next().value);
+  if (isNode(first) && first.groupId && selected.every(i => isNode(i) && i.groupId === first.groupId)) return first;
+  return readingOrder(selected)[0];
 }
 
 let lastJump: { x: number; y: number; z: number } | null = null;
@@ -117,8 +120,7 @@ const rememberJump = () => { lastJump = { ...S.cam }; };
 
 /** Select one item and bring it on screen. */
 function focusItem(it: Item, centerIt = false) {
-  S.selected = new Set([it.id]);
-  requestRender();
+  selectIds([it.id]);
   const b = boxOf(it);
   if (!b || !userMovedCamera()) return;
   if (centerIt) centerOn(b);
@@ -659,8 +661,7 @@ function incsearch() {
   count.textContent = m ? `${m.n}/${m.total}` : 'no match';
   count.classList.toggle('err', !m);
   if (!m) return;
-  S.selected = new Set([m.it.id]);
-  requestRender();
+  selectIds([m.it.id]);
   const b = boxOf(m.it);
   if (b && userMovedCamera()) panIntoView(b);
 }

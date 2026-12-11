@@ -75,7 +75,7 @@ Shortcuts are written for Mac. On Windows and Linux, `⌘` is `Ctrl` and `⌥` (
 | **Erase** | **Partial** removes ink under the brush. **Whole stroke** removes each pen stroke you touch. Undo restores one eraser gesture. |
 | **Flow charts** | `O` bubble · `R` box · `D` decision · `C` connector |
 | | Drag a shape's dot onto another shape to connect them, or onto empty space to grow a new bubble. `Tab` adds a connected bubble to the right, even while you type. |
-| **Organise** | `⌘D` duplicate · `]` / `[` bring to front or send to back · `⌫` delete |
+| **Organise** | Shift-click or drag-select items, then `⌘G` (`Ctrl+G` on Windows/Linux) to group. Click any member to move or resize the whole group. `⇧⌘G` ungroups · `⌘D` duplicate · `]` / `[` bring to front or send to back · `⌫` delete |
 | **Resize** | Drag a side handle to change width or height. Hold Shift on a side to match a nearby item (outlined when matched) or snap to 24-unit increments. Drag a corner to resize both dimensions. Shift toggles proportional sizing on corners. Text wraps inside a manually sized box. |
 | **Arrange** | Select 2 or more and open the align menu in the selection bar: align edges or centers, space evenly across or down, or **Tidy up** into neat rows. `⌥A` `⌥H` `⌥D` left / center / right · `⌥W` `⌥V` `⌥S` top / middle / bottom · `⌥⇧H` `⌥⇧V` space evenly · `⌥⇧T` tidy up |
 | **Search** | `⌘K` on Mac or `Ctrl+K` on Windows and Linux · search tools, menu actions, board titles and board contents |
