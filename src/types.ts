@@ -1,5 +1,5 @@
-export type ColorKey = 'ink' | 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple';
-export const COLORS: ColorKey[] = ['ink', 'gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'];
+export type ColorKey = 'ink' | 'black' | 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple';
+export const COLORS: ColorKey[] = ['ink', 'black', 'gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'];
 
 export type ShapeKind = 'ellipse' | 'pill' | 'rect' | 'diamond';
 export const SHAPES: ShapeKind[] = ['ellipse', 'pill', 'rect', 'diamond'];

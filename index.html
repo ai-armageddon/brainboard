@@ -193,6 +193,7 @@
       <button data-action="record">Record board… <kbd>⌥R</kbd></button>
       <button data-action="media">Media <kbd>⌥M</kbd></button>
       <button data-action="export">Export… <kbd>⇧⌘E</kbd></button>
+      <button data-action="import-pdf" class="edit-tool" aria-haspopup="dialog">Import PDF…</button>
       <button data-action="import" class="owner-only">Import board…</button>
       <hr />
       <button data-action="contributor-dots" role="menuitemcheckbox" aria-checked="true">Contributor dots <span id="contributor-dots-label" class="muted">On</span></button>
@@ -266,7 +267,7 @@
       <span class="sep"></span>
       <button class="tbtn edit-tool" data-tool="note" data-icon="note" data-tip="Sticky note · N" data-vim-tip="Sticky note · :note" aria-label="Sticky note"></button>
       <button class="tbtn edit-tool" data-tool="text" data-icon="text" data-tip="Text · T" aria-label="Text"></button>
-      <button id="img-btn" class="tbtn edit-tool" data-icon="image" data-tip="Image · I (or just paste)" data-vim-tip="Image · :image (or just paste)" aria-label="Image"></button>
+      <button id="img-btn" class="tbtn edit-tool" data-icon="image" data-tip="Image or PDF · I" data-vim-tip="Image or PDF · :image" aria-label="Add image or PDF"></button>
       <span class="sep"></span>
       <button class="tbtn edit-tool" data-tool="ellipse" data-icon="ellipse" data-tip="Bubble · O" data-vim-tip="Bubble · :bubble" aria-label="Bubble"></button>
       <button class="tbtn edit-tool" data-tool="rect" data-icon="rect" data-tip="Box · R" aria-label="Box"></button>
@@ -432,7 +433,7 @@
     </div>
 
     <div id="toast" role="status" aria-live="polite"></div>
-    <input type="file" id="file-images" accept="image/*" multiple hidden />
+    <input type="file" id="file-images" accept="image/*,application/pdf,.pdf" multiple hidden />
     <input type="file" id="file-board" accept=".json,application/json" hidden />
     <script type="module" src="/src/main.ts"></script>
   </body>

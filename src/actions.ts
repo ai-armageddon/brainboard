@@ -1,5 +1,5 @@
 import { S, changed, checkpoint, getItem, requestRender, scheduleSave } from './state';
-import type { Box, Camera, ColorKey, EdgeItem, Item, NodeItem, ShapeKind, TextualItem, Tool } from './types';
+import type { Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, ShapeKind, TextualItem, Tool } from './types';
 import { applyCamera, render, textElOf, viewport } from './render';
 import { api, canEdit, session } from './net';
 import { showUploading } from './uploading';
@@ -395,7 +395,7 @@ export async function addImages(files: File[], at: { x: number; y: number }) {
   const results = await Promise.all(pending.map(async ({ f, box, ghost }) => {
     try {
       const blob = await api.uploadImage(f, undefined, (p) => ghost.progress(p));
-      return { item: { id: uid(), type: 'image', blob, ...box } as NodeItem, ghost };
+      return { item: { id: uid(), type: 'image', blob, ...box } satisfies ImageItem, ghost };
     } catch {
       ghost.fail();
       return null;
@@ -407,13 +407,18 @@ export async function addImages(files: File[], at: { x: number; y: number }) {
   if (board && session.boardId !== board) { ok.forEach((r) => r.ghost.fail()); return; }
   if (!ok.length) return;
   const created = ok.map((r) => r.item);
+  placeImages(created);
+  for (const r of ok) r.ghost.done(r.item.id);
+}
+
+/** Add a set of uploaded images as one board edit. */
+export function placeImages(created: ImageItem[]) {
   stopEditing();
   checkpoint();
   S.items.push(...created);
   if (S.tool !== 'select') setTool('select');
   S.selected = new Set(created.map((c) => c.id));
   changed();
-  for (const r of ok) r.ghost.done(r.item.id);
 }
 
 // ---------------------------------------------------------------- camera

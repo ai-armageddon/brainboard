@@ -487,6 +487,7 @@ export function joinBoard(id: string) {
 }
 
 export function leaveBoard() {
+  emit('board-leaving');
   collect();
   clearTimeout(retryTimer);
   if (ws) { const old = ws; ws = null; old.close(); }

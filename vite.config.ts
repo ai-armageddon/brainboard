@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
+import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { handleApi } from './server/api.ts';
 import { attachRealtime } from './server/realtime.ts';
 import { gcImages } from './server/store.ts';
@@ -40,7 +41,11 @@ function brainboardServer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [brainboardServer()],
+  plugins: [brainboardServer(), viteStaticCopy({
+    targets: ['cmaps', 'standard_fonts', 'iccs', 'wasm'].map(dir => ({
+      src: `node_modules/pdfjs-dist/${dir}`, dest: 'pdfjs',
+    })),
+  })],
   build: {
     rollupOptions: {
       input: { board: 'index.html', changelog: 'changelog/index.html', ...blogPages },

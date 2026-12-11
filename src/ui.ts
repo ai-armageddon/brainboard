@@ -5,7 +5,7 @@ import { S, canRedo, canUndo, checkpoint, getItem, isBrushTool, redo, requestRen
 import { hooks, selBounds, viewport } from './render';
 import { COLORS, CORNERS, FONTS, SHAPES, type CornerKey, type FontKey, type ColorKey, type Item, type ShapeKind, type Tool } from './types';
 import {
-  addImages, bumpFont, setCorners, canEditText, currentTextStyle, formatSelection, clearBoard, deleteSelection, duplicateSelection,
+  bumpFont, setCorners, canEditText, currentTextStyle, formatSelection, clearBoard, deleteSelection, duplicateSelection,
   importBoard, reorder, setColor, setShape, setTool, setZoom, startEditing, viewCenter, zoomBy, zoomToFit,
 } from './actions';
 import { clamp } from './geometry';
@@ -21,6 +21,7 @@ import { isVimMode, setVimMode } from './vim';
 import { isWritingHelp, setWritingHelp } from './writing';
 import { startTour } from './tour';
 import { openAuth, signOut } from './account';
+import { insertFiles, openPdfImport } from './pdf-import';
 import { openExport } from './export';
 import { openScreenshot } from './screenshot';
 import { recordingActive, stopRecording } from './record';
@@ -429,6 +430,7 @@ export function buildUI() {
       case 'export': openExport(); break;
       case 'screenshot': openScreenshot(); break;
       case 'media': openMedia(undefined, openScreenshot); break;
+      case 'import-pdf': void openPdfImport(viewCenter()); break;
       case 'import': fileBoard.click(); break;
       case 'contributor-dots':
         S.contributorDots = !S.contributorDots;
@@ -472,7 +474,7 @@ export function buildUI() {
   fileImages.addEventListener('change', () => {
     const files = [...(fileImages.files ?? [])];
     fileImages.value = '';
-    void addImages(files, viewCenter());
+    void insertFiles(files, viewCenter());
   });
   fileBoard.addEventListener('change', () => {
     const f = fileBoard.files?.[0];

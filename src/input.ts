@@ -12,6 +12,7 @@ import { closePopovers, openImagePicker, setBrushSize, toast, toggleShortcuts } 
 import { canEdit } from './net';
 import { userMovedCamera } from './collab';
 import { vimKey } from './vim';
+import { insertFiles, openPdfImport } from './pdf-import';
 import { openExport } from './export';
 import { openScreenshot } from './screenshot';
 import { recordingActive, stopRecording } from './record';
@@ -1061,7 +1062,10 @@ export function initInput() {
     const files = [...(e.dataTransfer?.files ?? [])];
     const board = files.find((f) => f.name.endsWith('.json'));
     if (board) { void importBoard(board); return; }
-    void addImages(files, screenToWorld(e.clientX, e.clientY));
+    const at = screenToWorld(e.clientX, e.clientY);
+    if (files.length) { void insertFiles(files, at); return; }
+    const link = e.dataTransfer?.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#'));
+    if (link && /^https?:\/\/[^\s]+\.pdf(?:[?#]|$)/i.test(link)) void openPdfImport(at, link);
   });
 
   window.addEventListener('resize', () => applyCamera());
