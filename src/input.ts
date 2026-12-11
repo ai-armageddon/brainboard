@@ -767,11 +767,11 @@ function onKeyDown(e: KeyboardEvent) {
     editTextLink();
     return;
   }
-  if ((formatKey === 'b' || formatKey === 'u') && (S.editing || !isEditableTarget(e.target)) &&
-      canEdit() && selectionItems().some(canEditText)) {
-    e.preventDefault();
-    formatSelection(formatKey === 'b' ? 'bold' : 'underline');
-    return;
+  if ((formatKey === 'b' || formatKey === 'u') && (target?.closest('.txt.editing') || !isEditableTarget(e.target))) {
+    if (formatSelection(formatKey === 'b' ? 'bold' : 'underline')) {
+      e.preventDefault();
+      return;
+    }
   }
   if (S.editing) {
     if ((e.key === 'Tab' || e.key === 'ArrowRight') && !mod && !e.altKey && !e.shiftKey && acceptSuggestion()) {

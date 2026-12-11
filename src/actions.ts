@@ -170,14 +170,14 @@ export function currentTextStyle(items: (TextualItem | EdgeItem)[]) {
 }
 
 export function formatSelection(key: Format, font: FontKey = 'geist') {
-  if (!canEdit()) return;
+  if (!canEdit()) return false;
   const items = S.items.filter((it) => S.selected.has(it.id)).filter(canEditText);
-  if (!items.length) return;
+  if (!items.length) return false;
   if (S.editing) {
     document.execCommand(key === 'font' ? 'fontName' : key, false, key === 'font' ? FONTS[font][1] : undefined);
     liveText();
     requestRender();
-    return;
+    return true;
   }
   const enable = key !== 'font' && !currentTextStyle(items)[key];
   checkpoint();
@@ -192,6 +192,7 @@ export function formatSelection(key: Format, font: FontKey = 'geist') {
     else delete it.runs;
   }
   changed();
+  return true;
 }
 
 export function bumpFont(direction: 'larger' | 'smaller') {
