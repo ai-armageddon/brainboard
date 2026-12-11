@@ -352,6 +352,12 @@ export const PAGE_SCRIPT = String.raw`function (cfg) {
   document.addEventListener('DOMContentLoaded', function () {
     if (cfg.hash) jump(cfg.hash);
     post({ t: 'ready' });
+    if (/^https:\/\/www\.google\.com\//.test(cfg.url)) {
+      setTimeout(function () {
+        if (!Array.prototype.some.call(document.images, function (i) { return i.naturalWidth > 90 && i.naturalHeight > 50; }))
+          post({ t: 'no-pictures' });
+      }, 2200);
+    }
     title();
     if (window.ResizeObserver) new ResizeObserver(realign).observe(document.documentElement);
   });

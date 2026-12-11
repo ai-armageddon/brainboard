@@ -6,6 +6,10 @@
 // a link) and the other copies replay it, so nothing is streamed as video. Watchers lay the page out at the
 // driver's size and scale it to whatever size their own window is, which keeps everyone's layout the same:
 // moving, resizing or going full screen only changes your own view.
+import { screenToWorld } from './actions';
+import { hooks } from './render';
+import { S } from './state';
+import { goToView } from './views';
 import { icon } from './icons';
 import { account, browserDo, canEdit, events, sendBrowserEvent, session } from './net';
 import { cleanBrowserEvent, type BrowserEvent, type BrowserState } from './protocol';
@@ -30,6 +34,9 @@ el.innerHTML = `
       <input name="q" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocomplete="off" autocapitalize="off"
         placeholder="Search or type an address" aria-label="Address" />
     </form>
+    <button class="cbtn" data-bw="images" aria-label="Search Google Images" data-tip="Search Google Images">${icon('image', 17)}</button>
+    <button class="cbtn" data-bw="tab" aria-label="Open page in new tab" data-tip="Open page in new tab">${icon('newTab', 17)}</button>
+    <button class="cbtn" data-bw="pin" aria-label="Pin browser to board" aria-pressed="false">${icon('pin', 17)}</button>
     <span class="bw-who" hidden></span>
     <button class="bw-take" data-bw="take" hidden>Take control</button>
     <button class="cbtn" data-bw="full" aria-label="Full screen"></button>
@@ -41,7 +48,7 @@ el.innerHTML = `
     <div class="bw-start">
       ${icon('globe', 34)}
       <b>Browse together</b>
-      <p>Search or type an address. Everyone on this board sees the page and follows along as you scroll, click and type.</p>
+      <p>Enter a website to browse together, or type a search and choose Google Images. To keep a picture, copy the image, click the canvas and paste.</p>
     </div>
     <i class="bw-loading" hidden></i>
     <div class="bw-note" role="status" hidden><span></span><button type="button"></button></div>
@@ -85,6 +92,50 @@ const MIN_W = 320, MIN_H = 240;
 let open = false;
 let full = false;
 let geo = loadGeo();
+// Pin coordinates are board units. The frame keeps its original page layout as the camera scales it.
+interface Pin extends Geo { zoom: number }
+let pin: Pin | null = null;
+let pinBoard: string | null = null;
+function savePin() {
+  if (!session.boardId) return;
+  const key = 'bb-browse-pin-' + session.boardId;
+  try {
+    if (pin) localStorage.setItem(key, JSON.stringify(pin));
+    else localStorage.removeItem(key);
+  } catch { /* storage unavailable */ }
+}
+function restorePin() {
+  if (pinBoard === session.boardId) return;
+  pinBoard = session.boardId;
+  if (pin) { savePin(); return; } // A pinned draft has acquired its board id.
+  try {
+    const saved = JSON.parse(localStorage.getItem('bb-browse-pin-' + pinBoard) ?? 'null');
+    if (saved && [saved.x, saved.y, saved.w, saved.h, saved.zoom].every(Number.isFinite)
+        && saved.w > 0 && saved.h > 0 && saved.zoom > 0) pin = saved;
+  } catch { /* storage unavailable */ }
+}
+function placePin() {
+  if (!pin || full || !open) return;
+  el.style.left = (S.cam.x + pin.x * S.cam.z) + 'px';
+  el.style.top = (S.cam.y + pin.y * S.cam.z) + 'px';
+  el.style.transformOrigin = 'top left';
+  el.style.transform = `scale(${S.cam.z / pin.zoom})`;
+}
+function togglePin() {
+  if (full) return;
+  if (pin) {
+    const box = el.getBoundingClientRect();
+    geo = { x: box.x, y: box.y, w: box.width, h: box.height };
+    pin = null;
+    clampGeo();
+    saveGeo();
+  } else {
+    pin = { ...geo, ...screenToWorld(geo.x, geo.y), zoom: S.cam.z };
+  }
+  savePin();
+  layout();
+  render();
+}
 
 function loadGeo(): Geo {
   try {
@@ -107,7 +158,7 @@ function clampGeo() {
 /** A watcher's window takes the shape of the driver's page, so the page fills it without bars. */
 function fitToDriver() {
   const s = session.browser;
-  if (!s || amDriver() || full) return;
+  if (!s || amDriver() || full || pin) return;
   // What the window adds around the page: its border, and the bar on top.
   const cw = el.offsetWidth - stage.clientWidth, ch = el.offsetHeight - stage.clientHeight;
   const maxH = innerHeight - 24;
@@ -123,7 +174,11 @@ function layout() {
   if (!open) return;
   el.classList.toggle('full', full);
   if (full) el.style.cssText = '';
-  else {
+  else if (pin) {
+    el.style.width = pin.w + 'px';
+    el.style.height = pin.h + 'px';
+    placePin();
+  } else {
     clampGeo();
     el.style.cssText = `left:${geo.x}px;top:${geo.y}px;width:${geo.w}px;height:${geo.h}px`;
   }
@@ -164,6 +219,7 @@ let loaded = '';
 let lastScroll: BrowserState['scroll'];
 let pageTitle = '';
 let revealTimer = 0;
+let pageRequest: AbortController | undefined;
 const loadId = (s: BrowserState) => `${s.key}|${s.n}`;
 
 function reveal() {
@@ -172,6 +228,7 @@ function reveal() {
   stale = null;
 }
 function unload() {
+  pageRequest?.abort();
   reveal();
   frame?.remove();
   frame = null;
@@ -181,8 +238,11 @@ function unload() {
   note(null);
 }
 
-function load(s: BrowserState) {
+async function load(s: BrowserState) {
   if (!session.boardId) return;
+  pageRequest?.abort();
+  const request = new AbortController();
+  pageRequest = request;
   loaded = loadId(s);
   stale?.remove();
   stale = frame;
@@ -192,7 +252,8 @@ function load(s: BrowserState) {
   f.setAttribute('sandbox', 'allow-scripts allow-forms');
   f.referrerPolicy = 'no-referrer';
   f.title = 'Web page';
-  f.src = `/api/browse?${new URLSearchParams({ b: session.boardId, k: s.key, n: String(s.n), u: s.url })}`;
+  f.dataset.address = s.url;
+  const endpoint = `/api/browse?${new URLSearchParams({ b: session.boardId, k: s.key, n: String(s.n), u: s.url })}`;
   f.addEventListener('load', () => {
     if (f !== frame) return;
     reveal();
@@ -203,18 +264,43 @@ function load(s: BrowserState) {
       delete f.dataset.fresh;
     }, 400);
   });
-  page.prepend(f);
   frame = f;
   pageTitle = '';
   loadingBar.hidden = false;
   note(null);
   clearTimeout(revealTimer);
-  revealTimer = window.setTimeout(reveal, 6000);
+  try {
+    // A site's scripts see about:srcdoc. Its relative links resolve against the upstream base URL.
+    const res = await fetch(endpoint, { signal: request.signal, headers: { 'X-Brainboard-Page': '1' } });
+    if (!res.headers.get('content-type')?.startsWith('text/html')) throw new Error('Page unavailable');
+    const html = await res.text();
+    if (request.signal.aborted || frame !== f) return;
+    f.srcdoc = html;
+    page.prepend(f);
+    revealTimer = window.setTimeout(reveal, 6000);
+  } catch {
+    if (request.signal.aborted || frame !== f) return;
+    reveal();
+    loadingBar.hidden = true;
+    if (offerImageSearch(f)) return;
+    note('This page couldn’t load in the shared browser.', 'Open in new tab', openPageTab);
+  }
+}
+
+function offerImageSearch(f: HTMLIFrameElement) {
+  const search = new URL(f.dataset.address!);
+  const terms = search.searchParams.get('q');
+  if (!amDriver() || search.hostname !== 'www.google.com' || !terms ||
+      (search.searchParams.get('udm') !== '2' && search.searchParams.get('tbm') !== 'isch')) return false;
+  note('Google didn’t return pictures here. Open Google in a new tab or try Openverse on the board.',
+    'Search Openverse', () => void go('https://openverse.org/search/image?q=' + encodeURIComponent(terms)));
+  return true;
 }
 
 function strayed(f: HTMLIFrameElement) {
   delete f.dataset.hello;
-  if (amDriver()) note('This page opened outside the shared browser, so nobody else can see it.', 'Go back', () => browserDo({ a: 'reload' }));
+  if (offerImageSearch(f)) return;
+  if (amDriver()) note('This site needs a regular browser tab.', 'Open in new tab', openPageTab);
   else note('This page wandered off on your side.', 'Reload', () => { loaded = ''; sync(); });
 }
 
@@ -247,6 +333,7 @@ window.addEventListener('message', (ev) => {
       sendRole();
       if (amDriver() && url && url !== s.url) browserDo({ a: 'loc', url, n: s.n });
       return;
+    case 'no-pictures': offerImageSearch(f); return;
     case 'ready': reveal(); return;
     case 'title': pageTitle = typeof m.title === 'string' ? m.title.slice(0, 200) : ''; render(); return;
     case 'nav': if (amDriver() && url) browserDo({ a: 'nav', q: url }); return;
@@ -263,6 +350,20 @@ window.addEventListener('message', (ev) => {
 });
 
 // ---------------------------------------------------------------- controls
+
+function openPageTab() {
+  const url = session.browser?.url;
+  if (url && /^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+}
+function searchImages() {
+  let terms = address.value.trim();
+  if (/^https?:\/\//i.test(terms)) {
+    try { terms = new URL(terms).searchParams.get('q') || ''; } catch { terms = ''; }
+  }
+  const url = new URL(terms ? 'https://www.google.com/search' : 'https://images.google.com/');
+  if (terms) { url.searchParams.set('udm', '2'); url.searchParams.set('q', terms); }
+  void go(url.href);
+}
 
 function render() {
   const s = session.browser;
@@ -291,6 +392,14 @@ function render() {
     who.querySelector('span')!.textContent = d ? `${d.name} is driving` : 'Nobody is driving';
     if (d) who.querySelector<HTMLElement>('i')!.style.setProperty('--c', d.color);
   }
+  btn('images').disabled = !edit || (!!s && !driving);
+  btn('tab').disabled = !s;
+  btn('pin').disabled = full;
+  const pinLabel = pin ? 'Unpin browser from board' : 'Pin browser to board';
+  btn('pin').dataset.tip = pinLabel;
+  btn('pin').setAttribute('aria-label', pinLabel);
+  btn('pin').setAttribute('aria-pressed', String(!!pin));
+  btn('pin').classList.toggle('on', !!pin);
   btn('take').hidden = !s || driving || !edit;
 
   const fullBtn = btn('full');
@@ -320,6 +429,11 @@ export async function openBrowser(text = '') {
   if (!session.browser && !canEdit()) return toast('Only people who can edit can open the browser');
   show();
   sync();
+  if (pin && !full) {
+    const r = el.getBoundingClientRect();
+    if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)
+      goToView({ x: pin.x, y: pin.y, w: pin.w / pin.zoom, h: pin.h / pin.zoom }, pin.zoom);
+  }
   if (text.trim()) await go(text);
   else if (!session.browser || amDriver()) { address.focus(); address.select(); }
 }
@@ -385,19 +499,28 @@ function sync() {
 
 // ---------------------------------------------------------------- moving and resizing (only ever your own view)
 
-function dragging(e: PointerEvent, handle: HTMLElement, move: (dx: number, dy: number, from: Geo) => void) {
+function dragging(e: PointerEvent, handle: HTMLElement, move: (dx: number, dy: number, from: Geo, next: Geo) => void) {
   if (full || e.button !== 0) return;
   e.preventDefault();
-  const from = { ...geo }, x0 = e.clientX, y0 = e.clientY;
+  const anchor = pin && { ...pin };
+  const from = anchor ? { x: anchor.x * anchor.zoom, y: anchor.y * anchor.zoom, w: anchor.w, h: anchor.h } : { ...geo };
+  const x0 = e.clientX, y0 = e.clientY;
   handle.setPointerCapture(e.pointerId);
   el.classList.add('moving'); // the page must not swallow the pointer on its way past
-  const onMove = (m: PointerEvent) => { move(m.clientX - x0, m.clientY - y0, from); layout(); };
+  const onMove = (m: PointerEvent) => {
+    const scale = anchor ? S.cam.z / anchor.zoom : 1;
+    const next = { ...from };
+    move((m.clientX - x0) / scale, (m.clientY - y0) / scale, from, next);
+    if (anchor) pin = { ...next, x: next.x / anchor.zoom, y: next.y / anchor.zoom, zoom: anchor.zoom };
+    else geo = next;
+    layout();
+  };
   const end = () => {
     handle.removeEventListener('pointermove', onMove);
     handle.removeEventListener('pointerup', end);
     handle.removeEventListener('pointercancel', end);
     el.classList.remove('moving');
-    saveGeo();
+    if (pin) savePin(); else saveGeo();
   };
   handle.addEventListener('pointermove', onMove);
   handle.addEventListener('pointerup', end);
@@ -411,7 +534,7 @@ export function initBrowse() {
   if (launch) launch.hidden = !account.browser;
   events.addEventListener('account', () => { if (launch) launch.hidden = !account.browser; });
   launch?.addEventListener('click', () => {
-    if (open && !session.browser) hide();
+    if (open && !session.browser && !pin) hide();
     else void openBrowser();
   });
   pill.addEventListener('click', () => void openBrowser());
@@ -420,6 +543,9 @@ export function initBrowse() {
     const b = (e.target as Element).closest<HTMLElement>('[data-bw]');
     switch (b?.dataset.bw) {
       case 'back': case 'fwd': case 'reload': case 'take': browserDo({ a: b!.dataset.bw as 'back' | 'fwd' | 'reload' | 'take' }); break;
+      case 'pin': togglePin(); break;
+      case 'images': searchImages(); break;
+      case 'tab': openPageTab(); break;
       case 'full': setFull(!full); break;
       case 'close': close(); break;
     }
@@ -431,7 +557,7 @@ export function initBrowse() {
     void go(text);
   });
   address.addEventListener('focus', () => { if (!address.readOnly) address.select(); });
-  address.addEventListener('blur', render);
+  address.addEventListener('blur', e => { if (e.relatedTarget !== btn('images')) render(); });
   address.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
@@ -447,23 +573,34 @@ export function initBrowse() {
 
   bar.addEventListener('pointerdown', (e) => {
     if ((e.target as Element).closest('button, form')) return;
-    dragging(e, bar, (dx, dy, from) => { geo.x = from.x + dx; geo.y = from.y + dy; });
+    dragging(e, bar, (dx, dy, from, next) => { next.x = from.x + dx; next.y = from.y + dy; });
   });
   bar.addEventListener('dblclick', (e) => { if (!(e.target as Element).closest('button, form')) setFull(!full); });
   for (const grip of el.querySelectorAll<HTMLElement>('.bw-grip')) {
     const g = grip.dataset.grip!;
-    grip.addEventListener('pointerdown', (e) => dragging(e, grip, (dx, dy, from) => {
-      if (g.includes('e')) geo.w = Math.max(MIN_W, from.w + dx);
-      if (g.includes('s')) geo.h = Math.max(MIN_H, from.h + dy);
+    grip.addEventListener('pointerdown', (e) => dragging(e, grip, (dx, dy, from, next) => {
+      if (g.includes('e')) next.w = Math.max(MIN_W, from.w + dx);
+      if (g.includes('s')) next.h = Math.max(MIN_H, from.h + dy);
       if (g.includes('w')) {
-        geo.w = Math.max(MIN_W, from.w - dx);
-        geo.x = from.x + from.w - geo.w;
+        next.w = Math.max(MIN_W, from.w - dx);
+        next.x = from.x + from.w - next.w;
       }
     }));
   }
   new ResizeObserver(layout).observe(stage);
   window.addEventListener('resize', layout);
 
+  const previousCameraHook = hooks.afterCamera;
+  hooks.afterCamera = () => { previousCameraHook(); placePin(); };
+  events.addEventListener('welcome', () => { restorePin(); layout(); render(); });
+  events.addEventListener('board-leaving', () => {
+    hide();
+    pin = null;
+    pinBoard = null;
+    geo = loadGeo();
+    prev = null;
+    pill.hidden = true;
+  });
   events.addEventListener('browser', sync);
   events.addEventListener('peers', () => { render(); sendRole(); });
   events.addEventListener('role', render);

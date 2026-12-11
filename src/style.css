@@ -2260,6 +2260,12 @@ body.viewer #modeline { bottom: calc(16px + var(--sa-b)); }
   flex-direction: column;
   animation: pop 0.14s ease-out;
 }
+#browse { container-type: inline-size; }
+@container (max-width: 550px) {
+  .bw-bar { flex-wrap: wrap; }
+  .bw-bar .bw-address { order: -1; flex-basis: 100%; }
+  .bw-bar .bw-who { display: none; }
+}
 #browse[hidden] { display: none; }
 #browse.full { inset: 0; z-index: 39; border: 0; border-radius: 0; padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); animation: none; background: var(--panel-solid); }
 .bw-bar {

@@ -48,6 +48,13 @@ function httpUrl(text: string): URL | null {
   }
 }
 
+/** Older frames could resolve our relay path against a third-party host. Recover the intended page. */
+function upstream(u: URL): URL | null {
+  if (u.pathname !== '/api/browse' || !u.searchParams.has('b') || !u.searchParams.has('k')) return u;
+  const page = httpUrl(u.searchParams.get('u') || '');
+  return page && page.pathname !== '/api/browse' ? page : null;
+}
+
 /** Is this the search engine's results page? */
 function isSearch(u: URL) {
   const s = httpUrl(SEARCH_URL.replace('%s', 'x'));
@@ -74,8 +81,8 @@ export function resolveAddress(input: unknown): string | null {
   else if (!/\s/.test(text) && /^(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#].*)?$/i.test(text)) u = httpUrl(`https://${text}`);
   u ??= httpUrl(SEARCH_URL.replace('%s', encodeURIComponent(text)));
   if (!u) return null;
-  const href = unwrap(u).href;
-  return href.length <= MAX_URL ? href : null;
+  const target = upstream(unwrap(u));
+  return target && target.href.length <= MAX_URL ? target.href : null;
 }
 
 // ------------------------------------------------------------------ sessions
@@ -177,14 +184,34 @@ function helper(url: string, hash = '') {
 }
 
 /** A page of our own: an error, or a stand-in for something that isn't a web page. */
-function plain(url: string, title: string, inner: string) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">${helper(url)}<title>${esc(title)}</title>
+function plain(url: string, title: string, inner: string, style = '') {
+  return `<!doctype html><html><head><meta charset="utf-8"><base href="${esc(url)}"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark">${helper(url)}<title>${esc(title)}</title>
 <style>html{height:100%}body{margin:0;min-height:100%;display:grid;place-items:center;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:Canvas;color:CanvasText}
 main{max-width:460px;padding:32px;text-align:center}h1{font-size:19px;margin:0 0 8px}p{margin:0;opacity:.7;overflow-wrap:anywhere}
-img{max-width:100vw;max-height:100vh;display:block}pre{align-self:start;justify-self:start;margin:0;padding:16px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}</style>
+img{max-width:100vw;max-height:100vh;display:block}pre{align-self:start;justify-self:start;margin:0;padding:16px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}${style}</style>
 </head><body>${inner}</body></html>`;
 }
 const message = (url: string, title: string, detail: string) => plain(url, title, `<main><h1>${esc(title)}</h1><p>${esc(detail)}</p></main>`);
+
+/** Render the public image-search API as ordinary pictures people can copy from the shared frame. */
+async function imageResults(url: URL, signal: AbortSignal): Promise<Page> {
+  const terms = url.searchParams.get('q') || '';
+  const api = new URL('https://api.openverse.org/v1/images/');
+  api.searchParams.set('q', terms);
+  api.searchParams.set('page_size', '16');
+  const response = await fetch(api, { signal, headers: { 'User-Agent': 'Brainboard (https://brainboard.ink)' } });
+  if (!response.ok) throw new BrowseError('Openverse image search is unavailable. Try again later.');
+  const data = await response.json() as { results: { id: string; title: string; creator: string | null; license: string; foreign_landing_url: string }[] };
+  const cards = data.results.map(item => {
+    const title = esc(item.title || 'Untitled image');
+    const source = httpUrl(item.foreign_landing_url);
+    const photo = `<img loading="lazy" src="https://api.openverse.org/v1/images/${encodeURIComponent(item.id)}/thumb/" alt="${title}">`;
+    return `<figure>${photo}<figcaption>${source ? '<a href="' + esc(source.href) + '">' + title + '</a>' : title}<small>${esc(item.creator || 'Creator unknown')} · ${esc(item.license.toUpperCase())}</small></figcaption></figure>`;
+  });
+  const inner = `<main><h1>Openverse images · ${esc(terms)}</h1><p>${cards.length ? 'Right-click a picture and choose Copy image, then paste it on the board.' : 'No pictures matched this search.'}</p><section>${cards.join('')}</section></main>`;
+  const style = 'body{display:block}main{max-width:none;padding:16px;text-align:left}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px;margin-top:16px}figure{margin:0}img{width:100%;height:125px;object-fit:contain}small{display:block;opacity:.75}a{color:inherit}';
+  return { status: 200, html: plain(url.href, 'Openverse images', inner, style) };
+}
 
 /** Prepare a site's HTML for the frame. */
 function prepare(html: string, url: URL): string {
@@ -209,7 +236,8 @@ function prepare(html: string, url: URL): string {
 }
 
 async function load(address: string, from: IncomingMessage): Promise<Page> {
-  let url = httpUrl(address);
+  const parsed = httpUrl(address);
+  let url = parsed && upstream(parsed);
   if (!url) return { status: 400, html: message(address, 'That address doesn’t look right', address) };
   const searching = isSearch(url);
   const signal = AbortSignal.timeout(TIMEOUT_MS);
@@ -220,6 +248,8 @@ async function load(address: string, from: IncomingMessage): Promise<Page> {
     'accept-encoding': 'gzip, deflate, br',
   };
   try {
+    if (url.origin === 'https://openverse.org' && url.pathname === '/search/image' && url.searchParams.get('q'))
+      return await imageResults(url, signal);
     for (let hop = 0; hop < 6; hop++) {
       const res = await request(url, headers, signal, await publicAddress(url.hostname));
       const status = res.statusCode ?? 502;
@@ -229,7 +259,9 @@ async function load(address: string, from: IncomingMessage): Promise<Page> {
         const to = httpUrl(new URL(next, url).href);
         if (!to) throw new BrowseError('That page sent the browser somewhere it can’t go.');
         if (!to.hash) to.hash = url.hash;
-        url = unwrap(to);
+        const target = upstream(unwrap(to));
+        if (!target) throw new BrowseError('That page address is invalid.');
+        url = target;
         continue;
       }
       if (searching && [202, 403, 429, 503].includes(status)) {
@@ -287,7 +319,8 @@ export async function handleBrowse(req: IncomingMessage, res: ServerResponse, ur
   if (!known || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return refuse(res, 403, 'This browser session has ended.');
   // Pages are only ever shown inside the board's frame, never as a page of ours in its own right.
   const dest = req.headers['sec-fetch-dest'];
-  if (dest && dest !== 'iframe') return refuse(res, 403, 'Open this from the browser on a board.');
+  const pageFetch = req.headers['x-brainboard-page'] === '1' && (!dest || dest === 'empty');
+  if (dest && dest !== 'iframe' && !pageFetch) return refuse(res, 403, 'Open this from the browser on a board.');
   const address = url.searchParams.get('u') ?? '';
   if (address.length > MAX_URL) return refuse(res, 414, 'That address is too long.');
 
