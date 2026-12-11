@@ -1,5 +1,14 @@
 import type { EdgeItem, TextRun, TextualItem } from './types';
 
+export function linkUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !/^(https?:\/\/|mailto:)/i.test(value) || /[\s\u0000-\u001f]/.test(value)) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'mailto:' && !url.pathname) return;
+    return url.href;
+  } catch { return; }
+}
+
 /** Walk plain and formatted spans once, including the unstyled prefix. */
 export function* textSpans(text: string, runs: TextRun[] = []) {
   let style: TextRun = { at: 0 };

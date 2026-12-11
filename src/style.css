@@ -219,6 +219,11 @@ kbd {
   min-height: 1.38em;
   cursor: inherit;
 }
+.txt a[href] { color: var(--s-blue); text-decoration: underline; cursor: pointer; }
+.txt.editing a[href] { cursor: text; }
+#text-link-dialog { margin: auto; transform: none; color: var(--fg); max-width: calc(100vw - 32px); }
+#text-link-dialog::backdrop { background: rgb(0 0 0 / 32%); }
+#text-link-dialog [hidden] { display: none; }
 .txt.editing {
   user-select: text;
   -webkit-user-select: text;

@@ -4,7 +4,7 @@ import { applyCamera, render, textElOf, viewport } from './render';
 import { api, canEdit, session } from './net';
 import { showUploading } from './uploading';
 import { FONTS, type FontKey, type TextRun } from './types';
-import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, sameStyle, type TextStyle } from './format';
+import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, sameStyle } from './format';
 import { clamp, intersects, unionBox } from './geometry';
 import { dismissWelcomeBoards } from './home';
 import { toast, updateToolUI } from './ui';
@@ -183,8 +183,7 @@ export function formatSelection(key: Format, font: FontKey = 'geist') {
   checkpoint();
   for (const it of items) {
     const runs: TextRun[] = [];
-    for (const { at, bold, underline, font: face } of stylesFromStart(it)) {
-      const style: TextStyle = { bold, underline, font: face };
+    for (const { at, ...style } of stylesFromStart(it)) {
       if (key === 'font') style.font = font === 'geist' ? undefined : font;
       else style[key] = enable || undefined;
       appendStyle(runs, at, style);

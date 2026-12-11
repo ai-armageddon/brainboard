@@ -1,4 +1,5 @@
 // The palette invokes the same controls as the toolbar and menu so their normal behavior applies.
+import { S } from './state';
 import { navigateToBoard } from './boards';
 import { closeHome } from './home';
 import { icon } from './icons';
@@ -116,7 +117,7 @@ export function initSearch() {
   document.querySelector('#menu [data-action="search"]')!.addEventListener('click', open);
   window.addEventListener('keydown', event => {
     if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'k') return;
-    if (open()) {
+    if (!S.editing && open()) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }

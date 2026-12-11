@@ -432,6 +432,15 @@
       </div>
     </div>
 
+    <dialog id="text-link-dialog" class="auth-card" aria-labelledby="text-link-title">
+      <form class="auth-form">
+        <h2 id="text-link-title">Text link</h2>
+        <label class="auth-field">Link address<input name="url" type="text" inputmode="url" required autofocus placeholder="https://example.com" /></label>
+        <button class="auth-passkey" type="submit">Apply link</button>
+        <button class="auth-submit" type="button" data-remove hidden>Remove link</button>
+        <button class="auth-submit" type="button" data-cancel>Cancel</button>
+      </form>
+    </dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <input type="file" id="file-images" accept="image/*,application/pdf,.pdf" multiple hidden />
     <input type="file" id="file-board" accept=".json,application/json" hidden />

@@ -1,3 +1,4 @@
+import { editTextLink } from './text-link';
 import { icon } from './icons';
 import { initReleaseNotes } from './release-notes';
 import { clearFontPreview, previewFont } from './font-preview';
@@ -157,6 +158,7 @@ function buildCtx(sel: Item[]) {
       <div class="font-list panel">${fonts}</div></details>` +
       '<button class="cbtn" data-act="bold" aria-label="Bold" title="Bold · ⌘B"><b>B</b></button>' +
       '<button class="cbtn" data-act="underline" aria-label="Underline" title="Underline · ⌘U"><u>U</u></button>' +
+      (sel.length === 1 ? btn('text-link', 'link', 'Add or edit link · ⌘K while editing') : '') +
       btn('font-down', 'sizeDown', 'Smaller text') + btn('font-up', 'sizeUp', 'Larger text'));
   }
   const nodes = sel.filter((i) => i.type !== 'edge').length;
@@ -393,6 +395,7 @@ export function buildUI() {
     if (b.dataset.arrange && Object.hasOwn(ARRANGE, b.dataset.arrange)) return void arrange(b.dataset.arrange as ArrangeKind);
     if (b.dataset.corners && Object.hasOwn(CORNERS, b.dataset.corners)) return setCorners(CORNERS[b.dataset.corners as CornerKey]);
     switch (b.dataset.act) {
+      case 'text-link': return editTextLink();
       case 'bold': case 'underline': return formatSelection(b.dataset.act);
       case 'font-down':
       case 'font-up':

@@ -1,6 +1,6 @@
 // Render a board (or part of it) to PNG so multimodal agents can see what the user sees.
 import { Resvg } from '@resvg/resvg-js';
-import { textSpans } from '../src/text-runs.ts';
+import { linkUrl, textSpans } from '../src/text-runs.ts';
 import { FONTS, cornerRadius, type Box, type ColorKey, type Item, type NodeItem, type TextualItem, type EdgeItem } from '../src/types.ts';
 import { edgeGeom, shapePath, inkPath, unionBox } from '../src/geometry.ts';
 import { imageSize, readImage, type Board } from './store.ts';
@@ -42,7 +42,7 @@ function textBlock(lines: string[], x: number, y: number, fs: number, lh: number
       if (b > start) {
         const value = esc(text.slice(Math.max(a, start), Math.min(b, offset)));
         const face = style.font && Object.hasOwn(FONTS, style.font) ? FONTS[style.font][1] : '';
-        content += `<tspan${face ? ` font-family="${esc(face)}"` : ''}${style.bold ? ' font-weight="700"' : ''}${style.underline ? ' text-decoration="underline"' : ''}>${value}</tspan>`;
+        content += `<tspan${face ? ` font-family="${esc(face)}"` : ''}${style.bold ? ' font-weight="700"' : ''}${style.underline || linkUrl(style.href) ? ' text-decoration="underline"' : ''}>${value}</tspan>`;
       }
       if (b > offset) break;
       piece++;

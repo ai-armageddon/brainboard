@@ -4,7 +4,7 @@ import type { Board } from './store.ts';
 import { readImage } from './store.ts';
 import { boardSvg, rasterize, type Theme } from './render.ts';
 import { isEdge, isNode } from './agent.ts';
-import { textSpans } from '../src/text-runs.ts';
+import { linkUrl, textSpans } from '../src/text-runs.ts';
 import type { Box, Item, NodeItem, TextualItem, EdgeItem } from '../src/types.ts';
 
 export type ExportFormat = 'png' | 'pdf' | 'svg' | 'md' | 'json';
@@ -104,9 +104,11 @@ function markdownText(it: TextualItem | EdgeItem) {
   let result = '';
   for (const { style, start, end } of textSpans(text, it.runs)) {
     let value = text.slice(start, end);
+    const href = linkUrl(style.href);
+    if (href) value = value.replace(/[\\[\]]/g, '\\$&').replaceAll('<', '&lt;');
     if (style.bold) value = `<strong>${value}</strong>`;
     if (style.underline) value = `<u>${value}</u>`;
-    result += value;
+    result += href ? `[${value}](<${href.replaceAll('>', '%3E').replaceAll('<', '%3C')}>)` : value;
   }
   return result.trim();
 }

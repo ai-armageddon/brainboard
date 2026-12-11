@@ -1,9 +1,9 @@
 import { FONTS, type FontKey, type TextRun } from './types';
-import { textSpans } from './text-runs';
+import { linkUrl, textSpans } from './text-runs';
 
 export type TextStyle = Omit<TextRun, 'at'>;
 export const sameStyle = (a: TextStyle, b: TextStyle) =>
-  a.bold === b.bold && a.underline === b.underline && a.font === b.font;
+  a.bold === b.bold && a.underline === b.underline && a.font === b.font && a.href === b.href;
 
 export function appendStyle(runs: TextRun[], at: number, style: TextStyle) {
   if (!sameStyle(runs.at(-1) ?? {}, style)) runs.push({ at, ...style });
@@ -12,7 +12,7 @@ export function appendStyle(runs: TextRun[], at: number, style: TextStyle) {
 const fontName = (name: string) => name.split(',')[0].trim().replace(/["']/g, '').toLowerCase();
 const fontKeys = new Map(Object.entries(FONTS).map(([id, [, stack]]) => [fontName(stack), id as FontKey]));
 
-/** Read only the three styles Brainboard supports. No editor HTML is stored. */
+/** Read only the inline styles and links Brainboard supports. No editor HTML is stored. */
 export function readEditor(root: HTMLElement) {
   const runs: TextRun[] = [];
   if (!root.childElementCount) return { text: root.textContent.replace(/\n+$/, ''), runs };
@@ -31,6 +31,7 @@ export function readEditor(root: HTMLElement) {
       return;
     }
     const next = { ...style };
+    if (node.tagName === 'A') next.href = linkUrl(node.getAttribute('href'));
     const weight = node.style.fontWeight;
     if (weight) next.bold = weight === 'bold' || Number(weight) >= 600 || undefined;
     else if (node.matches('b,strong')) next.bold = true;
@@ -53,6 +54,14 @@ export function readEditor(root: HTMLElement) {
 
 const drawn = new WeakMap<HTMLElement, { text: string; runs?: TextRun[] }>();
 
+export function textLink(href: string) {
+  const anchor = document.createElement('a');
+  anchor.href = href;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  return anchor;
+}
+
 export function drawText(root: HTMLElement, text: string, runs?: TextRun[]) {
   const prev = drawn.get(root);
   if (prev?.text === text && prev.runs === runs) return;
@@ -62,13 +71,24 @@ export function drawText(root: HTMLElement, text: string, runs?: TextRun[]) {
     return;
   }
   const fragment = document.createDocumentFragment();
+  let anchor: HTMLAnchorElement | undefined;
   for (const { style: run, start, end } of textSpans(text, runs)) {
     let node: Node = document.createTextNode(text.slice(start, end));
     const wrap = (tag: string) => { const el = document.createElement(tag); el.append(node); node = el; return el; };
     if (run.bold) wrap('b');
     if (run.underline) wrap('u');
     if (run.font && Object.hasOwn(FONTS, run.font)) wrap('font').setAttribute('face', FONTS[run.font][1]);
-    fragment.append(node);
+    const href = linkUrl(run.href);
+    if (href) {
+      if (anchor?.href !== href) {
+        anchor = textLink(href);
+        fragment.append(anchor);
+      }
+      anchor.append(node);
+    } else {
+      anchor = undefined;
+      fragment.append(node);
+    }
   }
   root.replaceChildren(fragment);
 }

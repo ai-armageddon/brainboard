@@ -17,6 +17,9 @@ import { openExport } from './export';
 import { openScreenshot } from './screenshot';
 import { recordingActive, stopRecording } from './record';
 import { openMedia } from './media';
+import { editTextLink } from './text-link';
+import { linkUrl } from './text-runs';
+import { textLink } from './format';
 import { inkEnd, inkMove, inkStart } from './ink';
 import { eraseStroke } from './erase';
 import { IS_MAC, keyLabel } from './keys';
@@ -89,6 +92,11 @@ function setBusy(on: boolean) {
 function onDown(e: PointerEvent) {
   if (e.pointerType !== 'touch' && (drag?.kind === 'brush-size' || (isBrushTool(S.tool) && !e.isPrimary))) return;
   const t = e.target as Element;
+  if (S.tool === 'select' && !S.space && !drag && !touches.size && t.closest('.txt:not(.editing) a[href]')) {
+    if (!e.shiftKey) return; // Let the browser follow the link.
+    e.preventDefault();
+    viewport.focus({ preventScroll: true });
+  }
   if (e.pointerType === 'touch') {
     // A hand resting on the screen while a stylus or mouse is at work is not a gesture.
     if (drag && !touches.has(dragPointer)) return;
@@ -745,6 +753,7 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.key === PAN_KEY && !S.editing) viewport.classList.add('panmod');
 
   const target = e.target instanceof HTMLElement ? e.target : null;
+  if (!S.editing && target?.closest('.txt a[href]') && ['Enter', 'Tab'].includes(e.key)) return;
   if (e.key === 'Escape' && document.querySelector('#ctxbar details[open]')) {
     document.querySelector<HTMLDetailsElement>('#ctxbar details[open]')!.open = false;
     e.preventDefault();
@@ -753,6 +762,11 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'Tab' && (!document.getElementById('welcome-boards')!.hidden || (recordingActive() && !S.editing))) return;
   if (target?.closest('#rec, #welcome-boards, #board-list, #penbar, #ctxbar, #choose-follow') && ['Tab', 'Enter', ' '].includes(e.key)) return;
   const formatKey = mod && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
+  if (S.editing && formatKey === 'k') {
+    e.preventDefault();
+    editTextLink();
+    return;
+  }
   if ((formatKey === 'b' || formatKey === 'u') && (S.editing || !isEditableTarget(e.target)) &&
       canEdit() && selectionItems().some(canEditText)) {
     e.preventDefault();
@@ -918,9 +932,14 @@ function onPaste(e: ClipboardEvent) {
   const dt = e.clipboardData;
   if (!dt) return;
   if (S.editing) {
-    // keep pasted text plain inside notes/bubbles
     e.preventDefault();
-    document.execCommand('insertText', false, dt.getData('text/plain'));
+    const text = dt.getData('text/plain');
+    const href = linkUrl(text.trim());
+    if (href) {
+      const anchor = textLink(href);
+      anchor.textContent = text.trim();
+      document.execCommand('insertHTML', false, anchor.outerHTML);
+    } else document.execCommand('insertText', false, text);
     return;
   }
   if (isEditableTarget(e.target) || !canEdit()) return;
@@ -945,6 +964,8 @@ function onPaste(e: ClipboardEvent) {
     ? createNode('note', { x: at.x - 140 * k, y: at.y - 60 * k, w: 280 * k, h: 120 * k })
     : createNode('text', { x: at.x, y: at.y, w: 0, h: 0 });
   it.text = text.replace(/\r\n/g, '\n').trimEnd();
+  const href = linkUrl(it.text.trim());
+  if (href) it.runs = [{ at: 0, href }];
   if (S.tool !== 'select') setTool('select');
   S.selected = new Set([it.id]);
   changed();
@@ -961,11 +982,16 @@ export function initInput() {
   viewport.addEventListener('pointercancel', onUp);
   viewport.addEventListener('lostpointercapture', (e) => { if (drag || touches.has(e.pointerId)) onUp(e); });
 
+  viewport.addEventListener('click', (e) => {
+    const link = (e.target as Element).closest('.txt a[href]');
+    if (link && (link.closest('.editing') || S.tool !== 'select' || S.space || e.shiftKey)) e.preventDefault();
+  });
+
   viewport.addEventListener('dblclick', (e) => {
     if (!canEdit() || (e.shiftKey && isBrushTool(S.tool))) return;
     // Pointer capture from the first click can retarget dblclick to the viewport, so hit-test the point too.
     const t = (document.elementFromPoint(e.clientX, e.clientY) ?? e.target) as Element;
-    if (t.closest('.txt.editing') || t.closest('.handle, .port')) return;
+    if (t.closest('.txt.editing, .txt a[href]') || t.closest('.handle, .port')) return;
     const id = t.closest<HTMLElement>('[data-id]')?.dataset.id;
     if (id) {
       if (canEditText(getItem(id))) startEditing(id);
@@ -1040,6 +1066,7 @@ export function initInput() {
 
   // Commit text when focus leaves an editor (but not when the window itself loses focus).
   viewport.addEventListener('focusout', (e) => {
+    if (document.querySelector('#text-link-dialog[open]')) return;
     if ((e.target as Element).classList?.contains('txt') && S.editing && document.hasFocus()) stopEditing();
   });
   viewport.addEventListener('input', () => { liveText(); requestRender(); });

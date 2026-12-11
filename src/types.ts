@@ -15,7 +15,7 @@ export interface Camera { x: number; y: number; z: number }
 interface Base extends Box { id: string }
 
 /** Sparse formatting changes at UTF-16 offsets in the item's plain text. */
-export interface TextRun { at: number; bold?: true; underline?: true; font?: FontKey }
+export interface TextRun { at: number; bold?: true; underline?: true; font?: FontKey; href?: string }
 export interface FormattedText { runs?: TextRun[] }
 export const FONTS = {
   geist: ['Geist', '"Geist Variable", "Helvetica Neue", Arial, sans-serif'],
