@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-12-10",
+    "changes": {
+      "Search": [
+        "Press Cmd+F on Mac or Ctrl+F on Windows and Linux to find elements on this board. Use the arrow keys to preview each match and its surroundings, then press Enter to center it.",
+        "Press Cmd+K or Ctrl+K to search across your boards and boards shared with you. Choose an element to open its board and jump straight to it.",
+        "Right-click the canvas or use the keyboard context menu to search commands for the current selection."
+      ],
+      "Canvas": [
+        "Group selected items with Cmd+G or Ctrl+G.",
+        "Resize an item along one axis and use Shift for snapping.",
+        "Choose a layout for imported PDF pages and draw with the fixed black pen."
+      ],
+      "Text": [
+        "Add editable hyperlinks to board text.",
+        "Apply bold to selected text or selected text items.",
+        "Highlight text in yellow and keep the highlights in exports."
+      ],
+      "Sharing": [
+        "Add friends, share boards with them, and see who contributed to an item."
+      ],
+      "Guides": [
+        "Read illustrated walkthroughs and practice board search, flowcharts and recording in the blog."
+      ],
+      "Updates": [
+        "Returning users see What’s New once per release in this browser. Reopen it from the version badge or board menu."
+      ]
+    }
+  },
+  {
     "version": "0.5.0",
     "date": "2026-11-26",
     "changes": {

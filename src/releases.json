@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.6.0",
+    "title": "Find and preview board elements",
+    "changes": [
+      "Press Cmd+F on Mac or Ctrl+F on Windows and Linux to find elements on this board. Use the arrow keys to preview each match and its surroundings, then press Enter to center it.",
+      "Press Cmd+K or Ctrl+K to search across your boards and boards shared with you. Choose an element to open its board and jump straight to it.",
+      "Right-click the canvas for searchable commands. You can also group items, add links and highlights to text, and lay out imported PDF pages."
+    ],
+    "tour": [
+      {
+        "scene": "find",
+        "title": "Preview a match on this board",
+        "body": "Press <kbd>⌘F</kbd> and type a word from a note. Use <kbd>↑</kbd> and <kbd>↓</kbd> to see each match alongside its neighbors. Press <kbd>Enter</kbd> to move the canvas to it."
+      },
+      {
+        "scene": "search",
+        "title": "Jump to an element on another board",
+        "body": "Open Search in the board menu or press <kbd>⌘K</kbd>. Each matching element shows its board name. Choose a result and press <kbd>Enter</kbd> to open that board with the element selected.",
+        "target": "#menu-btn"
+      }
+    ]
+  },
+  {
     "version": "0.5.0",
     "title": "Board search, screenshots and recording",
     "changes": [

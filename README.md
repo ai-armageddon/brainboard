@@ -227,7 +227,7 @@ Passkeys only work on the real domain (and on `localhost` in development), not o
 
 ### Release notes
 
-Click the version by the zoom controls, or **What’s new** in the board menu, for recent changes. The full changelog opens in a separate tab. The board and the standalone changelog page both read `src/releases.json`, newest release first. When preparing a release, add its notes there and update the package version and lockfile together. Its optional `tour` steps supply the captions, preview scenes and controls highlighted by **Tour what’s new**.
+Returning visitors see the latest release notes once per version in each browser. First-time visitors get the introductory tour. Click the version by the zoom controls, or **What’s new** in the board menu, for recent changes. The full changelog opens in a separate tab. The board and the standalone changelog page both read `src/releases.json`, newest release first. When preparing a release, add its notes there and update the package version and lockfile together. Its optional `tour` steps supply the captions, preview scenes and controls highlighted by **Tour what’s new**.
 
 The changelog page also lists every change, from `changelog/history.json`. Only that page loads it, so the board stays light. Add a release there with its date and its changes grouped by area, one short sentence each. Releases older than the notes in `src/releases.json` carry their own `title` and `highlights`. The page stays short as the history grows: the newest release opens on its highlights, older ones are a single row until opened, and the area buttons and filter box narrow it to the matching lines. A link ending in `#v0.3.0` opens that release.
 

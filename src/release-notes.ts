@@ -1,7 +1,22 @@
 import { version } from '../package.json';
 import { releases, releaseChanges } from './releases';
 
-import { startTour } from './tour';
+import { startTour, tourSeen } from './tour';
+
+const seenKey = 'bb-release-seen';
+
+/** Existing installations used the onboarding flag before versions were recorded. */
+export function showReleaseOnUpgrade() {
+  try {
+    const seen = localStorage.getItem(seenKey);
+    if (seen === version) return;
+    if (seen || tourSeen()) {
+      if (document.querySelector('dialog[open], #tour, #overlay:not([hidden]), .auth-backdrop')) return;
+      document.querySelector<HTMLDialogElement>('#release-notes')!.showModal();
+    }
+    localStorage.setItem(seenKey, version);
+  } catch { /* The badge still opens release notes when browser storage is unavailable. */ }
+}
 
 export function initReleaseNotes() {
   const dialog = document.querySelector<HTMLDialogElement>('#release-notes')!;
@@ -23,6 +38,7 @@ export function initReleaseNotes() {
     button.addEventListener('click', () => {
       opener = button;
       dialog.showModal();
+      try { localStorage.setItem(seenKey, version); } catch { /* storage unavailable */ }
     });
   }
   document.getElementById('release-tour')!.addEventListener('click', () => {

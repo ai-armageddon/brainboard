@@ -15,6 +15,7 @@ import { api, events, loadSession, session } from './net';
 import { openBoard, openDraft, restoreCamera } from './boards';
 import { initCollab } from './collab';
 import { initInk } from './ink';
+import { showReleaseOnUpgrade } from './release-notes';
 import { initSearch } from './search';
 import { initHome, loadBoards } from './home';
 import { initViews } from './views';
@@ -69,6 +70,7 @@ async function main() {
   render();
   document.body.classList.add('ready');
 
+  events.addEventListener('welcome', () => queueMicrotask(showReleaseOnUpgrade), { once: true });
   events.addEventListener('welcome', (e) => {
     if ((e as CustomEvent<boolean>).detail && session.boardId) restoreCamera(session.boardId);
     document.body.classList.add('loaded');

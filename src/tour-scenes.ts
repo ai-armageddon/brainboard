@@ -10,10 +10,12 @@ const artwork: Record<string, string> = {
   recent: `<rect class="demo-card" x="47" y="11" width="186" height="72" rx="6"/>
     ${card(58, 20, 'Idea')}${card(146, 20, 'Draft', 'demo-appear')}
     <text x="59" y="70">Launch plan</text><circle class="demo-finger" cx="196" cy="66" r="8"/><circle class="demo-note" cx="208" cy="66" r="8"/>`,
+  find: `${card(21, 32, 'Sketch')}${card(105, 32, 'Inventory')}${card(189, 32, 'Review')}
+    <rect class="demo-line demo-appear" x="100" y="27" width="82" height="40" rx="7"/>`,
   search: `<rect class="demo-card" x="36" y="12" width="208" height="70" rx="7"/>
     ${demoIcon('search', 48, 21, 16)}<text x="73" y="34">inventory</text>
-    <g class="demo-appear"><path class="demo-guide" d="M48 43h184"/><text x="50" y="60">Launch plan</text>
-    <text class="demo-muted" x="50" y="75">Spring launch inventory</text></g>`,
+    <g class="demo-appear"><path class="demo-guide" d="M48 43h184"/><text x="50" y="60">Spring launch inventory</text>
+    <text class="demo-muted" x="50" y="75">Launch plan</text></g>`,
   suggest: `<rect class="demo-note" x="55" y="21" width="170" height="51" rx="5"/>
     <text x="70" y="52">Launch inv<tspan class="demo-muted">entory</tspan></text>
     <g class="demo-appear"><rect class="demo-card" x="182" y="34" width="31" height="22" rx="4"/><text x="188" y="49">Tab</text></g>`,
