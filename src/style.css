@@ -1159,7 +1159,8 @@ body.busy #ctxbar { opacity: 0; pointer-events: none; transition: none; }
 #penbar[data-tool="eraser"] :is(#pen-colors, #pen-colors + .sep) { display: none; }
 #penbar[hidden] { display: none; }
 #penbar .sw::after { background: var(--s); box-shadow: none; }
-#penbar .sw[data-color="black"]::after { box-shadow: inset 0 0 0 1px var(--line-strong); }
+#penbar .sw[data-color="black"]::after { box-shadow: inset 0 0 0 1px #fff; }
+#penbar .sw.on[data-color="black"]::after { box-shadow: inset 0 0 0 2px #fff; }
 .size {
   width: 30px;
   height: 30px;
