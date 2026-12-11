@@ -3,7 +3,7 @@ import { linkUrl, textSpans } from './text-runs';
 
 export type TextStyle = Omit<TextRun, 'at'>;
 export const sameStyle = (a: TextStyle, b: TextStyle) =>
-  a.bold === b.bold && a.underline === b.underline && a.highlight === b.highlight && a.font === b.font && a.href === b.href;
+  a.bold === b.bold && a.underline === b.underline && a.highlight === b.highlight && a.sizeScale === b.sizeScale && a.font === b.font && a.href === b.href;
 
 export function appendStyle(runs: TextRun[], at: number, style: TextStyle) {
   if (!sameStyle(runs.at(-1) ?? {}, style)) runs.push({ at, ...style });
@@ -13,13 +13,14 @@ const fontName = (name: string) => name.split(',')[0].trim().replace(/["']/g, ''
 const fontKeys = new Map(Object.entries(FONTS).map(([id, [, stack]]) => [fontName(stack), id as FontKey]));
 
 /** Read only the inline styles and links Brainboard supports. No editor HTML is stored. */
-export function readEditor(root: HTMLElement) {
+export function readEditor(root: HTMLElement, visitText?: (node: Text, offset: number) => void) {
   const runs: TextRun[] = [];
-  if (!root.childElementCount) return { text: root.textContent.replace(/\n+$/, ''), runs };
-  let text = '';
+  if (!visitText && !root.childElementCount) return { text: root.textContent.replace(/\n+$/, ''), runs };
+  let text = '', baseSize = 0;
   function walk(node: Node, style: TextStyle) {
     if (node.nodeType === Node.TEXT_NODE) {
       if (node.nodeValue) {
+        visitText?.(node as Text, text.length);
         appendStyle(runs, text.length, style);
         text += node.nodeValue;
       }
@@ -34,6 +35,11 @@ export function readEditor(root: HTMLElement) {
     if (node.tagName === 'A') next.href = linkUrl(node.getAttribute('href'));
     const background = node.style.backgroundColor;
     if (background) next.highlight = background === TEXT_HIGHLIGHT || undefined;
+    if (node !== root && (node.style.fontSize || node.matches('font[size]'))) {
+      baseSize ||= parseFloat(getComputedStyle(root).fontSize);
+      const scale = Number((parseFloat(getComputedStyle(node).fontSize) / baseSize).toFixed(6));
+      next.sizeScale = Number.isFinite(scale) && scale > 0 && scale !== 1 ? scale : undefined;
+    }
     const weight = node.style.fontWeight;
     if (weight) next.bold = weight === 'bold' || Number(weight) >= 600 || undefined;
     else if (node.matches('b,strong')) next.bold = true;
@@ -79,6 +85,7 @@ export function drawText(root: HTMLElement, text: string, runs?: TextRun[]) {
     const wrap = (tag: string) => { const el = document.createElement(tag); el.append(node); node = el; return el; };
     if (run.bold) wrap('b');
     if (run.underline) wrap('u');
+    if (run.sizeScale && Number.isFinite(run.sizeScale) && run.sizeScale > 0) wrap('span').style.fontSize = `${run.sizeScale}em`;
     if (run.highlight) wrap('span').style.backgroundColor = TEXT_HIGHLIGHT;
     if (run.font && Object.hasOwn(FONTS, run.font)) wrap('font').setAttribute('face', FONTS[run.font][1]);
     const href = linkUrl(run.href);
@@ -94,6 +101,57 @@ export function drawText(root: HTMLElement, text: string, runs?: TextRun[]) {
     }
   }
   root.replaceChildren(fragment);
+}
+
+/** Preserve the selected characters, even when the range crosses links, styles or paragraph breaks. */
+export function resizeEditorRange(root: HTMLElement, baseSize: number, factor: number) {
+  const selection = getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.commonAncestorContainer)) return false;
+  let first = Infinity, last = -1;
+  const { text, runs } = readEditor(root, (node, at) => {
+    if (!range.intersectsNode(node)) return;
+    const from = node === range.startContainer ? range.startOffset : 0;
+    const to = node === range.endContainer ? range.endOffset : node.length;
+    if (to > from) { first = Math.min(first, at + from); last = Math.max(last, at + to); }
+  });
+  if (first >= last) return true;
+  const resized: TextRun[] = [];
+  for (const { style: { at, ...style }, start, end } of textSpans(text, runs)) {
+    const from = Math.max(first, start), to = Math.min(last, end);
+    if (from >= to) { appendStyle(resized, start, style); continue; }
+    if (start < from) appendStyle(resized, start, style);
+    const size = Math.min(4000, Math.max(2, baseSize * (style.sizeScale ?? 1) * factor));
+    const scale = Number((size / baseSize).toFixed(6));
+    appendStyle(resized, from, { ...style, sizeScale: scale === 1 ? undefined : scale });
+    if (to < end) appendStyle(resized, to, style);
+  }
+  const replacement = document.createElement('div');
+  drawText(replacement, text, resized);
+  const backward = selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
+  const original = range.cloneRange();
+  range.selectNodeContents(root);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  // A single native edit keeps Cmd/Ctrl+Z working inside the editor.
+  if (!document.execCommand('insertHTML', false, replacement.innerHTML)) {
+    selection.removeAllRanges();
+    selection.addRange(original);
+    return true;
+  }
+  const restored = document.createRange();
+  readEditor(root, (node, at) => {
+    if (first >= at && first < at + node.length) restored.setStart(node, first - at);
+    if (last > at && last <= at + node.length) restored.setEnd(node, last - at);
+  });
+  if (root.contains(restored.commonAncestorContainer)) {
+    selection.setBaseAndExtent(
+      backward ? restored.endContainer : restored.startContainer, backward ? restored.endOffset : restored.startOffset,
+      backward ? restored.startContainer : restored.endContainer, backward ? restored.startOffset : restored.endOffset,
+    );
+  }
+  return true;
 }
 
 /** A selection can cross several linked or bold spans with the same highlight. */

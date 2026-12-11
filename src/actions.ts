@@ -5,8 +5,8 @@ import { api, canEdit, session } from './net';
 import { textColorAt } from './text-contrast';
 import { showUploading } from './uploading';
 import { isCameraTool, FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
-import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, sameStyle, selectionHighlighted } from './format';
-import { clamp, intersects, unionBox } from './geometry';
+import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, resizeEditorRange, sameStyle, selectionHighlighted } from './format';
+import { clamp, intersects, resizeStroke, unionBox } from './geometry';
 import { dismissWelcomeBoards } from './home';
 import { toast, updateToolUI } from './ui';
 import { keyLabel } from './keys';
@@ -234,13 +234,53 @@ export function formatSelection(key: Format, font: FontKey = 'geist') {
   return true;
 }
 
-export function bumpFont(direction: 'larger' | 'smaller') {
+export function stepSelectionSize(direction: 'larger' | 'smaller', includeImages = false) {
   if (!canEdit() || !S.selected.size) return false;
-  const items = S.items.filter((it) => S.selected.has(it.id)).filter(canEditText);
-  if (!items.length) return false;
+  const selected = S.items.filter(it => S.selected.has(it.id));
   const factor = direction === 'larger' ? 1.2 : 1 / 1.2;
+  if (S.editing) {
+    const editor = textElOf(S.editing), item = getItem(S.editing);
+    if (editor && canEditText(item) && resizeEditorRange(editor, item.fs, factor)) {
+      liveText();
+      requestRender();
+      return true;
+    }
+  }
+  const images = includeImages ? selected.filter(it => it.type === 'image') : [];
+  const textItems = selected.filter(canEditText);
+  if (!textItems.length && !images.length) return false;
   checkpoint();
-  for (const it of items) it.fs = clamp(it.fs * factor, 2, 4000);
+  // Keep any annotations grouped with a picture in place as the picture changes size.
+  const groups = new Set(images.flatMap(it => it.groupId ? [it.groupId] : []));
+  for (const it of textItems) {
+    if (isNode(it) && it.groupId && groups.has(it.groupId)) continue;
+    it.fs = clamp(it.fs * factor, 2, 4000);
+  }
+  const units = new Map<string, NodeItem[]>();
+  for (const it of selected) {
+    if (!isNode(it)) continue;
+    const inImageGroup = it.groupId && groups.has(it.groupId);
+    if (!inImageGroup && !(includeImages && it.type === 'image')) continue;
+    const key = it.groupId ? `group:${it.groupId}` : it.id;
+    const members = units.get(key);
+    if (members) members.push(it);
+    else units.set(key, [it]);
+  }
+  for (const members of units.values()) {
+    const box = unionBox(members);
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    const side = Math.max(box.w, box.h);
+    if (!side) continue;
+    const scale = clamp(side * factor, 1, 1e7) / side;
+    for (const it of members) {
+      it.x = cx + (it.x - cx) * scale;
+      it.y = cy + (it.y - cy) * scale;
+      it.w *= scale;
+      it.h *= scale;
+      if ('fs' in it) it.fs = clamp(it.fs * scale, 2, 4000);
+      if (it.type === 'stroke') { resizeStroke(it, it, scale, scale); it.size *= scale; }
+    }
+  }
   changed();
   return true;
 }

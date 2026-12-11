@@ -6,7 +6,7 @@ import { S, canRedo, canUndo, checkpoint, getItem, isBrushTool, redo, requestRen
 import { hooks, selBounds, viewport } from './render';
 import { COLORS, CORNERS, FONTS, SHAPES, type CornerKey, type FontKey, type ColorKey, type Item, type ShapeKind, type Tool } from './types';
 import {
-  bumpFont, setCorners, canEditText, currentTextStyle, formatSelection, clearBoard, deleteSelection, duplicateSelection,
+  stepSelectionSize, setCorners, canEditText, currentTextStyle, formatSelection, clearBoard, deleteSelection, duplicateSelection,
   groupSelection, importBoard, reorder, setColor, setShape, setTool, setZoom, startEditing, viewCenter, zoomBy, zoomToFit,
 } from './actions';
 import { clamp } from './geometry';
@@ -410,7 +410,7 @@ export function buildUI() {
       case 'font-down':
       case 'font-up':
         beginTextSizing();
-        return bumpFont(b.dataset.act === 'font-up' ? 'larger' : 'smaller');
+        return stepSelectionSize(b.dataset.act === 'font-up' ? 'larger' : 'smaller');
       case 'edit': return startEditing([...S.selected][0]);
       case 'duplicate': checkpoint(); return duplicateSelection(16 / S.cam.z);
       case 'front': return reorder(true);

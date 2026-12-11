@@ -2,7 +2,7 @@ import { S, changed, checkpoint, expandGroups, getItem, isBrushTool, redo, reque
 import { cornerRadius, type Box, type ImageItem, type Item, type NodeItem, type Pt, type StrokeItem, type Tool } from './types';
 import { applyCamera, live, marquee, nodeElOf, viewport } from './render';
 import {
-  addImages, bumpFont, canEditText, createNode, createSibling, formatSelection, defaultSize, deleteSelection, duplicateSelection,
+  addImages, stepSelectionSize, canEditText, createNode, createSibling, formatSelection, defaultSize, deleteSelection, duplicateSelection,
   groupSelection, importBoard, isNode, isTextual, liveText, makeEdge, nudge, pasteItems, reorder, screenToWorld, selectAll,
   selectionItems, setTool, siblingOf, startEditing, stopCamAnim, stopEditing, uid, zoomAt, zoomBy,
   zoomToFit, setZoom, type Side,
@@ -792,6 +792,13 @@ function onKeyDown(e: KeyboardEvent) {
   if (e.key === 'Tab' && (!document.getElementById('welcome-boards')!.hidden || (recordingActive() && !S.editing))) return;
   if (target?.closest('#rec, #welcome-boards, #board-list, #penbar, #ctxbar, #choose-follow') && ['Tab', 'Enter', ' '].includes(e.key)) return;
   const formatKey = mod && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
+  const sizeKey = mod && !e.altKey && (e.key === '+' || e.key === '=' || e.key === '-');
+  if (sizeKey && (target?.closest('.txt.editing') || !isEditableTarget(e.target)) &&
+      !document.querySelector('dialog[open], .auth-backdrop, #home:not([hidden]), #overlay:not([hidden]), #shortcuts:not([hidden])') &&
+      stepSelectionSize(e.key === '-' ? 'smaller' : 'larger', true)) {
+    e.preventDefault();
+    return;
+  }
   if (S.editing && formatKey === 'k') {
     e.preventDefault();
     editTextLink();
@@ -876,7 +883,7 @@ function onKeyDown(e: KeyboardEvent) {
         setBrushSize(S[S.tool].size + (e.key === '-' ? -1 : 1));
         return;
       }
-      if (bumpFont(e.key === '-' ? 'smaller' : 'larger')) e.preventDefault();
+      if (stepSelectionSize(e.key === '-' ? 'smaller' : 'larger')) e.preventDefault();
       return;
     case 'Escape':
       closePopovers();

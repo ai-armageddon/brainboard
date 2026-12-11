@@ -106,6 +106,9 @@ function markdownText(it: TextualItem | EdgeItem) {
     let value = text.slice(start, end);
     const href = linkUrl(style.href);
     if (href) value = value.replace(/[\\[\]]/g, '\\$&').replaceAll('<', '&lt;');
+    if (style.sizeScale && Number.isFinite(style.sizeScale) && style.sizeScale > 0) {
+      value = `<span style="font-size:${style.sizeScale}em">${value}</span>`;
+    }
     if (style.highlight) value = `<mark>${value}</mark>`;
     if (style.bold) value = `<strong>${value}</strong>`;
     if (style.underline) value = `<u>${value}</u>`;
