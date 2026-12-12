@@ -261,13 +261,17 @@ function openPeerPop(anchor: HTMLElement, id: string) {
     };
   }
   pop.hidden = false;
+  positionPeerPop(pop, anchor);
+  (pop.querySelector('input[name="name"]') as HTMLInputElement | null)?.focus();
+}
+
+function positionPeerPop(pop: HTMLElement, anchor: HTMLElement) {
   const r = anchor.getBoundingClientRect();
   const above = r.top > innerHeight / 2;
   pop.style.top = above ? 'auto' : `${r.bottom + 10}px`;
   pop.style.bottom = above ? `${innerHeight - r.top + 10}px` : 'auto';
   pop.style.maxHeight = `${Math.max(80, (above ? r.top : innerHeight - r.bottom) - 20)}px`;
   pop.style.right = `${Math.max(12, Math.min(innerWidth - r.right, innerWidth - pop.offsetWidth - 12))}px`;
-  (pop.querySelector('input[name="name"]') as HTMLInputElement | null)?.focus();
 }
 
 // ---------------------------------------------------------------- share dialog
@@ -562,6 +566,12 @@ function applyRole(prev?: Role) {
  * When those corners grow wide enough to collide (many avatars, voice, a long board name), drop below them.
  */
 function dodgeCorners() {
+  // The avatar can move to the bottom toolbar while the photo cropper is open.
+  const pop = $('peer-pop');
+  if (!pop.hidden && pop.querySelector('.me-form')) {
+    const me = $('avatars').querySelector<HTMLElement>('.me');
+    if (me) positionPeerPop(pop, me);
+  }
   const corners = [$('topbar'), $('collab')].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
   for (const el of [$('follow-banner'), $('catch-up'), $('toast')]) {
     el.style.top = '';

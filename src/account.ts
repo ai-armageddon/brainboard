@@ -285,7 +285,7 @@ export function initAccount() {
     if (e.target instanceof Element && e.target.closest('.bw-local')) return;
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
-      if (!sheet) saveCommand();
+      if (!sheet && !document.querySelector('.photo-crop[open]')) saveCommand();
     }
   }, true);
 

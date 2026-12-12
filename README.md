@@ -103,6 +103,7 @@ Nobody has to sign in. Every browser gets its own private, anonymous space, and 
 - **Not saved yet.** Until you create an account, your boards are tied to this browser. If you clear its data or switch devices, they're gone. A **Save** button in the top right shows when this applies. If you head for the tab bar with unsaved work, brainboard shows a short in-app reminder. `⌘S` and `:w` save too.
 - **Create an account** with a **passkey** (Face ID, Touch ID or your device PIN, with no password) or with **email and password**. Everything you made in this browser moves into the account.
 - **Sign in anywhere** with the same passkey or email to see all your boards. Add more passkeys, rename yourself or sign out from your avatar in the top right.
+- **Profile picture.** Click your avatar and choose **Upload photo**. Drag to position the photo and use the slider, scroll wheel or a pinch to zoom. Choose **Use photo**, then **Save**. You can reopen **Adjust** before saving. Only the cropped photo is saved.
 
 Passwords are hashed with scrypt, and sessions are random tokens stored only as hashes. Sign-in attempts are rate-limited.
 
