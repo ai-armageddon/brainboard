@@ -11,12 +11,13 @@ import { loadPrefs, requestRender } from './state';
 import { applyCamera, render } from './render';
 import { buildUI, showOverlay, updateToolUI } from './ui';
 import { initInput } from './input';
-import { api, events, loadSession, session } from './net';
+import { api, events, loadSession, session, startDraft } from './net';
 import { openBoard, openDraft, restoreCamera } from './boards';
 import { initCollab } from './collab';
 import { initInk } from './ink';
 import { showReleaseOnUpgrade } from './release-notes';
 import { initSearch } from './search';
+import { initScratch } from './scratch';
 import { initHome, loadBoards } from './home';
 import { initViews } from './views';
 import { initBoardAreas } from './board-areas';
@@ -70,16 +71,26 @@ async function main() {
   render();
   document.body.classList.add('ready');
 
-  events.addEventListener('welcome', () => queueMicrotask(showReleaseOnUpgrade), { once: true });
+  events.addEventListener('welcome', () => { if (!session.scratch) queueMicrotask(showReleaseOnUpgrade); }, { once: true });
   events.addEventListener('welcome', (e) => {
     if ((e as CustomEvent<boolean>).detail && session.boardId) restoreCamera(session.boardId);
     document.body.classList.add('loaded');
     requestRender();
-    if (!tourSeen() && !tourStarted) {
+    if (!session.scratch && !tourSeen() && !tourStarted) {
       tourStarted = true;
       setTimeout(startFirstTour, 900);
     }
   });
+
+  const params = new URLSearchParams(location.search);
+  if (params.has('scratch') && !params.has('invite')) {
+    initScratch();
+    startDraft(true);
+    // A scratch page restored by the back/forward cache must start empty too.
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+    void loadSession().catch(() => { /* Drawing is local even when the server is offline. */ });
+    return;
+  }
 
   // Who are we? (Also hands this browser an anonymous identity, so nobody has to sign in.)
   try {
@@ -89,7 +100,6 @@ async function main() {
     return;
   }
 
-  const params = new URLSearchParams(location.search);
   const invite = params.get('invite');
   const hashId = location.hash.slice(1);
 

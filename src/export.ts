@@ -36,6 +36,7 @@ const picker = (window as unknown as { showSaveFilePicker?: Picker }).showSaveFi
 let sheet: HTMLDivElement | null = null;
 
 export function openExport() {
+  if (session.scratch) return toast('Save your scratch board to export it.');
   if (!session.boardId || sheet) return;
   const st = loadState();
   const selIds = S.items.filter((i) => isNode(i) && S.selected.has(i.id)).map((i) => i.id);

@@ -38,6 +38,8 @@ export const session = {
   boardId: null as string | null,
   /** a blank board that exists only in this tab until the first edit */
   draft: false,
+  /** A dedicated, in-memory draft that only becomes a board through Save board. */
+  scratch: false,
   itemCredits: new Map<string, ItemCredit>(),
   collaborative: false,
   boardName: '',
@@ -183,8 +185,35 @@ export interface Invite {
   online?: (LivePerson & { id: string })[];
 }
 
-export const imageUrl = (id: string) =>
-  `/api/images/${encodeURIComponent(id)}${session.invite ? `?invite=${encodeURIComponent(session.invite)}` : ''}`;
+// Scratch images are scoped to this document, including images referenced by undo history.
+const localImages = new Map<string, { blob: Blob; url: string; uploaded?: string }>();
+
+export async function addBoardImage(blob: Blob, progress?: (fraction: number) => void): Promise<string> {
+  if (!session.scratch) return api.uploadImage(blob, undefined, progress);
+  const id = 'scratch:' + crypto.getRandomValues(new Uint32Array(4)).join('-');
+  localImages.set(id, { blob, url: URL.createObjectURL(blob) });
+  return id;
+}
+
+export const missingScratchImage = (id: string) => typeof id === 'string' && id.startsWith('scratch:') && !localImages.has(id);
+
+export function imageUrl(id: string) {
+  const image = localImages.get(id);
+  if (image) return image.url;
+  return `/api/images/${encodeURIComponent(id)}${session.invite ? `?invite=${encodeURIComponent(session.invite)}` : ''}`;
+}
+
+export async function saveScratchBoard(name: string) {
+  const items = structuredClone(S.items);
+  for (const item of items) {
+    if (item.type !== 'image') continue;
+    const image = localImages.get(item.blob);
+    if (!image) continue; // A picture copied from a regular board already has a server id.
+    image.uploaded ??= await api.uploadImage(image.blob);
+    item.blob = image.uploaded;
+  }
+  return api.createBoard(name, items);
+}
 
 // ---------------------------------------------------------------- item sync
 
@@ -234,6 +263,11 @@ export function collect() {
   const ops = diffItems(known, knownOrder, S.items, itemKey);
   if (!ops.length) return;
   noteLocalChange(ops.flatMap((o) => (o.k === 'put' ? [o.item.id] : o.k === 'del' ? [o.id] : [])), ops.some((o) => o.k === 'order'));
+  if (session.scratch) {
+    // Advance the diff baseline for undo and redo without creating a board or sending ops.
+    setKnown(S.items);
+    return;
+  }
   emit('local-change');
   if (!ws || ws.readyState !== WebSocket.OPEN || !canEdit()) return; // kept pending until we reconnect
   const s = ++seq;
@@ -437,11 +471,12 @@ function resetBoardState() {
  * A blank board that lives only in this tab. Nothing is created on the server for a mere visit,
  * so nobody lands on (or leaves behind) a board until they actually put something on it.
  */
-export function startDraft() {
+export function startDraft(scratch = false) {
   resetBoardState();
+  session.scratch = scratch;
   session.boardId = null;
   session.draft = true;
-  session.boardName = 'Untitled board';
+  session.boardName = scratch ? 'Scratch board' : 'Untitled board';
   session.views = [];
   session.role = 'owner';
   session.you = null;

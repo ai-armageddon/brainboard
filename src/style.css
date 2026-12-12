@@ -1409,6 +1409,39 @@ button.primary:hover { opacity: 0.86; }
 .menu-foot .wordmark { font-size: 13px; }
 .tbtn.active { background: var(--accent); color: var(--on-accent); }
 
+/* Scratch boards live in a separate tab, with explicit save and discard controls. */
+body:not(.scratch) .scratch-only, body:not(.scratch) #menu .scratch-only,
+body.scratch #collab > :not(.scratch-only),
+body.scratch #viewnav, body.scratch #status-dot,
+body.scratch #menu :is([data-action="rename"], [data-action="import"], [data-action="delete-board"], [data-action="contributor-dots"], [data-action="account"]) {
+  display: none;
+}
+body.scratch .hint-sub { color: var(--fg-2); }
+.scratch-label {
+  color: var(--fg-2); background: var(--hover); padding: 4px 7px;
+  font-size: 11.5px; border-radius: var(--r-sm); white-space: nowrap;
+}
+#scratch-save, #scratch-discard, .home-scratch {
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--panel-solid);
+  color: var(--fg); padding: 8px 12px; font: 550 13px/1.2 var(--font); cursor: pointer; white-space: nowrap;
+}
+#scratch-save { color: var(--on-accent); background: var(--accent); }
+#scratch-discard { border-color: transparent; color: var(--fg-2); }
+#scratch-discard:hover, .home-scratch:hover { background: var(--hover); }
+#scratch-dialog { margin: auto; transform: none; color: var(--fg); max-width: calc(100vw - 28px); max-height: calc(100dvh - 32px); }
+#scratch-dialog::backdrop { background: rgb(0 0 0 / 32%); }
+#scratch-dialog [hidden] { display: none; }
+#scratch-message { margin: 0; color: var(--fg-2); font-size: 14px; line-height: 1.5; }
+.scratch-actions { display: flex; gap: 8px; margin-top: 6px; }
+.scratch-actions button { flex: 1; height: 42px; font-size: 13px; padding-inline: 6px; }
+.scratch-actions [value="discard"] { background: var(--danger); color: white; }
+@media (max-width: 580px) {
+  .home-top { flex-wrap: wrap; }
+  .home-top .home-search { flex-basis: 100%; }
+  #scratch-save, #scratch-discard, .home-scratch { padding: 9px 8px; }
+  .home-top .home-scratch, .home-top button.home-new { flex: 1; justify-content: center; }
+}
+
 /* ---------------------------------------------------------------- collaboration */
 #collab {
   position: fixed;

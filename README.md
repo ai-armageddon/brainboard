@@ -37,6 +37,8 @@ npm run dev
 
 Open http://localhost:5317. A short tour walks you through the basics the first time, and you can replay it from the menu with **Quick tour**. Choose **Tour what’s new** in the menu or release notes for an animated walkthrough of the latest tools. Pause it, step through with the arrow keys, or press Escape to return to the board.
 
+For a throwaway canvas, choose **New scratch board** in the board menu or **Scratch board** in All boards. You can also visit `/?scratch` directly. Your work lives in that tab, including pictures and imported PDF pages. Closing or reloading the tab clears it. Choose **Save board** or press `⌘S` (`Ctrl+S` on Windows/Linux) to name it and start autosaving as a regular board. Sharing, screenshots and exports require saving first.
+
 Opening the address on its own always starts a blank board. It's saved, and gets its own link, the moment you add something, rename it, share it or start a call, so a visit never creates or shows a board. A board's link opens it directly. **All boards** (`⌥B`, or the top of the menu) shows what's live right now, what you opened recently, boards shared with you, and every board you own, with search. Boards shared with you are the ones you joined through an invite link, plus invites the owner addressed to your account or shared directly from their friends list. Sign in and they follow you to your other devices. Board owners can also publish a view-only link on their Friends profile.
 
 | Command | What it does |

@@ -155,6 +155,7 @@ export function initSearch() {
     const actions = commands(query, pasteAt, !!editorRange && !editorRange.collapsed);
     if (anchor) { render(actions, actions.length ? '' : 'No matching commands'); return; }
     const initial = [...actions, ...elements];
+    if (session.scratch) { render(initial, initial.length ? '' : 'No matches on this scratch board'); return; }
     render(initial, query ? 'Searching boards…' : '');
     if (!query) return;
     const controller = new AbortController();
@@ -217,7 +218,7 @@ export function initSearch() {
     dialog.classList.toggle('context-menu', !!point);
     dialog.setAttribute('aria-label', point ? 'Board commands' : local ? 'Find elements on this board' : 'Search Brainboard');
     input.setAttribute('aria-label', point ? 'Search commands' : local ? 'Find elements on this board' : defaultLabel);
-    input.placeholder = point ? 'Search commands…' : local ? 'Find elements on this board…' : defaultPlaceholder;
+    input.placeholder = session.scratch && !local && !point ? 'Search tools and this scratch board…' : point ? 'Search commands…' : local ? 'Find elements on this board…' : defaultPlaceholder;
     dialog.style.removeProperty('left');
     dialog.style.removeProperty('top');
     input.value = '';

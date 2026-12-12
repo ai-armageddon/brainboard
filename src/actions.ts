@@ -1,9 +1,9 @@
 import { S, changed, checkpoint, expandGroups, getItem, requestRender, scheduleSave } from './state';
 import type { Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, Pt, ShapeKind, TextualItem, Tool } from './types';
 import { applyCamera, render, textElOf, viewport } from './render';
-import { api, canEdit, session } from './net';
+import { addBoardImage, api, canEdit, missingScratchImage, session } from './net';
 import { textColorAt } from './text-contrast';
-import { showUploading } from './uploading';
+import { preparingImages, showUploading } from './uploading';
 import { isCameraTool, FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
 import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, formatEditorRange, sameStyle, selectionHighlighted } from './format';
 import { clamp, intersects, resizeStroke, unionBox } from './geometry';
@@ -123,6 +123,9 @@ export function pasteItems(items: Item[], at: { x: number; y: number }) {
   if (!canEdit()) return;
   const nodes = items.filter(isNode);
   if (!nodes.length) return;
+  if (nodes.some(it => it.type === 'image' && missingScratchImage(it.blob))) {
+    return toast('That picture is temporary. Save the scratch board before copying it to another board.');
+  }
   const b = unionBox(nodes);
   const out = cloneItems(items, at.x - (b.x + b.w / 2), at.y - (b.y + b.h / 2));
   checkpoint();
@@ -489,31 +492,32 @@ export async function addImages(files: File[], at: { x: number; y: number }) {
   const k = 1 / S.cam.z;
   const board = session.boardId;
   // Show each picture straight away, where it will land, while it uploads.
-  const pending = await Promise.all(imgs.map(async (f, i) => {
+  const pending = await preparingImages(() => Promise.all(imgs.map(async (f, i) => {
     const url = URL.createObjectURL(f);
     const dims = await loadImage(url);
     const s = Math.min(1, 520 / Math.max(dims.w, dims.h));
     const w = dims.w * s * k, h = dims.h * s * k;
     const box = { x: at.x - w / 2 + i * 24 * k, y: at.y - h / 2 + i * 24 * k, w, h };
-    return { f, box, ghost: showUploading(url, box) };
-  }));
+    if (session.scratch) URL.revokeObjectURL(url);
+    return { f, box, ghost: session.scratch ? null : showUploading(url, box) };
+  })));
   const results = await Promise.all(pending.map(async ({ f, box, ghost }) => {
     try {
-      const blob = await api.uploadImage(f, undefined, (p) => ghost.progress(p));
+      const blob = await addBoardImage(f, (p) => ghost?.progress(p));
       return { item: { id: uid(), type: 'image', blob, ...box } satisfies ImageItem, ghost };
     } catch {
-      ghost.fail();
+      ghost?.fail();
       return null;
     }
   }));
   const ok = results.filter((r) => r !== null);
   if (ok.length < results.length) toast(results.length > 1 ? 'Some images could not be uploaded' : 'Could not upload that image');
   // Switched to another board while uploading: don't drop the images onto that one.
-  if (board && session.boardId !== board) { ok.forEach((r) => r.ghost.fail()); return; }
+  if (board && session.boardId !== board) { ok.forEach((r) => r.ghost?.fail()); return; }
   if (!ok.length) return;
   const created = ok.map((r) => r.item);
   placeImages(created);
-  for (const r of ok) r.ghost.done(r.item.id);
+  for (const r of ok) r.ghost?.done(r.item.id);
 }
 
 /** Add a set of uploaded images as one board edit. */
@@ -590,6 +594,7 @@ export function zoomToFit() {
 
 /** Import an exported .json as a new board (never overwrites the current one). */
 export async function importBoard(file: File) {
+  if (session.scratch) return toast('Import a board file from a regular board.');
   try {
     const data = JSON.parse(await file.text());
     if (data?.app !== 'brainboard' || !Array.isArray(data.items)) throw new Error('not a board');

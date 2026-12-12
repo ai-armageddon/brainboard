@@ -6,6 +6,7 @@ import { account, api, boardCallCount, events, session, type BoardMeta, type Liv
 import { navigateToBoard, openedAt } from './boards';
 import { closePopovers, newBoard } from './ui';
 import { icon } from './icons';
+import { openScratch } from './scratch';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -134,7 +135,7 @@ function renderRecentBoards() {
     $('recent-menu').hidden = !recent.length;
   }
   const welcome = $('welcome-boards');
-  welcome.hidden = welcomeDismissed || !session.draft || !recent.length;
+  welcome.hidden = welcomeDismissed || session.scratch || !session.draft || !recent.length;
   if (!welcome.hidden) welcome.querySelector('.preview-grid')!.innerHTML = recent.map(previewCard).join('');
 }
 
@@ -164,7 +165,7 @@ function render() {
             ${e.people.length ? `<span class="hr-live"><i class="live-dot"></i>${e.people.length} here</span>` : ''}
             <span class="hr-meta">${e.b.itemCount} item${e.b.itemCount === 1 ? '' : 's'} · ${ago(e.b.updated)}</span>
           </button>`).join('')}</div>`
-      : `<p class="muted small">${query ? 'No boards match.' : 'No boards yet. Anything you add to a blank board saves it here.'}</p>`),
+      : `<p class="muted small">${query ? 'No boards match.' : 'No saved boards yet. Regular boards appear here after your first edit.'}</p>`),
   ].join('');
 }
 
@@ -239,6 +240,7 @@ export function initHome() {
   el.querySelector('.home-body')!.innerHTML = `
     <div class="home-top">
       <input class="home-search" type="search" placeholder="Search boards" aria-label="Search boards" />
+      <button type="button" class="home-scratch" title="Open a temporary board in a new tab">Scratch board ↗</button>
       ${session.invite ? '' : `<button class="primary home-new">${icon('plus', 16)} New board</button>`}
     </div>
     <div class="home-sections"></div>`;
@@ -248,6 +250,7 @@ export function initHome() {
     const tab = t.closest<HTMLElement>('[data-page]');
     if (tab) return openHome(tab.dataset.page === 'friends' ? 'friends' : 'boards');
     if (t.closest('#friends-body')) return;
+    if (t.closest('.home-scratch')) { closeHome(); openScratch(); return; }
     if (t.closest('.home-new')) { closeHome(); void newBoard(); return; }
     const b = t.closest<HTMLElement>('[data-id]');
     if (b) go(b.dataset.id!, b.dataset.kind!);

@@ -233,10 +233,13 @@ function put(before: boolean) {
 
 const marksKey = () => `bb-marks-${session.boardId}`;
 type Marks = Record<string, { x: number; y: number; z: number }>;
+let scratchMarks: Marks = {};
 function getMarks(): Marks {
+  if (session.scratch) return scratchMarks;
   try { return JSON.parse(localStorage.getItem(marksKey()) ?? '{}') as Marks; } catch { return {}; }
 }
 function saveMarks(m: Marks) {
+  if (session.scratch) { scratchMarks = m; return; }
   try { localStorage.setItem(marksKey(), JSON.stringify(m)); } catch { /* ignore */ }
 }
 
@@ -456,14 +459,14 @@ const peerNames = () =>
 
 const COMMANDS: Cmd[] = [
   { names: ['write', 'w', 'update'], desc: 'Save (to an account if this board isn’t yet)', run: () => {
-    if (session.status !== 'live') return message('Offline: changes will sync when you reconnect', true);
+    if (!session.scratch && session.status !== 'live') return message('Offline: changes will sync when you reconnect', true);
     saveCommand();
   } },
   { names: ['quit', 'q', 'wq', 'x', 'xit', 'qa', 'qall', 'wqa', 'close'], desc: 'Close menus and clear the selection', run: () => {
     closePopovers();
     S.selected.clear();
     requestRender();
-    message('Nothing to quit: brainboard saves as you go');
+    message(session.scratch ? 'Scratch board · use :w to save' : 'Nothing to quit: brainboard saves as you go');
   } },
   { names: ['edit', 'e', 'buffer', 'b', 'open'], usage: '{board}', desc: 'Open a board', run: (a) => editBoard(a),
     complete: (a) => filterPrefix(boardNames.map((b) => b.name), a) },

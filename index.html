@@ -133,6 +133,7 @@
       <button id="menu-btn" class="brand" aria-haspopup="menu" aria-label="Boards and menu">
         <span class="logo" aria-hidden="true"></span>
         <span class="board-title"><span id="board-name" class="name">brainboard</span><span id="status-dot" class="status-dot" title="Connecting…"></span></span>
+        <span class="scratch-only scratch-label" title="Clears on close or reload">Temporary</span>
         <span class="chev" data-icon="chevron"></span>
       </button>
     </header>
@@ -149,6 +150,8 @@
       <button id="browse-btn" class="cbtn" data-tip="Browse a site together" aria-label="Browse a site together"></button>
       <button id="present-btn" class="cbtn" data-tip="Present · everyone follows you" aria-label="Present"></button>
       <button id="save-btn" class="save-btn" data-tip="Save to an account · ⌘S" aria-label="Save" hidden>Save</button>
+      <button id="scratch-discard" class="scratch-only" aria-haspopup="dialog">Discard</button>
+      <button id="scratch-save" class="scratch-only" data-tip="Save board · ⌘S" aria-haspopup="dialog">Save board</button>
       <button id="share-btn" class="share-btn owner-only" aria-label="Share">Share</button>
     </div>
     <section id="voice-panel" class="panel" role="dialog" aria-labelledby="voice-title" hidden>
@@ -182,6 +185,8 @@
       <button data-action="friends">Friends</button>
       <button id="inviter-nav" data-action="friends" hidden>Board inviter</button>
       <button data-action="new-board" class="owner-only accent">New board <kbd>⌥N</kbd></button>
+      <button data-action="scratch" title="Opens a temporary board in a new tab">New scratch board <span class="muted">↗</span></button>
+      <button data-action="save-scratch" class="scratch-only" aria-haspopup="dialog">Save board… <kbd>⌘S</kbd></button>
       <section id="recent-menu" class="owner-only" aria-labelledby="recent-menu-title" hidden>
         <hr />
         <div class="menu-label" id="recent-menu-title">Recent boards</div>
@@ -221,6 +226,18 @@
         <small class="production-credit">A Jérémy Boulerice production</small>
       </footer>
     </div>
+
+    <dialog id="scratch-dialog" class="auth-card" aria-labelledby="scratch-title" aria-describedby="scratch-message">
+      <form class="auth-form">
+        <h2 id="scratch-title"></h2>
+        <p id="scratch-message" role="status"></p>
+        <label class="auth-field">Board name<input maxlength="80" required autocomplete="off" /></label>
+        <div class="scratch-actions">
+          <button type="button" class="auth-submit">Keep working</button>
+          <button type="submit" class="auth-passkey"></button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="dot-preferences" class="auth-card" aria-labelledby="dot-preferences-title">
       <h2 id="dot-preferences-title">Contributor dots</h2>

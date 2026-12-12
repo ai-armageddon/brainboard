@@ -7,6 +7,7 @@ import { account, api, events, isOwner, saveProfile, session, setAccount, type A
 import { icon } from './icons';
 import { paintLogos } from './brand';
 import { toast } from './ui';
+import { showScratchDialog } from './scratch';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -230,6 +231,7 @@ export function openSaveWarning() {
 
 /** ⌘S and :w */
 export function saveCommand() {
+  if (session.scratch) return showScratchDialog('save');
   if (atRisk() || (!account.user && !session.invite && isOwner() && !boardSaved)) return openAuth('save');
   if (account.user) toast(`Saved to ${account.user.name}’s account · changes save as you go`);
   else toast('Saved · changes save as you go');

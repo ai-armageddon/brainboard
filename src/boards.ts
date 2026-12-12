@@ -40,6 +40,10 @@ let creating: Promise<string | null> | null = null;
  * someone renames, shares, presents or talks on it). Resolves once connected, or after a few seconds.
  */
 export function ensureBoard(): Promise<string | null> {
+  if (session.scratch) {
+    events.dispatchEvent(new CustomEvent('notice', { detail: 'Save your scratch board to use this feature.' }));
+    return Promise.resolve(null);
+  }
   if (session.boardId) return Promise.resolve(session.boardId);
   if (!session.draft) return Promise.resolve(null);
   creating ??= (async () => {
@@ -100,6 +104,10 @@ events.addEventListener('fatal', hideLoading);
 /** Open a board you own or were invited to. `name`, when known, is shown while it loads. */
 export function openBoard(id: string, name?: string) {
   if (id === session.boardId) return;
+  if (session.scratch) {
+    window.open('/#' + encodeURIComponent(id), '_blank', 'noopener');
+    return;
+  }
   showLoading(name);
   leaveBoard();
   setHash(id);
@@ -116,6 +124,8 @@ export function navigateToBoard(id: string, name: string, token?: string, elemen
     const dest = new URL('/', location.origin);
     if (token) dest.searchParams.set('invite', token);
     if (elementId) dest.searchParams.set('element', elementId);
-    location.href = `${dest.href}#${encodeURIComponent(id)}`;
+    dest.hash = encodeURIComponent(id);
+    if (session.scratch) window.open(dest.href, '_blank', 'noopener');
+    else location.href = dest.href;
   } else openBoard(id, name);
 }

@@ -482,6 +482,7 @@ async function go(text: string) {
 
 /** Open the browser (the toolbar button and `:browse`). With text, go straight to that address or search. */
 export async function openBrowser(text = '') {
+  if (session.scratch) return toast('Save your scratch board to browse together.');
   if (!account.browser) return toast('The shared browser is switched off on this server');
   if (!session.browser && !canEdit()) return toast('Only people who can edit can open the browser');
   show();

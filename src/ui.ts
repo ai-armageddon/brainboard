@@ -1,5 +1,6 @@
 import { editTextLink } from './text-link';
 import { icon } from './icons';
+import { openScratch, showScratchDialog } from './scratch';
 import { initDotPreferences, openDotPreferences } from './contributor-dots';
 import { initReleaseNotes } from './release-notes';
 import { clearFontPreview, previewFont } from './font-preview';
@@ -466,6 +467,8 @@ export function buildUI() {
       case 'release-tour': startTour('latest'); break;
       case 'account': if (account.user) void signOut(); else openAuth('signin'); break;
       case 'clear': clearBoard(); break;
+      case 'scratch': openScratch(); break;
+      case 'save-scratch': showScratchDialog('save'); break;
       case 'new-board': void newBoard(); break;
       case 'friends': openHome('friends'); break;
       case 'home': openHome(); break;
@@ -529,7 +532,8 @@ export function buildUI() {
   const syncStatus = () => {
     const dot = $('status-dot');
     dot.dataset.status = session.status;
-    dot.title = session.status === 'live' ? 'Live · changes save automatically'
+    dot.title = session.scratch ? 'Temporary · clears on close or reload'
+      : session.status === 'live' ? 'Live · changes save automatically'
       : session.status === 'draft' ? 'Not saved yet · it saves once you add something'
       : session.status === 'connecting' ? 'Connecting…' : 'Offline · reconnecting';
   };
@@ -548,6 +552,10 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 
 export async function newBoard() {
   closePopovers();
+  if (session.scratch) {
+    window.open('/', '_blank', 'noopener');
+    return;
+  }
   try {
     const b = await api.createBoard('Untitled board');
     openBoard(b.id, b.name);
@@ -559,7 +567,7 @@ export async function newBoard() {
 
 let renaming = false;
 function startRename() {
-  if ((!session.boardId && !session.draft) || session.invite) return;
+  if (session.scratch || (!session.boardId && !session.draft) || session.invite) return;
   closePopovers();
   const el = $('board-name');
   const before = session.boardName;

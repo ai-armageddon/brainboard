@@ -245,6 +245,7 @@ function easeFrame() {
 
 function pickKind(k: Kind) {
   if (k === 'video' && !canRecord) return hint('Recording needs Chrome, Edge or another Chromium browser on a computer', true);
+  if (k === 'photo' && session.scratch) return hint('Save your scratch board to take a screenshot.', true);
   if (k === 'photo' && !session.boardId) return hint(S.items.length ? 'One moment: the board is still saving' : 'Add something to the board first, then take a screenshot', true);
   kind = k;
   paint();
@@ -368,10 +369,11 @@ export function openScreenshot(want: Kind = 'photo') {
   if (document.querySelector('.auth-backdrop')) return; // another dialog is open
   if (want === 'video' && !canRecord) return toast('Recording needs Chrome, Edge or another Chromium browser on a computer');
   // A screenshot is drawn from the saved board, so it needs one. A video films the screen: an empty board is fine.
+  if (want === 'photo' && session.scratch) return toast('Save your scratch board to take a screenshot.');
   if (want === 'photo' && !session.boardId) return toast(S.items.length ? 'One moment: the board is still saving' : 'Add something to the board first, then take a screenshot');
   if (!root) build();
   active = true;
-  $<HTMLInputElement>('[data-keep-media]').checked = true;
+  $<HTMLInputElement>('[data-keep-media]').checked = !session.scratch;
   kind = want;
   viewId = null;
   const sel = selectionBox();
@@ -472,7 +474,7 @@ function record() {
   const rect = active ? videoRect() : { x: 0, y: 0, w: innerWidth, h: innerHeight };
   if (!rect) return hint('Bring what you want to record onto the screen first', true);
   const full = rect.w >= innerWidth - 1 && rect.h >= innerHeight - 1;
-  const keepInMedia = !active || $<HTMLInputElement>('[data-keep-media]').checked;
+  const keepInMedia = active ? $<HTMLInputElement>('[data-keep-media]').checked : !session.scratch;
   close();
   void startRecording({
     rect, full, look: prefs.backdrop, fps: prefs.fps, tabAudio: prefs.tabAudio, mic: prefs.mic, chrome: prefs.chrome, grid: prefs.grid,

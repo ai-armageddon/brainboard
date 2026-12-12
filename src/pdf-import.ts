@@ -2,7 +2,7 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdf
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { addImages, placeImages, uid } from './actions';
 import { icon } from './icons';
-import { api, canEdit, events, session } from './net';
+import { addBoardImage, canEdit, events, session } from './net';
 import { S } from './state';
 import type { ImageItem, Pt } from './types';
 
@@ -161,7 +161,7 @@ export function openPdfImport(at: Pt, initial?: File | string): Promise<boolean>
         canvas.width = canvas.height = 0;
         if (!blob) throw new Error(`Couldn’t render page ${n}.`);
         if (!dialog.open || !canEdit()) return;
-        const id = await api.uploadImage(blob);
+        const id = await addBoardImage(blob);
         items.push({ id: uid(), type: 'image', blob: id, w: size.width, h: size.height, x: 0, y: 0 });
       }
       if (!dialog.open || !canEdit()) return;

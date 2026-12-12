@@ -7,6 +7,13 @@ import type { Box } from './types';
 
 const layer = document.getElementById('items')!;
 let pending = 0;
+
+/** Include the time spent decoding files before their on-board previews exist. */
+export async function preparingImages<T>(prepare: () => Promise<T>) {
+  pending++;
+  try { return await prepare(); }
+  finally { pending--; requestRender(); }
+}
 /** Images still on their way up (the empty-board welcome stays hidden meanwhile). */
 export const uploadsPending = () => pending > 0;
 
