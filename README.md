@@ -6,7 +6,7 @@ A minimal, near-infinite whiteboard for notes, images, sketches and flow charts.
 
 Live at **[brainboard.ink](https://brainboard.ink)**, or run your own: boards are plain JSON files on the server's disk.
 
-For hands-on demos, open **Blog and guides** in the board menu or visit `/blog/`. The first guides cover flowcharts, board search, and recording.
+For hands-on demos, open **Blog and guides** in the board menu or visit `/blog/`. The guides cover PDF markup, contributor dots, flowcharts, board search, and recording. Open **What’s new** to preview the worksheet video and the contributor-dot guide.
 
 ## Features
 

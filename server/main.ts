@@ -20,7 +20,7 @@ const SHARE = process.argv.includes('--share') || process.env.BRAINBOARD_SHARE =
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.webp': 'image/webp', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
-  '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
 
 const server = http.createServer(async (req, res) => {

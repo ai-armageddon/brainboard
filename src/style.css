@@ -1400,6 +1400,17 @@ button.primary:hover { opacity: 0.86; }
 #menu .menu-foot button:hover, .version-badge:hover { background: var(--hover); color: var(--fg); }
 .version-badge, #release-notes [data-version], .menu-foot [data-version] { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 #release-notes { width: min(460px, calc(100vw - 28px)); color: var(--fg); box-shadow: var(--shadow); }
+.release-guides { display: grid; gap: 6px; margin: 12px 0 16px; }
+.release-guides details { border: 1px solid var(--line); border-radius: var(--r-sm); }
+.release-guides summary { display: flex; gap: 10px; align-items: center; padding: 8px; font-weight: 550; cursor: pointer; list-style: none; }
+.release-guides summary::-webkit-details-marker { display: none; }
+.release-guides summary::after { content: '▾'; color: var(--fg-2); margin-left: auto; }
+.release-guides details[open] summary::after { transform: rotate(180deg); }
+.release-guides summary img { width: 60px; height: 40px; border-radius: 3px; object-fit: cover; }
+.release-guides figure { margin: 0 10px; }
+.release-guides figure :is(img,video) { display: block; width: 100%; height: auto; border-radius: 4px; }
+.release-guides figcaption { margin-top: 6px; color: var(--fg-2); font: 13px/1.45 var(--font); }
+.release-guides details > a { display: inline-block; margin: 8px 10px 12px; }
 #release-notes::backdrop { background: rgb(0 0 0 / 35%); }
 #release-notes [data-version] { font-size: 12px; color: var(--fg-2); letter-spacing: 0; }
 #release-notes h3 { font: 600 16px var(--font); text-transform: none; letter-spacing: -.02em; color: var(--fg); }

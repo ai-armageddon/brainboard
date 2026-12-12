@@ -178,3 +178,9 @@ kbd { display: inline-block; padding: .05em .35em; font: .86em ui-monospace, mon
 .sample-board ul { display: flex; gap: .65rem; flex-wrap: wrap; list-style: none; padding: 0; }
 .sample-board li { max-width: 15rem; padding: .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
 .sample-board .matched { outline: 2px solid var(--ink); background: var(--amber); }
+
+.guide-film, .guide-figure { margin: 1.25rem 0 1.7rem; }
+.guide-film video, .guide-figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.guide-film figcaption, .guide-figure figcaption { max-width: 65ch; margin-top: .65rem; color: var(--muted); font-size: .92rem; line-height: 1.5; }
+.topic-filter:has(#tag-worksheets:target) + .guide-index > :not([data-tags~="worksheets"]),
+.topic-filter:has(#tag-sharing:target) + .guide-index > :not([data-tags~="sharing"]) { display: none; }

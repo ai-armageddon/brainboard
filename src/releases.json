@@ -1,5 +1,44 @@
 [
   {
+    "version": "0.6.1",
+    "title": "PDF worksheets and contributor dots",
+    "changes": [
+      "Fill in an imported PDF with text and ink. Follow the walk log demo and download a blank copy to try it.",
+      "Set contributor dots on or off by default in Share. Each person can choose their own dot style unless the owner disables dots for everyone."
+    ],
+    "guides": [
+      {
+        "label": "Mark up a PDF worksheet",
+        "href": "/blog/mark-up-a-worksheet/",
+        "image": "/guides/walk-log-filled.webp",
+        "alt": "River path is circled on a completed walk log.",
+        "video": "/guides/walk-log-demo.mp4",
+        "caption": "The pen circles River path. The Text tool adds “A heron by the footbridge.”"
+      },
+      {
+        "label": "Choose who sees contributor dots",
+        "href": "/blog/choose-contributor-dots/",
+        "image": "/guides/dot-credit.webp",
+        "alt": "A note’s contributor dot identifies Maya as its creator and Sam as its last editor.",
+        "caption": "Sam turned on glowing dots for his own view of the field team’s board."
+      }
+    ],
+    "tour": [
+      {
+        "title": "Bring a worksheet onto the board",
+        "body": "Choose <b>Add image or PDF</b> or drop a PDF on the canvas. Pick the pages and layout, then use <kbd>P</kbd> to circle an answer or <kbd>T</kbd> to type one.",
+        "target": "#img-btn",
+        "fallback": "#menu-btn"
+      },
+      {
+        "title": "Choose the starting view for a shared board",
+        "body": "In <b>Share → Contributor dots</b>, the owner can set a default. In the board menu, each person can choose their own visibility and style.",
+        "target": "#share-btn",
+        "fallback": "#menu-btn"
+      }
+    ]
+  },
+  {
     "version": "0.6.0",
     "title": "Find and preview board elements",
     "guide": { "href": "/blog/find-a-board/", "label": "Read the search guide" },

@@ -11,6 +11,8 @@ const blogPages = {
   flowchartGuide: 'blog/connected-flowcharts/index.html',
   searchGuide: 'blog/find-a-board/index.html',
   recordingGuide: 'blog/record-a-walkthrough/index.html',
+  worksheetGuide: 'blog/mark-up-a-worksheet/index.html',
+  contributorGuide: 'blog/choose-contributor-dots/index.html',
 };
 const blogRoutes = new Set(Object.values(blogPages).map(page => '/' + page.replace('/index.html', '')));
 

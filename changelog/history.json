@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.6.1",
+    "date": "2026-12-11",
+    "changes": {
+      "Guides": [
+        "Watch a PDF worksheet get filled in and download the same sheet for practice.",
+        "See contributor-dot settings from the owner’s and a teammate’s views.",
+        "Preview both guides directly in What’s New."
+      ],
+      "Canvas": [
+        "Pen and eraser widths stay consistent relative to the board as you zoom."
+      ],
+      "Sharing": [
+        "Owners can set contributor-dot defaults or disable dots for everyone.",
+        "Each person can choose standard, glowing or hover-only dots on a shared board."
+      ]
+    }
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-10",
     "changes": {
