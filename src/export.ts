@@ -1,207 +1,316 @@
-// Export dialog: pick a format and options, preview it, then choose where to save it.
-// "Save as…" uses the browser's file picker (Chrome, Edge, Opera); elsewhere the file goes to Downloads.
+// One preview and independent options for each checked format.
 import { S } from './state';
 import { session } from './net';
 import { isNode } from './actions';
 import { icon } from './icons';
 import { toast } from './ui';
+import { canPickFile, downloadFile, saveExports } from './export-files';
 
-type Format = 'png' | 'pdf' | 'svg' | 'md' | 'json';
-interface Fmt { id: Format; label: string; tag: string; desc: string; ext: string; mime: string; accept: string }
-const FORMATS: Fmt[] = [
+const FORMATS = [
   { id: 'png', label: 'Image', tag: 'PNG', desc: 'For slides, docs and chat', ext: 'png', mime: 'image/png', accept: '.png' },
-  { id: 'pdf', label: 'PDF', tag: 'PDF', desc: 'To print or send', ext: 'pdf', mime: 'application/pdf', accept: '.pdf' },
+  { id: 'pdf', label: 'Document', tag: 'PDF', desc: 'For printing and sharing', ext: 'pdf', mime: 'application/pdf', accept: '.pdf' },
   { id: 'svg', label: 'Vector', tag: 'SVG', desc: 'Sharp at any size', ext: 'svg', mime: 'image/svg+xml', accept: '.svg' },
-  { id: 'md', label: 'Outline', tag: 'MD', desc: 'Text and flow as Markdown', ext: 'md', mime: 'text/markdown', accept: '.md' },
-  { id: 'json', label: 'Brainboard file', tag: 'JSON', desc: 'A full copy you can import', ext: 'brainboard.json', mime: 'application/json', accept: '.json' },
-];
+  { id: 'md', label: 'Markdown', tag: 'MD', desc: 'An outline of text and flows', ext: 'md', mime: 'text/markdown', accept: '.md' },
+  { id: 'json', label: 'Brainboard file', tag: 'JSON', desc: 'An editable copy to import', ext: 'brainboard.json', mime: 'application/json', accept: '.json' },
+] as const;
 
-interface State { format: Format; scope: 'all' | 'sel'; theme: 'light' | 'dark'; bg: boolean; scale: 1 | 2 | 3; name: string }
+type Format = typeof FORMATS[number]['id'];
+type Options = { theme: 'light' | 'dark'; bg: boolean; scale: 1 | 2 | 3 };
+type Delivery = 'zip' | 'files';
+type Prefs = {
+  formats: Format[];
+  delivery: Delivery;
+  options: Partial<Record<Format, Options>>;
+};
 const PREFS = 'bb-export';
-function loadState(): State {
-  const dark = document.documentElement.dataset.theme === 'dark' ||
-    (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches);
-  let saved: Partial<State> = {};
-  try { saved = JSON.parse(localStorage.getItem(PREFS) ?? '{}'); } catch { /* ignore */ }
-  return {
-    format: saved.format ?? 'png', scope: 'all', theme: saved.theme ?? (dark ? 'dark' : 'light'),
-    bg: saved.bg ?? true, scale: saved.scale ?? 2, name: cleanName(session.boardName),
-  };
+const cleanName = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').trim() || 'brainboard';
+const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+function loadState(hasSelection: boolean) {
+  // Older versions saved just one format and a common theme, background and scale.
+  let saved: Partial<Prefs & Options & { format: Format }> = {};
+  try { saved = JSON.parse(localStorage.getItem(PREFS) ?? '{}') ?? {}; } catch { /* use defaults */ }
+  const theme = getComputedStyle(document.documentElement).colorScheme === 'dark' ? 'dark' : 'light';
+  const selected = Array.isArray(saved.formats) ? saved.formats : [saved.format ?? 'png'];
+  const formats = FORMATS.map(f => {
+    const opts = saved.options?.[f.id] ?? saved;
+    const options: Options = {
+      theme: opts.theme === 'light' || opts.theme === 'dark' ? opts.theme : theme,
+      bg: opts.bg !== false,
+      scale: opts.scale === 1 || opts.scale === 3 ? opts.scale : 2,
+    };
+    return { ...f, options, checked: selected.includes(f.id), selection: hasSelection };
+  });
+  if (!formats.some(f => f.checked)) formats[0].checked = true;
+  return { formats, delivery: saved.delivery === 'files' ? 'files' : 'zip' } as const;
 }
-const cleanName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '').trim() || 'brainboard';
+type OutputFormat = ReturnType<typeof loadState>['formats'][number];
 
-type Picker = (o: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<FileSystemFileHandle>;
-const picker = (window as unknown as { showSaveFilePicker?: Picker }).showSaveFilePicker;
+function persist(formats: OutputFormat[], delivery: Delivery) {
+  const prefs: Prefs = {
+    formats: formats.filter(f => f.checked).map(f => f.id), delivery,
+    options: Object.fromEntries(formats.map(f => [f.id, f.options])),
+  };
+  try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* optional */ }
+}
 
-let sheet: HTMLDivElement | null = null;
+const visual = (id: Format) => id === 'png' || id === 'pdf' || id === 'svg';
+const canBeTransparent = (id: Format) => id === 'png' || id === 'svg';
+function summary(f: OutputFormat, hasSelection: boolean) {
+  if (!f.checked) return f.desc;
+  const parts: string[] = [];
+  if (hasSelection) parts.push(f.selection ? 'Selection' : 'Whole board');
+  if (f.id === 'png') parts.push(f.options.scale + '×');
+  if (visual(f.id)) parts.push(f.options.theme === 'light' ? 'Light' : 'Dark');
+  if (canBeTransparent(f.id)) parts.push(f.options.bg ? 'Solid' : 'Transparent');
+  return parts.join(' · ') || f.desc;
+}
+
+function choice(key: string, label: string, current: string, values: [string, string][]) {
+  return `<div class="xopt"><span>${label}</span><div class="xseg" role="radiogroup" aria-label="${label}">
+    ${values.map(([value, text]) => `<label><input type="radio" name="${key}" value="${value}" ${value === current ? 'checked' : ''}><span>${text}</span></label>`).join('')}
+  </div></div>`;
+}
 
 export function openExport() {
   if (session.scratch) return toast('Save your scratch board to export it.');
-  if (!session.boardId || sheet) return;
-  const st = loadState();
-  const selIds = S.items.filter((i) => isNode(i) && S.selected.has(i.id)).map((i) => i.id);
-  if (selIds.length) st.scope = 'sel';
+  if (!session.boardId || document.querySelector('.export-card[open]')) return;
+  const board = encodeURIComponent(session.boardId), invite = session.invite;
+  const selIds = S.items.filter(i => isNode(i) && S.selected.has(i.id)).map(i => i.id);
+  const { formats, delivery: initialDelivery } = loadState(selIds.length > 0);
+  let delivery: Delivery = initialDelivery;
+  let active = formats.find(f => f.checked);
+  let saving: AbortController | undefined;
 
-  sheet = document.createElement('div');
-  sheet.className = 'auth-backdrop';
-  sheet.innerHTML = `<div class="auth-card export-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+  const sheet = document.createElement('dialog');
+  sheet.className = 'auth-card export-card';
+  sheet.setAttribute('aria-labelledby', 'export-title');
+  sheet.innerHTML = `
     <button class="auth-x" data-close aria-label="Close">${icon('close', 16)}</button>
     <div class="auth-eyebrow">Export</div>
     <h2 id="export-title">${esc(session.boardName || 'Board')}</h2>
-    <div class="export-body">
-      <div class="export-preview" aria-live="polite"><div class="export-stage"></div></div>
-      <div class="export-side">
-        <div class="export-formats" role="radiogroup" aria-label="Format">
-          ${FORMATS.map((f) => `<button class="xfmt" role="radio" data-format="${f.id}"><b>${f.tag}</b><span>${f.label}</span><em>${f.desc}</em></button>`).join('')}
-        </div>
-        <div class="export-opts"></div>
-        <label class="auth-field"><span>File name</span><span class="xname"><input name="name" spellcheck="false" /><i></i></span></label>
-        <button class="auth-passkey xsave">${icon('save', 18)}<span>${picker ? 'Save as…' : 'Download'}</span></button>
-        <p class="xfine">${picker ? 'You choose the folder and name in the next step.' : 'Your browser saves to Downloads. To choose a folder each time, turn on “Ask where to save each file” in its settings.'}</p>
+    <fieldset class="export-fields">
+      <div class="export-body">
+        <section class="export-formats" aria-label="Export formats">
+          <header><strong>Formats</strong><button class="xall"></button></header>
+          ${formats.map(f => `<div class="xfmt" data-format="${f.id}">
+            <label><input type="checkbox" aria-label="Include ${f.tag}" ${f.checked ? 'checked' : ''}></label>
+            <button aria-label="Preview and configure ${f.tag}" aria-controls="export-settings">
+              <b>${f.tag}</b><span>${f.label}</span><em></em>${icon('chevronRight', 16)}
+            </button>
+          </div>`).join('')}
+        </section>
+        <section id="export-settings" class="${selIds.length ? 'has-selection' : ''}">
+          <header><strong></strong><span></span></header>
+          <div class="export-preview" aria-live="polite"><div class="export-stage"></div></div>
+          <div class="export-opts"></div>
+        </section>
       </div>
-    </div>
-  </div>`;
-  document.body.append(sheet);
-  requestAnimationFrame(() => sheet?.classList.add('in'));
+      <div class="export-output">
+        <label class="auth-field"><span>File name</span><span class="xname"><input name="name" spellcheck="false"><i></i></span></label>
+        <div class="xdelivery">${choice('delivery', 'Save as', delivery, [['zip', 'ZIP archive'], ['files', 'Separate files']])}</div>
+        <button class="auth-passkey xsave">${icon('download', 18)}<span></span></button>
+      </div>
+      <p class="xfine" role="status"></p>
+      <p class="auth-error" role="alert"></p>
+    </fieldset>`;
 
-  const $ = <T extends Element>(sel: string) => sheet!.querySelector<T>(sel)!;
+  const $ = <T extends HTMLElement = HTMLElement>(sel: string) => sheet.querySelector<T>(sel)!;
   const nameInput = $<HTMLInputElement>('input[name="name"]');
-  nameInput.value = st.name;
+  const stage = $('.export-stage');
+  const saveButton = $<HTMLButtonElement>('.xsave');
+  const fields = $<HTMLFieldSetElement>('.export-fields');
+  nameInput.value = cleanName(session.boardName);
 
-  const fmt = () => FORMATS.find((f) => f.id === st.format)!;
-  const persist = () => {
-    try { localStorage.setItem(PREFS, JSON.stringify({ format: st.format, theme: st.theme, bg: st.bg, scale: st.scale })); } catch { /* ignore */ }
+  const url = (f: OutputFormat, preview = false) => {
+    const q = new URLSearchParams({ format: preview && visual(f.id) ? 'png' : f.id });
+    if (visual(f.id)) q.set('theme', f.options.theme);
+    if (canBeTransparent(f.id)) q.set('bg', f.options.bg ? '1' : '0');
+    if (f.id === 'png') q.set('scale', String(f.options.scale));
+    if (preview && visual(f.id)) q.set('max', '900');
+    if (f.selection) q.set('ids', selIds.join(','));
+    if (invite) q.set('invite', invite);
+    return `/api/boards/${board}/export?${q}`;
   };
-  const url = (format: Format, extra: Record<string, string> = {}) => {
-    const q = new URLSearchParams({ format, theme: st.theme, bg: st.bg ? '1' : '0', scale: String(st.scale), ...extra });
-    if (st.scope === 'sel' && selIds.length) q.set('ids', selIds.join(','));
-    if (session.invite) q.set('invite', session.invite);
-    return `/api/boards/${encodeURIComponent(session.boardId!)}/export?${q}`;
-  };
-
-  const seg = <K extends keyof State>(key: K, label: string, opts: [State[K], string][]) =>
-    `<div class="xopt"><span>${label}</span><div class="xseg" role="radiogroup" aria-label="${label}">${opts.map(([v, t]) =>
-      `<button role="radio" data-key="${String(key)}" data-val="${String(v)}" aria-checked="${st[key] === v}">${t}</button>`).join('')}</div></div>`;
 
   let previewTimer = 0;
-  function render() {
-    const f = fmt();
-    sheet!.querySelectorAll<HTMLElement>('.xfmt').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.format === st.format)));
-    const visual = st.format === 'png' || st.format === 'pdf' || st.format === 'svg';
-    $('.export-opts').innerHTML =
-      (selIds.length ? seg('scope', 'Include', [['all', 'Whole board'], ['sel', `Selection · ${selIds.length}`]]) : '') +
-      (visual ? seg('theme', 'Theme', [['light', 'Light'], ['dark', 'Dark']]) : '') +
-      (st.format === 'png' || st.format === 'svg' ? seg('bg', 'Background', [[true, 'Solid'], [false, 'Transparent']]) : '') +
-      (st.format === 'png' ? seg('scale', 'Size', [[1, '1×'], [2, '2×'], [3, '3×']]) : '');
-    $('.xname i').textContent = `.${f.ext}`;
-    clearTimeout(previewTimer);
-    previewTimer = window.setTimeout(preview, 120);
-  }
-
-  let previewSeq = 0;
-  async function preview() {
-    const stage = $<HTMLElement>('.export-stage');
-    const seq = ++previewSeq;
-    stage.classList.add('loading');
-    stage.classList.toggle('checker', !st.bg && (st.format === 'png' || st.format === 'svg'));
+  let previewRequest: AbortController | undefined;
+  async function preview(f: OutputFormat, signal: AbortSignal) {
     try {
-      if (st.format === 'md' || st.format === 'json') {
-        const res = await fetch(url(st.format));
-        if (seq !== previewSeq) return;
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Nothing to export');
-        if (st.format === 'md') {
-          stage.innerHTML = `<pre class="xmd">${esc((await res.text()).slice(0, 4000))}</pre>`;
-        } else {
-          const data = JSON.parse(await res.text()) as { items: unknown[]; blobs: Record<string, string> };
-          const size = Number(res.headers.get('content-length')) || 0;
-          stage.innerHTML = `<div class="xjson">${icon('save', 28)}<b>${data.items.length} items · ${Object.keys(data.blobs).length} images</b><span>Everything on the board${size ? `, ${(size / 1048576).toFixed(1)} MB` : ''}. Open it again with <em>Import board…</em> in the menu.</span></div>`;
-        }
+      const res = await fetch(url(f, true), { signal });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Preview unavailable');
+      if (f.id === 'md') {
+        const text = await res.text();
+        if (!signal.aborted) stage.innerHTML = `<pre class="xmd">${esc(text.slice(0, 4000))}</pre>`;
+      } else if (f.id === 'json') {
+        const data = await res.json();
+        const size = Number(res.headers.get('content-length'));
+        if (!signal.aborted) stage.innerHTML = `<div class="xjson">${icon('save', 28)}<b>${data.items.length} items · ${Object.keys(data.blobs).length} images${size ? ' · ' + (size / 1048576).toFixed(1) + ' MB' : ''}</b>
+          <span>Open this copy with <em>Import board…</em> in the menu.</span></div>`;
       } else {
         const img = new Image();
-        img.alt = 'Preview';
-        img.src = url('png', { max: '900', bg: st.format === 'pdf' ? '1' : st.bg ? '1' : '0' });
-        await img.decode();
-        if (seq !== previewSeq) return;
-        stage.replaceChildren(img);
+        img.alt = f.tag + ' preview';
+        img.src = URL.createObjectURL(await res.blob());
+        try {
+          await img.decode();
+          if (!signal.aborted) stage.replaceChildren(img);
+        } finally { URL.revokeObjectURL(img.src); }
       }
     } catch (e) {
-      if (seq !== previewSeq) return;
-      stage.innerHTML = `<p class="xempty">${esc((e as Error).message?.includes('decode') ? 'Nothing to export yet' : (e as Error).message || 'Nothing to export yet')}</p>`;
+      if (!signal.aborted) stage.innerHTML = `<p class="xempty">${esc((e as Error).message || 'Preview unavailable')}</p>`;
     } finally {
-      if (seq === previewSeq) stage.classList.remove('loading');
+      if (!signal.aborted) stage.classList.remove('loading');
     }
+  }
+
+  function refreshPreview() {
+    clearTimeout(previewTimer);
+    previewRequest?.abort();
+    const f = active;
+    $('#export-settings strong').textContent = f ? f.tag + ' preview' : 'Preview';
+    $('#export-settings header span').textContent = f ? '.' + f.ext : '';
+    stage.dataset.theme = f?.options.theme ?? '';
+    stage.classList.toggle('checker', !!f && canBeTransparent(f.id) && !f.options.bg);
+    stage.classList.toggle('loading', !!f);
+    if (!f) {
+      stage.innerHTML = '<p class="xempty">Select a format to preview it.</p>';
+      return;
+    }
+    previewRequest = new AbortController();
+    const { signal } = previewRequest;
+    previewTimer = window.setTimeout(() => preview(f, signal), 120);
+  }
+
+  function updateOutput() {
+    const selected = formats.filter(f => f.checked);
+    const multi = selected.length > 1;
+    const zip = multi && delivery === 'zip';
+    $('.xdelivery').hidden = !multi;
+    $('.xname i').textContent = zip ? '.zip' : selected.length === 1 ? '.' + selected[0].ext : '';
+    saveButton.disabled = !selected.length;
+    $('.xsave span').textContent = multi ? (zip ? `Export ZIP (${selected.length})` : `Download ${selected.length} files`)
+      : canPickFile ? 'Save as…' : 'Download';
+    $('.xfine').textContent = multi && !zip ? 'Your browser may ask you to allow multiple downloads.' : '';
+    $('.auth-error').classList.remove('show');
+    $('.xall').textContent = selected.length === formats.length ? 'Clear all' : 'Select all';
+    for (const f of formats) {
+      const row = $(`[data-format="${f.id}"]`);
+      row.querySelector('input')!.checked = f.checked;
+      row.querySelector('button')!.setAttribute('aria-pressed', String(f === active));
+      row.querySelector('em')!.textContent = summary(f, selIds.length > 0);
+    }
+    if (sheet.open && selected.length) persist(formats, delivery);
+  }
+
+  function configure(f?: OutputFormat) {
+    active = f;
+    if (f) f.checked = true;
+    $('.export-opts').innerHTML = !f ? '' :
+      (selIds.length ? choice('scope', 'Include', f.selection ? 'sel' : 'all', [['all', 'Whole board'], ['sel', `Selection · ${selIds.length}`]]) : '') +
+      (visual(f.id) ? choice('theme', 'Theme', f.options.theme, [['light', 'Light'], ['dark', 'Dark']]) : '') +
+      (canBeTransparent(f.id) ? choice('bg', 'Background', f.options.bg ? 'solid' : 'transparent', [['solid', 'Solid'], ['transparent', 'Transparent']]) : '') +
+      (f.id === 'png' ? choice('scale', 'Size', String(f.options.scale), [['1', '1×'], ['2', '2×'], ['3', '3×']]) : '');
+    updateOutput();
+    refreshPreview();
   }
 
   async function save() {
-    const f = fmt();
-    const filename = `${cleanName(nameInput.value)}.${f.ext}`;
-    let handle: FileSystemFileHandle | null = null;
-    if (picker) {
-      try {
-        handle = await picker({ suggestedName: filename, types: [{ description: f.label === f.tag ? f.label : `${f.label} (${f.tag})`, accept: { [f.mime]: [f.accept] } }] });
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return; // closed the picker
-        handle = null;
-      }
-    }
-    const btn = $<HTMLButtonElement>('.xsave');
-    btn.disabled = true;
-    btn.querySelector('span')!.textContent = 'Exporting…';
+    const selected = formats.filter(f => f.checked);
+    if (saving || !selected.length) return;
+    const zipped = selected.length > 1 && delivery === 'zip';
+    const files = selected.map(f => ({ ...f, url: url(f) }));
+    saving = new AbortController();
+    const label = $('.xsave span').textContent;
+    fields.disabled = true;
+    $('.auth-error').classList.remove('show');
+    $('.xfine').textContent = '';
+    $('.xsave span').textContent = 'Exporting…';
     try {
-      const res = await fetch(url(st.format));
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `Export failed (${res.status})`);
-      const blob = await res.blob();
-      if (handle) {
-        const w = await handle.createWritable();
-        await w.write(blob);
-        await w.close();
-        toast(`Saved “${handle.name}”`);
+      const { results, saved } = await saveExports(files, cleanName(nameInput.value), zipped, saving.signal);
+      if (results.length === 1) {
+        toast(saved ? `Saved “${saved}”` : `Downloading “${results[0].name}”`);
+        sheet.close();
       } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = filename;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        toast(`Downloaded “${filename}”`);
+        // Some browsers block all but the first download. Keep each file available without refetching.
+        const status = $('.xfine');
+        status.textContent = 'Downloads requested. If a file was blocked, download it here.';
+        for (const file of results) {
+          const button = document.createElement('button');
+          button.textContent = file.name;
+          button.onclick = () => downloadFile(file);
+          status.append(button);
+        }
       }
-      persist();
-      close();
     } catch (e) {
-      toast((e as Error).message);
-      btn.disabled = false;
-      btn.querySelector('span')!.textContent = picker ? 'Save as…' : 'Download';
+      saving.abort();
+      if ((e as Error).name !== 'AbortError') {
+        $('.auth-error').textContent = (e as Error).message;
+        $('.auth-error').classList.add('show');
+      }
+    } finally {
+      saving = undefined;
+      fields.disabled = false;
+      $('.xsave span').textContent = label;
     }
   }
 
-  function close() {
-    if (!sheet) return;
-    const el = sheet;
-    sheet = null;
-    el.classList.remove('in');
-    setTimeout(() => el.remove(), 180);
-  }
-
-  sheet.addEventListener('click', (e) => {
-    const t = e.target as Element;
-    if (t.closest('[data-close]')) return close();
-    const f = t.closest<HTMLElement>('[data-format]');
-    if (f) { st.format = f.dataset.format as Format; return render(); }
-    const o = t.closest<HTMLElement>('[data-key]');
-    if (o) {
-      const k = o.dataset.key as keyof State, v = o.dataset.val!;
-      (st as unknown as Record<string, unknown>)[k] = k === 'scale' ? Number(v) : k === 'bg' ? v === 'true' : v;
-      return render();
-    }
-    if (t.closest('.xsave')) void save();
+  nameInput.addEventListener('input', () => {
+    if ($('.xfine').childElementCount) $('.xfine').textContent = '';
+    $('.auth-error').classList.remove('show');
   });
-  sheet.addEventListener('pointerdown', (e) => { if (e.target === sheet) close(); });
-  sheet.addEventListener('keydown', (e) => {
+  sheet.addEventListener('change', event => {
+    const input = event.target as HTMLInputElement;
+    const row = input.closest<HTMLElement>('[data-format]');
+    if (row) {
+      const f = formats.find(f => f.id === row.dataset.format)!;
+      f.checked = input.checked;
+      if (f.checked) return configure(f);
+      if (active === f) return configure(formats.find(other => other.checked));
+      return updateOutput();
+    }
+    if (input.name === 'delivery') delivery = input.value === 'files' ? 'files' : 'zip';
+    else if (active) {
+      switch (input.name) {
+        case 'scope': active.selection = input.value === 'sel'; break;
+        case 'theme': active.options.theme = input.value === 'dark' ? 'dark' : 'light'; break;
+        case 'bg': active.options.bg = input.value === 'solid'; break;
+        case 'scale': active.options.scale = Number(input.value) as Options['scale']; break;
+        default: return;
+      }
+      refreshPreview();
+    }
+    updateOutput();
+  });
+  sheet.addEventListener('click', e => {
+    const button = (e.target as Element).closest('button');
+    if (!button) return;
+    if (button.hasAttribute('data-close')) return sheet.close();
+    if (button === saveButton) return void save();
+    if (button.matches('.xall')) {
+      const check = !formats.every(f => f.checked);
+      formats.forEach(f => f.checked = check);
+      return configure(check ? active ?? formats[0] : undefined);
+    }
+    const row = button.closest<HTMLElement>('[data-format]');
+    if (row) configure(formats.find(f => f.id === row.dataset.format));
+  });
+  sheet.addEventListener('keydown', e => {
     e.stopPropagation();
-    if (e.key === 'Escape') close();
-    if (e.key === 'Enter' && !(e.target as Element).closest('button')) { e.preventDefault(); void save(); }
+    if (e.key === 'Enter' && e.target === nameInput) { e.preventDefault(); void save(); }
   });
-  render();
-  $<HTMLElement>(`.xfmt[data-format="${st.format}"]`).focus();
+  sheet.addEventListener('pointerdown', e => {
+    if (e.target !== sheet) return;
+    const r = sheet.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheet.close();
+  });
+  sheet.addEventListener('close', () => {
+    clearTimeout(previewTimer);
+    previewRequest?.abort();
+    saving?.abort();
+    sheet.remove();
+  });
+  document.body.append(sheet);
+  configure(active);
+  sheet.showModal();
+  if (active) $(`[data-format="${active.id}"] button`).focus({ preventScroll: true });
 }
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
