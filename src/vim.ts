@@ -546,7 +546,7 @@ const COMMANDS: Cmd[] = [
   } },
   { names: ['share'], desc: 'Invite people', run: () => { if (ownerOnly()) $('share-btn').click(); } },
   { names: ['present'], desc: 'Start or stop presenting', run: () => { $('present-btn').click(); } },
-  { names: ['browse', 'web'], usage: '[address or search]', desc: 'Open a website or search and share its address with the board', run: (a) => openBrowser(a) },
+  { names: ['browse', 'web'], usage: '[address or search]', desc: 'Open a website or search inside the board', run: (a) => openBrowser(a) },
   { names: ['follow'], usage: '[name]', desc: 'Follow someone (no name: stop)', run: (a) => {
     if (!a) { follow(null); return; }
     const q = a.toLowerCase();

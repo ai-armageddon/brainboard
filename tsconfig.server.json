@@ -13,5 +13,5 @@
     "noUnusedLocals": true,
     "skipLibCheck": true
   },
-  "include": ["server", "src/types.ts", "src/geometry.ts", "src/protocol.ts", "src/ops.ts", "vite.config.ts"]
+  "include": ["server", "tools/local-browser.ts", "src/types.ts", "src/geometry.ts", "src/protocol.ts", "src/ops.ts", "vite.config.ts"]
 }

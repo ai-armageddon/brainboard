@@ -19,6 +19,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "browser": "node tools/local-browser.ts",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "vite build && node server/main.ts",
     "share": "vite build && node server/main.ts --share",
@@ -43,6 +44,7 @@
     "@simplewebauthn/server": "^14.1.0",
     "clipper-lib": "^6.4.2",
     "pdfjs-dist": "^6.5.438",
+    "playwright-core": "1.62.1",
     "ws": "^8.23.0",
     "zod": "^4.6.7"
   },

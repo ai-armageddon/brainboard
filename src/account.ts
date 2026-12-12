@@ -282,6 +282,7 @@ export function initAccount() {
 
   // ⌘S / Ctrl+S
   window.addEventListener('keydown', (e) => {
+    if (e.target instanceof Element && e.target.closest('.bw-local')) return;
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if (!sheet) saveCommand();

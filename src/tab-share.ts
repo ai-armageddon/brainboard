@@ -1,8 +1,22 @@
-// The chosen browser tab is captured on the driver’s device. Only signaling travels over the board socket.
+// A user-selected tab or a browser surface captured on the driver’s device. Only signaling uses the board socket.
 import { ensureBoard } from './boards';
 import { account, browserDo, canEdit, events, sendTabSignal, session } from './net';
 import type { RtcSignal, TabSignal } from './protocol';
 import { toast } from './ui';
+
+interface Capture {
+  id: string;
+  stream: MediaStream;
+  /** Provided by the in-board source, which already has its own local display. */
+  cleanup?: () => void;
+  confirm?: (success: boolean) => void;
+  announced: boolean;
+}
+
+function dispose(stream: MediaStream, cleanup?: () => void) {
+  for (const track of stream.getTracks()) track.stop();
+  try { cleanup?.(); } catch (err) { console.warn('[brainboard tab] cleanup failed', err); }
+}
 
 interface Link {
   peer: string;
@@ -18,7 +32,8 @@ interface Link {
 export function initTabShare(video: HTMLVideoElement, button: HTMLButtonElement, status: HTMLElement, retry: HTMLButtonElement) {
   let visible = false, choosing = false;
   let generation = 0, ackTimer = 0;
-  let local: { stream: MediaStream; id: string; confirmed: boolean } | null = null;
+  let local: Capture | null = null;
+  const isPublishing = () => !!local?.cleanup;
   let watching = '';
   const links = new Map<string, Link>();
   const current = (link: Link) => links.get(link.peer) === link && session.browser?.tabShare === link.share;
@@ -34,12 +49,13 @@ export function initTabShare(video: HTMLVideoElement, button: HTMLButtonElement,
   function releaseCapture(notify = true) {
     clearTimeout(ackTimer);
     if (!local) return;
-    const { stream, id } = local;
+    const capture = local;
     local = null;
-    for (const track of stream.getTracks()) track.stop();
-    if (notify) browserDo({ a: 'stop-tab', share: id });
+    if (notify && capture.announced) browserDo({ a: 'stop-tab', share: capture.id });
     for (const link of links.values()) drop(link);
     video.srcObject = null;
+    capture.confirm?.(false);
+    dispose(capture.stream, capture.cleanup);
   }
   function failed(link: Link) {
     if (!current(link)) return;
@@ -114,26 +130,36 @@ export function initTabShare(video: HTMLVideoElement, button: HTMLButtonElement,
     visible = open;
     const s = session.browser, me = session.you?.id;
     const driving = !s || s.driver === me;
-    button.hidden = account.browserRelay || !canEdit() || !driving;
-    button.disabled = choosing || !navigator.mediaDevices?.getDisplayMedia || typeof RTCPeerConnection === 'undefined';
-    button.title = button.disabled && !choosing ? 'Tab sharing requires a supported desktop browser and HTTPS or localhost.' : '';
     const share = s?.tabShare;
-    if (local && (!open || !driving || !canEdit() || (local.confirmed && local.id !== share))) releaseCapture(false);
+    if (!open || !driving || !canEdit()) {
+      generation++;
+      choosing = false;
+      if (local) releaseCapture(!open && driving);
+    }
+    if (local && local.id === share && local.confirm) {
+      clearTimeout(ackTimer);
+      local.confirm(true);
+      local.confirm = undefined;
+    } else if (local && !local.confirm && local.id !== share) {
+      releaseCapture(false);
+    }
+    button.hidden = account.browserRelay || !canEdit() || !driving;
+    button.disabled = !local && (choosing || !navigator.mediaDevices?.getDisplayMedia || typeof RTCPeerConnection === 'undefined');
+    button.title = button.disabled && !choosing ? 'Tab sharing requires a supported desktop browser and HTTPS or localhost.' : '';
     button.textContent = local ? 'Stop sharing tab' : choosing ? 'Choosing tab…' : 'Share a tab';
-    if (local && local.id === share) { local.confirmed = true; clearTimeout(ackTimer); }
     for (const link of links.values()) {
       if (!open || link.share !== share || !session.peers.has(link.peer)) drop(link, true);
     }
     const next = open && share && !driving && session.status === 'live' ? share : '';
-    video.hidden = !(open && share);
-    if (local && share === local.id && video.srcObject !== local.stream) {
-      video.srcObject = local.stream;
-    }
+    // Showing a cropped capture over its source would capture the preview recursively.
+    const preview = local && !isPublishing() && share === local.id ? local.stream : null;
+    video.hidden = !(next || preview);
+    if (!next && video.srcObject !== preview) video.srcObject = preview;
     if (next === watching) return;
     watching = next;
     status.textContent = '';
     retry.hidden = true;
-    video.srcObject = local?.stream ?? null;
+    video.srcObject = preview;
     if (!next || !s?.driver) return;
     status.textContent = 'Connecting to the shared tab…';
     if (typeof RTCPeerConnection === 'undefined') { status.textContent = 'This browser cannot receive live tabs.'; return; }
@@ -142,42 +168,86 @@ export function initTabShare(video: HTMLVideoElement, button: HTMLButtonElement,
     void describe(link, 'offer').catch(() => failed(link));
   }
 
+  function canStart() {
+    return visible && !local && !choosing && canEdit() && account.browser && !account.browserRelay &&
+      typeof RTCPeerConnection !== 'undefined' && (!session.browser || session.browser.driver === session.you?.id);
+  }
+
+  function stop() {
+    generation++;
+    choosing = false;
+    releaseCapture();
+    sync(visible);
+  }
+
+  // Reserve the stream before awaiting board creation. Stop, a board switch, or another
+  // driver taking control can cancel this exact attempt while it waits for the server.
+  function begin(stream: MediaStream, cleanup?: () => void): Promise<boolean> {
+    const track = stream.getVideoTracks()[0];
+    if (!canStart() || track?.readyState !== 'live' || !crypto.randomUUID) {
+      dispose(stream, cleanup);
+      return Promise.resolve(false);
+    }
+    return new Promise(resolve => {
+      const capture: Capture = { stream, id: crypto.randomUUID(), cleanup, confirm: resolve, announced: false };
+      local = capture;
+      track.addEventListener('ended', () => { if (local === capture) stop(); }, { once: true });
+      sync(visible);
+      void ensureBoard().then(board => {
+        if (local !== capture) return;
+        if (!board || board !== session.boardId || session.status !== 'live' || !visible || !canEdit() ||
+            track.readyState !== 'live' || (session.browser && session.browser.driver !== session.you?.id)) {
+          stop();
+          return;
+        }
+        capture.announced = true;
+        ackTimer = window.setTimeout(() => {
+          if (local === capture && capture.confirm) {
+            stop();
+            toast('The tab share could not start.');
+          }
+        }, 5000);
+        browserDo({ a: 'share-tab', share: capture.id });
+      }).catch(() => { if (local === capture) stop(); });
+    });
+  }
+
+  /** Takes ownership of the supplied stream and releases its source even on failed startup. */
+  function publish(stream: MediaStream, cleanup: () => void): Promise<boolean> {
+    return begin(stream, cleanup);
+  }
+
   async function start() {
-    if (local) { releaseCapture(); sync(visible); return; }
-    if (choosing || !canEdit() || !visible || account.browserRelay || (session.browser && session.browser.driver !== session.you?.id)) return;
+    if (local) { stop(); return; }
+    if (!canStart()) return;
     const attempt = ++generation;
     choosing = true;
     sync(visible);
-    let stream: MediaStream | undefined;
     try {
-      stream = await navigator.mediaDevices.getDisplayMedia({
+      const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { displaySurface: 'browser', frameRate: { ideal: 15, max: 30 } }, audio: false,
         selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude',
       } as DisplayMediaStreamOptions);
-      const track = stream.getVideoTracks()[0];
-      if (track?.getSettings().displaySurface !== 'browser') { toast('Choose a browser tab to share.'); return; }
-      if (attempt !== generation || !visible) return;
-      const board = await ensureBoard();
-      if (!board || session.status !== 'live') { toast('Reconnect to the board to share a tab.'); return; }
-      if (board !== session.boardId || !canEdit() || attempt !== generation || !visible ||
-          track.readyState !== 'live' || (session.browser && session.browser.driver !== session.you?.id)) return;
-      const id = crypto.randomUUID();
-      local = { stream, id, confirmed: false };
-      track.addEventListener('ended', () => { if (local?.id === id) { releaseCapture(); sync(visible); } }, { once: true });
-      browserDo({ a: 'share-tab', share: id });
-      ackTimer = window.setTimeout(() => {
-        if (local?.id === id && !local.confirmed) { releaseCapture(); sync(visible); toast('The tab share could not start.'); }
-      }, 5000);
-    } catch (e) {
-      if (!['NotAllowedError', 'AbortError'].includes((e as Error).name)) toast('Couldn’t capture that browser tab.');
-    } finally {
-      if (stream !== local?.stream) stream?.getTracks().forEach(t => t.stop());
+      if (attempt !== generation) { dispose(stream); return; }
+      if (stream.getVideoTracks()[0]?.getSettings().displaySurface !== 'browser') {
+        dispose(stream);
+        toast('Choose a browser tab to share.');
+        return;
+      }
       choosing = false;
-      sync(visible);
+      if (!await begin(stream) && attempt === generation) toast('Couldn’t start sharing this tab.');
+    } catch (e) {
+      if (attempt === generation && !['NotAllowedError', 'AbortError'].includes((e as Error).name)) toast('Couldn’t capture that browser tab.');
+    } finally {
+      if (attempt === generation) {
+        choosing = false;
+        sync(visible);
+      }
     }
   }
   function reset() {
     generation++;
+    choosing = false;
     releaseCapture();
     watching = '';
     status.textContent = '';
@@ -192,5 +262,5 @@ export function initTabShare(video: HTMLVideoElement, button: HTMLButtonElement,
   events.addEventListener('board-leaving', reset);
   events.addEventListener('status', () => { if (session.status === 'offline') reset(); });
   window.addEventListener('pagehide', reset);
-  return { sync, reset };
+  return { sync, reset, publish, stop, isPublishing };
 }

@@ -274,6 +274,7 @@ export function initSearch() {
   window.addEventListener('resize', positionMenu);
   for (const name of ['board-leaving', 'fatal', 'role']) events.addEventListener(name, () => { if (dialog.open) dismiss(); });
   window.addEventListener('keydown', event => {
+    if (event.target instanceof Element && event.target.closest('.bw-local')) return;
     const menuKey = !event.metaKey && !event.ctrlKey && !event.altKey &&
       ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu');
     const searchKey = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey;

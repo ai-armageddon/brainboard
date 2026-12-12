@@ -444,6 +444,7 @@ export function initScreenshot() {
   document.getElementById('shot-btn')?.addEventListener('click', () => openScreenshot());
   // Handle the recording chord before note editors or canvas tools can swallow it.
   window.addEventListener('keydown', e => {
+    if (e.target instanceof Element && e.target.closest('.bw-local')) return;
     if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey || (e.code !== 'KeyS' && e.key.toLowerCase() !== 's')) return;
     e.preventDefault();
     e.stopImmediatePropagation();
