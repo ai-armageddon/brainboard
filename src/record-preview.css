@@ -1,0 +1,38 @@
+.shot-card.rec-card.panel {
+  --rec-offset: 74px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 10px;
+  width: 336px;
+  bottom: calc(var(--rec-offset) + var(--sa-b));
+  max-height: calc(100dvh - var(--rec-offset) - 12px - var(--sa-t) - var(--sa-b));
+  overflow: auto;
+  padding: 12px;
+  background: var(--panel-solid);
+  box-shadow: 0 12px 40px -12px rgb(0 0 0 / 25%), var(--shadow);
+}
+
+.rec-card .shot-card-body { padding: 0 32px 0 2px; }
+.rec-card .shot-card-body b { font-size: 14px; }
+.rec-card .shot-card-meta { color: var(--fg-2); }
+.rec-card .shot-card-x { top: 10px; right: 10px; width: 30px; height: 30px; }
+.rec-card .shot-card-acts { gap: 8px; margin: 0; }
+.rec-card .shot-card-acts button { flex: 1; justify-content: center; height: 34px; white-space: nowrap; }
+
+.rec-card .video-player:not(:fullscreen) video {
+  aspect-ratio: auto;
+  min-height: min(110px, 30dvh);
+  max-height: min(260px, 36dvh);
+  background: #101010;
+}
+.rec-card .video-player:not(:fullscreen) .video-controls { gap: 6px; padding: 2px 4px; }
+.rec-card .video-time { font-size: 11px; }
+
+@media (max-width: 760px) {
+  .shot-card.rec-card.panel {
+    --rec-offset: min(132px, 24dvh);
+    margin-inline: auto;
+    max-width: calc(100vw - 20px - var(--sa-l) - var(--sa-r));
+  }
+}

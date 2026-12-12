@@ -3006,8 +3006,6 @@ body.recording.rec-nogrid #viewport { background-image: none !important; }
 .rec-stop i { width: 10px; height: 10px; border-radius: 2.5px; background: #ff453a; }
 
 /* The finished take, where screenshots land. */
-.rec-card .shot-card-thumb { background: #0c0c10; }
-.rec-card .shot-real { object-fit: cover; }
 .shot-card.unkept .shot-card-body b { color: var(--danger); }
 .mtile-play {
   position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
@@ -3018,8 +3016,6 @@ body.recording.rec-nogrid #viewport { background-image: none !important; }
   content: ""; position: absolute; left: 50%; top: 50%; margin: -7px 0 0 -4px;
   border: solid transparent; border-width: 7px 0 7px 11px; border-left-color: #fff;
 }
-.shot-card .mtile-play { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
-.shot-card .mtile-play::after { margin: -6px 0 0 -3px; border-width: 6px 0 6px 9px; }
 .mtile-len {
   position: absolute; right: 8px; bottom: 8px; padding: 3px 6px; border-radius: 5px; font-style: normal;
   background: rgba(12, 12, 16, 0.78); color: #fff; font: 600 11px/1 var(--mono); font-variant-numeric: tabular-nums;

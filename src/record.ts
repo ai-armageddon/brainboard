@@ -5,8 +5,10 @@ import { session } from './net';
 import { icon } from './icons';
 import { toast } from './ui';
 import { keyLabel } from './keys';
-import { bindCaptureSave, clock, dismissCaptureCard, flashCapture, openMedia, saveMedia, type Backdrop, type MediaItem } from './media';
+import { bindCaptureSave, clock, dismissCaptureCard, flashCapture, saveMedia, type Backdrop, type MediaItem } from './media';
 import type { Box } from './types';
+import { videoPlayer } from './video-player';
+import './record-preview.css';
 
 export interface RecordOpts {
   /** What to film, in screen pixels. It stays put on screen: pan and zoom the board inside it. */
@@ -160,6 +162,7 @@ function stopTracks(...streams: (MediaStream | null)[]) {
 export async function startRecording(opts: RecordOpts): Promise<boolean> {
   if (take || starting) return false;
   if (!canRecord) { toast('Recording needs Chrome, Edge or another Chromium browser on a computer'); return false; }
+  document.querySelector<HTMLVideoElement>('.rec-card video')?.pause();
   starting = true;
   let display: MediaStream | null = null;
   let voice: MediaStream | null = null;
@@ -403,7 +406,7 @@ async function finish(t: Take) {
     id: '', kind: 'recording', ext: type.includes('mp4') ? 'mp4' : 'webm', duration: length, name: t.opts.name,
     board: t.opts.board, w: t.canvas.width, h: t.canvas.height, bytes: blob.size, backdrop: t.opts.look, theme: theme(), created: new Date().toISOString(),
   };
-  showCard(local, blob, poster, t.opts);
+  showCard(local, blob, poster, t.opts, t.recorder.stream.getAudioTracks().length > 0);
 }
 
 const warnLeaving = (e: BeforeUnloadEvent) => { e.preventDefault(); };
@@ -496,39 +499,29 @@ async function countdown(opts: RecordOpts) {
 
 // ---------------------------------------------------------------- the card in the corner
 
-/**
- * The finished take, in the corner where screenshots land. Save works at once (the video is still in this tab);
- * Media opens it once it's been kept there. If keeping it fails the card stays until you've saved or dismissed it.
- */
-function showCard(local: MediaItem, blob: Blob, poster: Blob | null, opts: RecordOpts) {
+/** Preview the local take immediately, independently of the optional Media upload. */
+function showCard(local: MediaItem, blob: Blob, poster: Blob | null, opts: RecordOpts, audio: boolean) {
   dismissCaptureCard();
   const el = document.createElement('div');
   el.className = 'shot-card rec-card panel';
-  el.setAttribute('role', 'status');
   const size = blob.size > 1048576 ? `${(blob.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(blob.size / 1024))} KB`;
-  const facts = `${clock(local.duration ?? 0)} · ${local.w.toLocaleString()} × ${local.h.toLocaleString()} · ${size}`;
   el.innerHTML = `
-    <button class="shot-card-thumb" data-act="open" aria-label="Open in Media" disabled><span class="shot-slot"></span><i class="mtile-play"></i></button>
-    <div class="shot-card-body">
+    <div class="shot-card-body" role="status">
       <b>Recording ready</b>
-      <span class="shot-card-meta">${facts}</span>
-      <div class="shot-card-acts">
-        <button data-act="save">${icon('download', 15)}<span>Save locally</span></button>
-        <button data-act="library">${icon('media', 15)}<span>Save to Media</span></button>
-      </div>
+      <span class="shot-card-meta">${local.w.toLocaleString()} × ${local.h.toLocaleString()} · ${size}</span>
     </div>
-    <button class="shot-card-x" data-act="dismiss" aria-label="Dismiss">${icon('close', 14)}</button>`;
-  const tw = 132, th = Math.round(Math.min(Math.max(tw * local.h / local.w, 60), 132));
-  el.style.setProperty('--tw', `${tw}px`);
-  el.style.setProperty('--th', `${th}px`);
+    <button class="shot-card-x" data-act="dismiss" aria-label="Dismiss">${icon('close', 16)}</button>
+    <video playsinline preload="metadata" width="${local.w}" height="${local.h}" aria-label="Recording preview"></video>
+    <div class="shot-card-acts">
+      <button data-act="save">${icon('download', 15)}<span>Save locally</span></button>
+      <button data-act="library">${icon('media', 15)}<span>Save to Media</span></button>
+    </div>`;
+  const video = el.querySelector('video')!;
+  const videoUrl = URL.createObjectURL(blob);
   const posterUrl = poster ? URL.createObjectURL(poster) : '';
-  if (posterUrl) {
-    const img = new Image();
-    img.alt = '';
-    img.className = 'shot-real in';
-    img.src = posterUrl;
-    el.querySelector('.shot-slot')!.append(img);
-  }
+  if (posterUrl) video.poster = posterUrl;
+  video.src = videoUrl;
+  videoPlayer(video, { duration: local.duration ?? 0, audio });
   document.body.append(el);
   requestAnimationFrame(() => el.classList.add('in'));
 
@@ -537,27 +530,38 @@ function showCard(local: MediaItem, blob: Blob, poster: Blob | null, opts: Recor
   let timer = 0;
   const dismiss = () => {
     clearTimeout(timer);
+    el.inert = true;
+    video.pause();
     el.classList.remove('in');
-    setTimeout(() => el.remove(), 260);
-    if (posterUrl) setTimeout(() => URL.revokeObjectURL(posterUrl), 1000);
+    setTimeout(() => {
+      el.remove();
+      URL.revokeObjectURL(videoUrl);
+      if (posterUrl) URL.revokeObjectURL(posterUrl);
+    }, 260);
     window.removeEventListener('beforeunload', guard);
   };
   // A take that isn't in Media and hasn't been saved exists only in this tab.
   const guard = (e: BeforeUnloadEvent) => { if (!item && !savedLocally) e.preventDefault(); };
   window.addEventListener('beforeunload', guard);
-  const arm = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(dismiss, ms); };
-  el.addEventListener('pointerenter', () => clearTimeout(timer));
-  el.addEventListener('pointerleave', () => { if (item) arm(5000); });
-  el.addEventListener('click', async (e) => {
-    const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (act === 'dismiss') return dismiss();
-    if (act === 'save') { if (await saveMedia(item ?? local, blob)) savedLocally = true; return; }
-    if (act === 'open' && item) { dismiss(); openMedia(item.id, opts.camera); }
+  const arm = (ms = 5000) => {
+    clearTimeout(timer);
+    if (!item || el.inert) return;
+    timer = window.setTimeout(() => {
+      if (video.paused && (video.currentTime === 0 || video.ended) && !el.matches(':hover, :focus-within')) dismiss();
+    }, ms);
+  };
+  el.addEventListener('pointerleave', () => arm());
+  el.addEventListener('focusout', () => arm());
+  video.addEventListener('ended', () => arm());
+  // Let the player handle space and arrow keys without moving the board.
+  el.addEventListener('keydown', e => e.stopPropagation());
+  el.querySelector('[data-act="dismiss"]')!.addEventListener('click', dismiss, { once: true });
+  el.querySelector('[data-act="save"]')!.addEventListener('click', async () => {
+    if (await saveMedia(item ?? local, blob)) savedLocally = true;
   });
 
   bindCaptureSave(el, local, blob, poster, opts.camera, opts.keepInMedia, saved => {
     item = saved;
-    el.querySelector<HTMLButtonElement>('.shot-card-thumb')!.disabled = false;
     arm(9000);
   });
 }
