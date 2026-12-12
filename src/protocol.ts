@@ -58,7 +58,13 @@ export type RtcSignal =
   | { kind: 'offer' | 'answer'; sdp: string }
   | { kind: 'ice'; candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null } };
 
+export const DOT_STYLES = ['standard', 'glow', 'subtle'] as const;
+export type DotStyle = typeof DOT_STYLES[number];
+export type DotPolicy = 'on' | 'off' | 'disabled';
+
 export interface BoardSettings {
+  contributorDots: DotPolicy;
+  contributorDotStyle: DotStyle;
   /** Temporarily make every guest read-only. */
   paused: boolean;
   /** Show everyone's cursors to viewers too. */
@@ -68,7 +74,7 @@ export interface BoardSettings {
   /** Voice: only the owner and the presenter can talk. */
   stage: boolean;
 }
-export const DEFAULT_SETTINGS: BoardSettings = { paused: false, viewerCursors: true, lockFollow: false, stage: false };
+export const DEFAULT_SETTINGS: BoardSettings = { paused: false, viewerCursors: true, lockFollow: false, stage: false, contributorDots: 'on', contributorDotStyle: 'standard' };
 
 /**
  * The shared browser window. One person drives and everyone else's copy mirrors the page: where they are,

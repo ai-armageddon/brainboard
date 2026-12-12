@@ -272,6 +272,17 @@ function openPeerPop(anchor: HTMLElement, id: string) {
 
 // ---------------------------------------------------------------- share dialog
 
+function refreshShareDotSettings() {
+  const share = $('share');
+  const policy = share.querySelector<HTMLSelectElement>('[name="dot-policy"]');
+  const style = share.querySelector<HTMLSelectElement>('[name="dot-style"]');
+  if (!policy || !style) return;
+  policy.value = session.settings.contributorDots;
+  style.value = session.settings.contributorDotStyle;
+  policy.disabled = session.status !== 'live' || !isOwner();
+  style.disabled = policy.disabled || policy.value === 'disabled';
+}
+
 const linkBaseKey = 'bb-link-base';
 let linkBase = '';
 
@@ -332,6 +343,16 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
     <section>
       <h3>People <span class="count">${invites.length + 1}</span></h3>
       <div class="members"></div>
+    </section>
+    <section class="share-dot-settings">
+      <h3>Contributor dots</h3>
+      <label class="auth-field">Visibility on this board
+        <select name="dot-policy"><option value="on">On by default</option><option value="off">Off by default</option><option value="disabled">Disabled for everyone</option></select>
+      </label>
+      <label class="auth-field">Default dot style
+        <select name="dot-style"><option value="standard">Standard</option><option value="glow">Glow</option><option value="subtle">Subtle (on hover)</option></select>
+      </label>
+      <p class="small muted">People can change their own view in the board menu unless dots are disabled for everyone.</p>
     </section>
     <section>
       <h3>Live session</h3>
@@ -398,6 +419,18 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
     void reload();
   });
   body.querySelector('[data-mute-all]')?.addEventListener('click', () => { mute('*'); toast('Muted everyone in voice'); });
+  refreshShareDotSettings();
+  body.querySelector<HTMLElement>('.share-dot-settings')!.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') event.stopPropagation();
+  });
+  body.querySelector<HTMLSelectElement>('[name="dot-policy"]')!.addEventListener('change', e => {
+    const policy = (e.currentTarget as HTMLSelectElement).value;
+    if (policy === 'on' || policy === 'off' || policy === 'disabled') updateSettings({ contributorDots: policy });
+  });
+  body.querySelector<HTMLSelectElement>('[name="dot-style"]')!.addEventListener('change', e => {
+    const style = (e.currentTarget as HTMLSelectElement).value;
+    if (style === 'standard' || style === 'glow' || style === 'subtle') updateSettings({ contributorDotStyle: style });
+  });
   body.querySelectorAll<HTMLInputElement>('[data-setting]').forEach((cb) => {
     cb.addEventListener('change', () => updateSettings({ [cb.dataset.setting!]: cb.checked }));
   });
@@ -652,7 +685,8 @@ export function initCollab() {
     else renderBanner();
     renderAvatars();
   });
-  events.addEventListener('settings', () => { applyRole(); renderBanner(); updateCatchUp(); });
+  events.addEventListener('status', refreshShareDotSettings);
+  events.addEventListener('settings', () => { refreshShareDotSettings(); applyRole(); renderBanner(); updateCatchUp(); });
   events.addEventListener('role', (e) => applyRole((e as CustomEvent<Role>).detail));
   events.addEventListener('remote-ops', (e) => { requestRender(); catchUpOps((e as CustomEvent<string>).detail); });
   setInterval(placeCursors, 2000);

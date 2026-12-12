@@ -297,6 +297,7 @@ export function applyCamera() {
   const { x, y, z } = S.cam;
   world.style.transform = `translate(${x}px,${y}px) scale(${z})`;
   world.style.setProperty('--iz', String(1 / z));
+  viewport.style.setProperty('--board-zoom', String(z));
   let g = 24 * z;
   while (g < 14) g *= 4;
   while (g > 56) g /= 4;

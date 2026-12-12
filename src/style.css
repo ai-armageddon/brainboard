@@ -163,8 +163,8 @@ kbd {
 #viewport[data-tool="eraser"] { cursor: crosshair; }
 #brush-cursor {
   display: none;
-  width: var(--diameter);
-  height: var(--diameter);
+  width: calc(var(--diameter) * var(--board-zoom, 1));
+  height: calc(var(--diameter) * var(--board-zoom, 1));
   position: absolute;
   z-index: 6;
   transform: translate(-50%, -50%);
@@ -3052,6 +3052,18 @@ body.recording.rec-nogrid #viewport { background-image: none !important; }
   content: ''; display: block; margin: auto; width: 7px; height: 7px; border-radius: 50%;
   background: var(--contributor-color); box-shadow: 0 0 0 1.5px var(--bg), 0 1px 4px #0004;
 }
+#contributor-dots[data-style="glow"] .contributor-dot::before {
+  box-shadow: 0 0 0 1px var(--bg), 0 0 5px 2px var(--contributor-color), 0 0 11px 3px color-mix(in srgb, var(--contributor-color) 55%, transparent);
+}
+#contributor-dots[data-style="subtle"] .contributor-dot:not(.item-hovered):not(:focus-visible) { opacity: 0; pointer-events: none; }
+#dot-preferences { margin: auto; transform: none; max-width: calc(100vw - 32px); color: var(--fg); }
+#dot-preferences::backdrop { background: rgb(0 0 0 / 32%); }
+#dot-preferences .auth-field, #dot-preferences form { margin-top: 14px; }
+#dot-preferences select, .share-dot-settings select {
+  width: 100%; padding: 10px; background: var(--bg); color: var(--fg);
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); font: inherit;
+}
+#dot-preferences select:disabled, .share-dot-settings select:disabled { opacity: .6; }
 .contributor-dot:is(:hover, :focus) { z-index: 1; }
 .contributor-dot:is(:hover, :focus)::after {
   content: attr(aria-label); position: absolute; left: 15px; top: 14px; width: max-content;

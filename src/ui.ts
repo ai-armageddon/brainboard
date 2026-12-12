@@ -1,5 +1,6 @@
 import { editTextLink } from './text-link';
 import { icon } from './icons';
+import { initDotPreferences, openDotPreferences } from './contributor-dots';
 import { initReleaseNotes } from './release-notes';
 import { clearFontPreview, previewFont } from './font-preview';
 import { S, canRedo, canUndo, checkpoint, getItem, isBrushTool, redo, requestRender, savePrefs, undo } from './state';
@@ -315,13 +316,8 @@ export function toggleShortcuts(force?: boolean) {
 
 // ---------------------------------------------------------------- build
 
-function updateContributorDotToggle() {
-  $('contributor-dots-label').textContent = S.contributorDots ? 'On' : 'Off';
-  menu.querySelector('[data-action="contributor-dots"]')!.setAttribute('aria-checked', String(S.contributorDots));
-}
-
 export function buildUI() {
-  updateContributorDotToggle();
+  initDotPreferences();
   initReleaseNotes();
   // ⌘Z, ⌥N… read Ctrl+Z, Alt+N… on Windows and Linux.
   localizeKeys();
@@ -457,12 +453,7 @@ export function buildUI() {
       case 'media': openMedia(undefined, openScreenshot); break;
       case 'import-pdf': void openPdfImport(viewCenter()); break;
       case 'import': fileBoard.click(); break;
-      case 'contributor-dots':
-        S.contributorDots = !S.contributorDots;
-        updateContributorDotToggle();
-        savePrefs();
-        requestRender();
-        break;
+      case 'contributor-dots': openDotPreferences(); break;
       case 'theme': {
         const order: Theme[] = ['auto', 'light', 'dark'];
         applyTheme(order[(order.indexOf(getTheme()) + 1) % 3]);

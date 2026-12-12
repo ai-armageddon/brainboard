@@ -323,7 +323,7 @@ function handle(m: ServerMsg) {
       session.collaborative = !!m.board.collaborative;
       session.peers = new Map(m.peers.map((p) => [p.id, p]));
       session.presenter = m.presenter;
-      session.settings = m.settings;
+      session.settings = { ...DEFAULT_SETTINGS, ...m.settings };
       session.browser = m.browser ?? null;
       pending.clear();
       pendingOrder = 0;
@@ -390,7 +390,7 @@ function handle(m: ServerMsg) {
     case 'ink': emit('ink', { from: m.from, ink: m.ink }); return;
     case 'view': applyView(m); emit('views'); return;
     case 'views': session.views = m.views; emit('views'); return;
-    case 'settings': session.settings = m.s; emit('settings'); return;
+    case 'settings': session.settings = { ...DEFAULT_SETTINGS, ...m.s }; emit('settings'); requestRender(); return;
     case 'role': {
       const was = session.role;
       session.role = m.role;

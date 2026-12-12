@@ -199,7 +199,7 @@
       <button data-action="import-pdf" class="edit-tool" aria-haspopup="dialog">Import PDF…</button>
       <button data-action="import" class="owner-only">Import board…</button>
       <hr />
-      <button data-action="contributor-dots" role="menuitemcheckbox" aria-checked="true">Contributor dots <span id="contributor-dots-label" class="muted">On</span></button>
+      <button data-action="contributor-dots" aria-haspopup="dialog" aria-controls="dot-preferences">Contributor dots <span id="contributor-dots-label" class="muted">On</span></button>
       <button data-action="theme">Theme <span id="theme-label" class="muted">Auto</span></button>
       <button data-action="writing">Spelling and suggestions <span id="writing-label" class="muted">On</span></button>
       <button data-action="vim">Vim keys <span id="vim-label" class="muted">Off</span></button>
@@ -221,6 +221,18 @@
         <small class="production-credit">A Jérémy Boulerice production</small>
       </footer>
     </div>
+
+    <dialog id="dot-preferences" class="auth-card" aria-labelledby="dot-preferences-title">
+      <h2 id="dot-preferences-title">Contributor dots</h2>
+      <p class="muted" id="dot-preferences-note"></p>
+      <label class="auth-field">Visibility for me
+        <select name="visibility"><option value="default">Use board default</option><option value="on">On for me</option><option value="off">Off for me</option></select>
+      </label>
+      <label class="auth-field">Style for me
+        <select name="style"><option value="default">Use board default</option><option value="standard">Standard</option><option value="glow">Glow</option><option value="subtle">Subtle (on hover)</option></select>
+      </label>
+      <form method="dialog"><button class="auth-submit">Done</button></form>
+    </dialog>
 
     <dialog id="board-search" aria-label="Search Brainboard">
       <div class="search-field">

@@ -145,7 +145,7 @@ async function onFileChange(id: string) {
     }
     room.board.items = applyOps(room.board.items, ops);
     broadcast(room, { t: 'ops', ops, from: 'agent' });
-    if (changes.length) broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
+    if (changes.length && room.settings.contributorDots !== 'disabled') broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
   }
   if (room.dirty) schedulePersist(room);
 }
@@ -375,7 +375,7 @@ async function handle(room: Room, c: Client, raw: string) {
         room.board.items = applyOps(room.board.items, ops);
         schedulePersist(room);
         broadcast(room, { t: 'ops', ops, from: c.id }, c);
-        if (changes.length) broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
+        if (changes.length && room.settings.contributorDots !== 'disabled') broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
       }
       send(c, { t: 'ack', seq: m.seq });
       return;
@@ -406,10 +406,17 @@ async function handle(room: Room, c: Client, raw: string) {
     }
     case 'settings': {
       if (c.baseRole !== 'owner') return;
+      const settings = await setSettings(room.id, m.s ?? {});
+      const dotsWereDisabled = room.settings.contributorDots === 'disabled';
       const wasPaused = room.settings.paused;
       const wasStage = room.settings.stage;
-      room.settings = await setSettings(room.id, m.s ?? {});
+      room.settings = settings;
       broadcast(room, { t: 'settings', s: room.settings });
+      const dotsDisabled = settings.contributorDots === 'disabled';
+      if (dotsDisabled !== dotsWereDisabled) {
+        const changes: CreditChange[] = Object.entries(room.board.itemCredits ?? {}).map(([id, credit]) => [id, dotsDisabled ? null : credit]);
+        broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
+      }
       if (wasStage !== room.settings.stage) announceVoice(room);
       if (wasPaused !== room.settings.paused) {
         for (const o of room.clients) {
@@ -525,7 +532,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
   send(c, {
     t: 'welcome',
     you: info(room, c, false),
-    board: { id: room.id, name: room.board.name, items: room.board.items, views: room.board.views ?? [], itemCredits: room.board.itemCredits, collaborative: room.board.collaborative },
+    board: { id: room.id, name: room.board.name, items: room.board.items, views: room.board.views ?? [], itemCredits: room.settings.contributorDots === 'disabled' ? undefined : room.board.itemCredits, collaborative: room.board.collaborative },
     peers: [...room.clients].filter((o) => o !== c).map((o) => info(room, o)),
     presenter: room.presenter,
     settings: room.settings,

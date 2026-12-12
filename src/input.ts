@@ -173,7 +173,7 @@ function onDown(e: PointerEvent) {
     case 'pen': {
       const pts = [p.x, p.y];
       const id = uid();
-      const size = S.pen.size / S.cam.z;
+      const size = S.pen.size;
       const color = S.pen.color;
       begin({ kind: 'draw', pts, id, size, color, beauty: S.pen.beauty, snap: null, anchor: { x: e.clientX, y: e.clientY }, hold: 0 }, e);
       if (S.pen.beauty) armHold(drag as DrawDrag);
@@ -740,7 +740,7 @@ function finishStroke(d: DrawDrag) {
 }
 
 function eraseAlong(d: Extract<Drag, { kind: 'erase' }>, p: { x: number; y: number }) {
-  const radius = S.eraser.size / (2 * S.cam.z);
+  const radius = S.eraser.size / 2;
   const result: Item[] = [];
   let hit = false;
   for (const item of S.items) {

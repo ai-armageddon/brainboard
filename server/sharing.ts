@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import type { FriendBoard } from '../src/protocol.ts';
 import { DATA_DIR, isValidId, readBoard } from './store.ts';
-import { DEFAULT_SETTINGS, type BoardSettings } from '../src/protocol.ts';
+import { DEFAULT_SETTINGS, DOT_STYLES, type BoardSettings } from '../src/protocol.ts';
 
 export type InviteRole = 'editor' | 'viewer';
 export interface Invite {
@@ -47,7 +47,7 @@ export async function getSharing(boardId: string): Promise<Sharing> {
   let s: Sharing = { invites: [], settings: { ...DEFAULT_SETTINGS } };
   try {
     const raw = JSON.parse(await fs.readFile(file(boardId), 'utf8')) as Partial<Sharing>;
-    s = { owner: raw.owner, publicInvite: raw.publicInvite, invites: raw.invites ?? [], settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
+    s = { owner: raw.owner, publicInvite: raw.publicInvite, invites: raw.invites ?? [], settings: mergeSettings(DEFAULT_SETTINGS, raw.settings ?? {}) };
   } catch { /* none yet */ }
   const loaded = cache.get(boardId);
   if (loaded) return loaded;
@@ -219,11 +219,20 @@ export async function transferMemberships(from: string, to: string): Promise<voi
   }
 }
 
+function mergeSettings(current: BoardSettings, patch: Partial<BoardSettings>): BoardSettings {
+  const next = { ...current };
+  for (const key of ['paused', 'viewerCursors', 'lockFollow', 'stage'] as const) {
+    if (typeof patch[key] === 'boolean') next[key] = patch[key];
+  }
+  const policy = patch.contributorDots;
+  if (policy === 'on' || policy === 'off' || policy === 'disabled') next.contributorDots = policy;
+  if (patch.contributorDotStyle && DOT_STYLES.includes(patch.contributorDotStyle)) next.contributorDotStyle = patch.contributorDotStyle;
+  return next;
+}
+
 export async function setSettings(boardId: string, patch: Partial<BoardSettings>): Promise<BoardSettings> {
   const s = await getSharing(boardId);
-  for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof BoardSettings)[]) {
-    if (typeof patch[k] === 'boolean') s.settings[k] = patch[k]!;
-  }
+  s.settings = mergeSettings(s.settings, patch);
   await save(boardId, s);
   return s.settings;
 }
