@@ -16,10 +16,20 @@
 .bw-results button:hover { border-color: var(--accent); }
 .bw-results :is(input, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bw-results .bw-articles { display: grid; gap: 5px; }
-.bw-results .bw-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr)); gap: 10px; }
+.bw-results .bw-pictures:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr)); gap: 10px; }
 .bw-results .bw-pictures button { padding: 0; overflow: hidden; }
 .bw-results .bw-pictures img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .bw-results .bw-pictures small { display: block; padding: 6px 8px; color: var(--fg-2); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .bw-results .bw-picture-view { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; height: 100%; }
 .bw-results .bw-picture-view img { width: 100%; flex: 1; min-height: 110px; object-fit: contain; }
 .bw-results .bw-picture-view p { margin: 0; user-select: text; }
+.bw-results .bw-articles button { font-weight: 600; }
+.bw-results .bw-articles button span { display: block; margin-top: 4px; color: var(--fg-2); font: 400 13px/1.5 var(--font); }
+.bw-results .bw-picture-media { display: grid; position: relative; width: 100%; min-width: 0; background: var(--bg); }
+.bw-results .bw-picture-media > span {
+  position: absolute; inset: 0; display: grid; place-content: center;
+  font-size: 12px; color: var(--fg-2); background: var(--bg); text-align: center;
+}
+.bw-results .bw-picture-media > span[hidden] { display: none; }
+.bw-results .bw-picture-view .bw-picture-media { min-height: 110px; flex: 1; }
+.bw-results .bw-picture-view img { position: absolute; inset: 0; height: 100%; }

@@ -1,7 +1,7 @@
 // Only the local driver connects to the companion. The board can share the rendered canvas as video.
 interface BrowserCallbacks {
   ready: () => void;
-  page: (url: string, title: string, back: boolean, fwd: boolean) => void;
+  page: (url: string, title: string, back: boolean, fwd: boolean, scroll?: number) => void;
   error: (message: string) => void;
   closed: () => void;
 }
@@ -87,6 +87,7 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
     if (closed) return;
     if (data instanceof Blob) {
       if (ready) void frame(data);
+      else queued = data;
       return;
     }
     let msg;
@@ -97,12 +98,14 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
     } else if (!ready && msg?.t === 'ready') {
       ready = true;
       clearTimeout(timeout);
-      resize();
       // A static page still needs fresh frames when a watcher joins the WebRTC stream.
       redraw = window.setInterval(paint, 1000);
       callbacks.ready();
+      if (queued) void frame(queued);
+      resize();
     } else if (ready && msg?.t === 'page' && typeof msg.url === 'string' && typeof msg.title === 'string') {
-      callbacks.page(msg.url, msg.title, msg.back === true, msg.fwd === true);
+      const scroll = Number.isFinite(msg.scroll) ? fraction(msg.scroll) : undefined;
+      callbacks.page(msg.url, msg.title, msg.back === true, msg.fwd === true, scroll);
     }
   };
   socket.onerror = () => fail('Couldn’t reach the local browser. Check that the companion is running.');
@@ -113,30 +116,61 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
   window.addEventListener('pagehide', close, opts);
 
   const fraction = (v: number) => Math.min(1, Math.max(0, v));
-  let pressed: { id: number; x: number; y: number; button: number } | undefined;
+  const point = (e: MouseEvent) => {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: fraction((e.clientX - box.left) / Math.max(1, box.width)),
+      y: fraction((e.clientY - box.top) / Math.max(1, box.height)),
+    };
+  };
+  let pressed: { id: number; x: number; y: number; button: number; count: number } | undefined;
+  let lastClick: { time: number; x: number; y: number; button: number; count: number } | undefined;
+  let touch: { x: number; y: number; scrolling: boolean } | undefined;
+  canvas.style.touchAction = 'none';
   function pointer(e: PointerEvent, type: 'down' | 'up' | 'move') {
     if (!ready || !e.isPrimary || (pressed && pressed.id !== e.pointerId)) return;
-    const box = canvas.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    const x = fraction((e.clientX - box.left) / box.width);
-    const y = fraction((e.clientY - box.top) / box.height);
+    const { x, y } = point(e);
     if (type === 'down') {
       if (e.button < 0 || e.button > 2 || pressed) return;
       e.preventDefault();
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(e.pointerId);
-      pressed = { id: e.pointerId, x, y, button: e.button };
+      const repeat = lastClick && e.timeStamp - lastClick.time < 450 && lastClick.button === e.button &&
+        Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) <= 5;
+      const count = repeat && lastClick && lastClick.count < 3 ? lastClick.count + 1 : 1;
+      lastClick = { time: e.timeStamp, x: e.clientX, y: e.clientY, button: e.button, count };
+      pressed = { id: e.pointerId, x, y, button: e.button, count };
+      // Keep touch taps distinct from scrolling. A swipe must never activate the underlying link.
+      if (e.pointerType === 'touch') {
+        touch = { x: e.clientX, y: e.clientY, scrolling: false };
+        return;
+      }
     }
     if (type === 'up' && !pressed) return;
-    send({ a: 'pointer', type, x, y, button: pressed?.button ?? 0 });
+    if (touch && pressed) {
+      const dx = touch.x - e.clientX, dy = touch.y - e.clientY;
+      if (Math.hypot(dx, dy) > 5) touch.scrolling = true;
+      if (touch.scrolling) {
+        if (dx || dy) send({ a: 'wheel', x, y, dx, dy });
+        touch.x = e.clientX;
+        touch.y = e.clientY;
+        if (type === 'up') { touch = pressed = undefined; }
+        return;
+      }
+      if (type !== 'up') return;
+      send({ a: 'pointer', type: 'down', x, y, button: pressed.button, count: pressed.count });
+      touch = undefined;
+    }
+    send({ a: 'pointer', type, x, y, button: pressed?.button ?? 0, count: pressed?.count ?? 1 });
     if (pressed) { pressed.x = x; pressed.y = y; }
     if (type === 'up') pressed = undefined;
   }
   function release() {
     if (!pressed) return;
-    const { x, y, button } = pressed;
+    const { x, y, button, count } = pressed;
     pressed = undefined;
-    send({ a: 'pointer', type: 'up', x, y, button });
+    if (touch) { touch = undefined; return; }
+    send({ a: 'pointer', type: 'up', x, y, button, count });
   }
   canvas.addEventListener('pointerdown', e => pointer(e, 'down'), opts);
   canvas.addEventListener('pointermove', e => pointer(e, 'move'), opts);
@@ -149,7 +183,7 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
     e.preventDefault();
     e.stopPropagation();
     const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.height : 1;
-    send({ a: 'wheel', dx: e.deltaX * unit, dy: e.deltaY * unit });
+    send({ a: 'wheel', ...point(e), dx: e.deltaX * unit, dy: e.deltaY * unit });
   }, { ...opts, passive: false });
 
   function typeText(text: string) {
@@ -173,13 +207,16 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
     if (key === 'Escape') { canvas.blur(); return; }
     if ((ctrl || meta) && key.toLowerCase() === 'r') { send({ a: 'reload' }); return; }
     if (['Control', 'Meta', 'Alt', 'Shift', 'AltGraph', 'CapsLock'].includes(key)) return;
-    if (Array.from(key).length === 1 && ((!meta && !ctrl && !alt) || e.getModifierState('AltGraph'))) typeText(key);
+    // Send real key events to sites with shortcuts or keydown-driven suggestion lists.
+    // IME, AltGraph and Unicode input keep their exact text irrespective of Chrome's keyboard layout.
+    if (Array.from(key).length === 1 && (!/^[ -~]$/.test(key) || e.getModifierState('AltGraph'))) typeText(key);
     else send({ a: 'key', key, ctrl, shift, meta, alt });
   }, opts);
 
   return {
     canvas,
     navigate: (url: string) => send({ a: 'nav', url }),
+    scrollTo: (value: number) => { if (Number.isFinite(value)) send({ a: 'scroll', fraction: fraction(value) }); },
     history: (action: 'back' | 'fwd' | 'reload') => send({ a: action }),
     close,
   };

@@ -15,10 +15,11 @@ type Identity = { owner: true; token: null } | { owner: false; token: string; ke
 import { getSharing, inviteRole, noteInviteUse, revokeInvite, setSettings } from './sharing.ts';
 import { applyOps, diffItems, validOp } from '../src/ops.ts';
 import {
-  MAX_VIEWS, cleanBrowserEvent, cleanView, type BoardSettings, type BrowserAction, type BrowserState, type ClientMsg, type LivePerson,
+  MAX_VIEWS, cleanBrowserEvent, cleanView, type BoardSettings, type BrowserAction, type BrowserState, type LivePage, type ClientMsg, type LivePerson,
   type CreditChange, type ItemCredit, type Op, type PeerInfo, type Presence, type Role, type ServerMsg,
 } from '../src/protocol.ts';
 import { BROWSE_ENABLED, BROWSE_RELAY, browseKey, endBrowse, resolveAddress } from './browse.ts';
+import { sharedAddress } from '../src/browser-address.ts';
 import { COLORS, type Item } from '../src/types.ts';
 
 interface Client {
@@ -239,8 +240,18 @@ function checkBrowserDriver(room: Room) {
   announceBrowser(room);
 }
 
+function livePage(value: Partial<LivePage>): LivePage {
+  return {
+    url: sharedAddress(value.url),
+    chrome: value.chrome === true,
+    position: typeof value.position === 'number' && Number.isFinite(value.position) ? Math.max(0, Math.min(1, value.position)) : 0,
+    image: typeof value.image === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(value.image) ? value.image : undefined,
+  };
+}
+
 function browserAction(room: Room, c: Client, d: BrowserAction) {
   if (!d || typeof d !== 'object') return;
+  if (!BROWSE_RELAY && ['nav', 'back', 'fwd', 'reload', 'loc', 'size'].includes(d.a)) return;
   const editor = roleOf(room, c) !== 'viewer';
   const b = room.browser;
   const driving = editor && !!b && b.state.driver === c.id;
@@ -254,13 +265,25 @@ function browserAction(room: Room, c: Client, d: BrowserAction) {
   };
   switch (d.a) {
     case 'share-tab': {
-      if (!BROWSE_ENABLED || BROWSE_RELAY || !editor || (b && !driving) ||
+      if (!BROWSE_ENABLED || BROWSE_RELAY || !editor ||
           typeof d.share !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(d.share)) return;
-      if (b) b.state.tabShare = d.share;
-      else room.browser = {
+      // A prepared editor can replace exactly the stream they were watching. A late
+      // capture grant must never displace a newer driver or revive a closed session.
+      if (d.replace !== undefined) {
+        if (!b || !b.state.tabShare || d.replace !== b.state.tabShare || d.share === d.replace || driving) return;
+      } else if (b && !driving) return;
+      room.browser = {
         pages: [], at: -1,
-        state: { key: browseKey(room.id), url: '', n: 0, driver: c.id, tabShare: d.share, w: 1024, h: 640, back: false, fwd: false },
+        state: { key: browseKey(room.id), n: (b?.state.n ?? -1) + 1, driver: c.id, tabShare: d.share,
+          w: 1024, h: 640, back: false, fwd: false, ...livePage(d) },
       };
+      announceBrowser(room);
+      return;
+    }
+    case 'browser-page': {
+      if (!driving || !b.state.tabShare || d.share !== b.state.tabShare) return;
+      const page = livePage(d);
+      b.state = { ...b.state, url: page.url, position: page.position, image: page.image, chrome: page.chrome };
       announceBrowser(room);
       return;
     }
@@ -309,7 +332,7 @@ function browserAction(room: Room, c: Client, d: BrowserAction) {
       return;
     }
     case 'take': {
-      if (!b || !editor || driving) return;
+      if (!b || !editor || driving || b.state.tabShare) return;
       delete b.state.tabShare;
       b.state.driver = c.id;
       announceBrowser(room);

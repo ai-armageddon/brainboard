@@ -10,6 +10,20 @@ export function httpUrl(text: string): URL | null {
   }
 }
 
+/** Only broadcast a resumable address. Fragments, signed links and login redirects can contain secrets. */
+export function sharedAddress(text: unknown): string {
+  if (typeof text !== 'string' || text.length > MAX_URL) return '';
+  const u = httpUrl(text);
+  if (!u) return '';
+  if (/\/(?:auth|oauth2?|callback|signin|login|reset[-_]?password|invite|sorry)(?:\/|$)/i.test(u.pathname) ||
+      /\/[a-zA-Z0-9_-]{40,}(?:\/|$)/.test(u.pathname)) return u.origin + '/';
+  u.hash = '';
+  for (const key of new Set(u.searchParams.keys())) {
+    if (!['q', 'search', 'query', 'page', 'v', 't', 'udm', 'tbm', 'lang'].includes(key)) u.searchParams.delete(key);
+  }
+  return u.href.length <= MAX_URL ? u.href : '';
+}
+
 /** Older frames could resolve our relay path against a third-party host. Recover the intended page. */
 export function upstream(u: URL): URL | null {
   if (u.pathname !== '/api/browse' || !u.searchParams.has('b') || !u.searchParams.has('k')) return u;

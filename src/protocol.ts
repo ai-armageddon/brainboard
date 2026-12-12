@@ -82,14 +82,17 @@ export interface BoardSettings {
 }
 export const DEFAULT_SETTINGS: BoardSettings = { paused: false, viewerCursors: true, lockFollow: false, stage: false, contributorDots: 'on', contributorDotStyle: 'standard' };
 
-/**
- * The shared browser window. One person drives and everyone else's copy mirrors the page: where they are,
- * what they point at, click and type. Live only, like presenting: nothing about it is saved with the board.
- */
-export interface BrowserState {
-  /** lets people on this board load pages through /api/browse */
-  key: string;
+/** Only this navigation snapshot is transferred when a new driver opens their own session. */
+export interface LivePage {
   url: string;
+  position?: number;
+  image?: string;
+  chrome?: boolean;
+}
+
+/** Video and live navigation exist only while the board is open. */
+export interface BrowserState extends LivePage {
+  key: string;
   /** goes up with every page load (a reload too), so everyone loads the same copy */
   n: number;
   /** who is browsing; null once they have left and nobody has taken over */
@@ -121,8 +124,9 @@ export type BrowserEvent =
   | { k: 'input'; p: number[]; v?: string; c?: boolean };
 
 export type BrowserAction =
-  /** go to an address or search for something. Opens the browser when it isn't open. */
-  | { a: 'share-tab' | 'stop-tab'; share: string }
+  | ({ a: 'share-tab'; share: string; replace?: string } & Partial<LivePage>)
+  | ({ a: 'browser-page'; share: string } & LivePage)
+  | { a: 'stop-tab'; share: string }
   | { a: 'nav'; q: string; w?: number; h?: number }
   | { a: 'back' | 'fwd' | 'reload' | 'take' | 'close' }
   /** the page ended up at another address (a redirect, or the site changed it) */
