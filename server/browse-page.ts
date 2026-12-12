@@ -52,8 +52,12 @@ export const PAGE_SCRIPT = String.raw`function (cfg) {
   var here = location.origin + location.pathname, ours = { b: 1, k: 1, n: 1, u: 1 };
   /** An address the page built from where the frame really is means "this page, with these changes". */
   function real(url) {
-    var u = new URL(String(url), virtual);
-    if (u.origin + u.pathname !== here) return u.href;
+    var raw = String(url);
+    var u = new URL(raw, virtual);
+    var docPath = location.href.indexOf('about:srcdoc') === 0 &&
+      (/^(?:about:|\/)?srcdoc(?:[?#]|$)/.test(raw) ||
+       (u.origin === new URL(virtual).origin && u.pathname === '/srcdoc'));
+    if (!docPath && u.origin + u.pathname !== here) return u.href;
     var out = new URL(virtual);
     u.searchParams.forEach(function (v, k) { if (!ours[k]) out.searchParams.set(k, v); });
     if (u.hash) out.hash = u.hash;

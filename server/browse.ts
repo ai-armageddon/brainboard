@@ -21,39 +21,24 @@ import type { Readable } from 'node:stream';
 import { isValidId } from './store.ts';
 import { limited } from './accounts.ts';
 import { clientIp } from './auth.ts';
+import { browseAddress, DEFAULT_BROWSER_SEARCH, httpUrl, MAX_URL, unwrap, upstream } from '../src/browser-address.ts';
 import { PAGE_SCRIPT } from './browse-page.ts';
 
 export const BROWSE_ENABLED = process.env.BRAINBOARD_BROWSER !== '0';
+export const BROWSE_RELAY = process.env.BRAINBOARD_BROWSER === 'relay';
 /**
  * Where plain words typed in the address bar go; %s is the search. It has to be a results page that arrives as
  * ordinary HTML and doesn't turn server-side visitors away. (DuckDuckGo's does: it asks them to prove they're human.)
  */
-const SEARCH_URL = process.env.BRAINBOARD_SEARCH_URL || 'https://search.brave.com/search?q=%s';
+export const SEARCH_URL = process.env.BRAINBOARD_SEARCH_URL || DEFAULT_BROWSER_SEARCH;
 /** For browsing a dev server on this machine or network together. Off by default: it lets guests reach them too. */
 const ALLOW_PRIVATE = process.env.BRAINBOARD_BROWSE_PRIVATE === '1';
 
-const MAX_URL = 2000;
 const MAX_HTML = 6 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 const FALLBACK_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
 
 // ------------------------------------------------------------------ addresses
-
-function httpUrl(text: string): URL | null {
-  try {
-    const u = new URL(text);
-    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname && !u.username && !u.password ? u : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Older frames could resolve our relay path against a third-party host. Recover the intended page. */
-function upstream(u: URL): URL | null {
-  if (u.pathname !== '/api/browse' || !u.searchParams.has('b') || !u.searchParams.has('k')) return u;
-  const page = httpUrl(u.searchParams.get('u') || '');
-  return page && page.pathname !== '/api/browse' ? page : null;
-}
 
 /** Is this the search engine's results page? */
 function isSearch(u: URL) {
@@ -61,29 +46,7 @@ function isSearch(u: URL) {
   return !!s && u.origin === s.origin && u.pathname === s.pathname;
 }
 
-/** Some search engines link results through a redirect page that only works with their own script; go straight to the result. */
-function unwrap(u: URL): URL {
-  if (/(^|\.)duckduckgo\.com$/.test(u.hostname) && u.pathname === '/l/') return httpUrl(u.searchParams.get('uddg') ?? '') ?? u;
-  if (/(^|\.)bing\.com$/.test(u.hostname) && u.pathname === '/ck/a') {
-    const packed = /^a1(.+)$/.exec(u.searchParams.get('u') ?? '')?.[1];
-    return (packed && httpUrl(Buffer.from(packed, 'base64url').toString('utf8'))) || u;
-  }
-  return u;
-}
-
-/** What someone typed in the address bar (or a link a page asked for) as an address to load; null if it can't be one. */
-export function resolveAddress(input: unknown): string | null {
-  const text = typeof input === 'string' ? input.trim() : '';
-  if (!text || text.length > MAX_URL) return null;
-  let u: URL | null = null;
-  if (/^https?:\/\//i.test(text)) u = httpUrl(text);
-  else if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(text)) return null; // some other scheme (javascript:, file:, …)
-  else if (!/\s/.test(text) && /^(localhost|[\w-]+(\.[\w-]+)+)(:\d+)?([/?#].*)?$/i.test(text)) u = httpUrl(`https://${text}`);
-  u ??= httpUrl(SEARCH_URL.replace('%s', encodeURIComponent(text)));
-  if (!u) return null;
-  const target = upstream(unwrap(u));
-  return target && target.href.length <= MAX_URL ? target.href : null;
-}
+export const resolveAddress = (input: unknown) => browseAddress(input, SEARCH_URL);
 
 // ------------------------------------------------------------------ sessions
 
@@ -311,7 +274,7 @@ function refuse(res: ServerResponse, status: number, why: string) {
 }
 
 export async function handleBrowse(req: IncomingMessage, res: ServerResponse, url: URL) {
-  if (!BROWSE_ENABLED) return refuse(res, 404, 'The shared browser is switched off on this server.');
+  if (!BROWSE_RELAY) return refuse(res, 404, 'Server-side page loading is disabled.');
   const board = url.searchParams.get('b') ?? '';
   const key = url.searchParams.get('k') ?? '';
   const known = isValidId(board) ? keys.get(board) : undefined;

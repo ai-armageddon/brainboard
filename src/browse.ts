@@ -1,11 +1,7 @@
-// The shared browser: a small window over the board where one person looks something up and everyone else
-// watches the same page, live.
-//
-// How it works: each person's window holds its own copy of the page in a sandboxed frame, loaded through
-// /api/browse (see server/browse.ts). The driver's copy reports what they do (scroll, point, click, type, follow
-// a link) and the other copies replay it, so nothing is streamed as video. Watchers lay the page out at the
-// driver's size and scale it to whatever size their own window is, which keeps everyone's layout the same:
-// moving, resizing or going full screen only changes your own view.
+// By default the board shares a destination and each person opens it in a regular tab.
+// An explicitly configured relay can instead mirror a sandboxed page between viewers.
+import { initTabShare } from './tab-share';
+import { browseAddress, httpUrl } from './browser-address';
 import { screenToWorld } from './actions';
 import { hooks } from './render';
 import { S } from './state';
@@ -34,10 +30,12 @@ el.innerHTML = `
       ${icon('globe', 15)}
       <input name="q" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocomplete="off" autocapitalize="off"
         placeholder="Search or type an address" aria-label="Address" />
+      <button type="submit" class="bw-submit" hidden>Open</button>
     </form>
     <button class="cbtn" data-bw="images" aria-label="Search Google Images" data-tip="Search Google Images">${icon('image', 17)}</button>
     <button class="cbtn" data-bw="tab" aria-label="Open page in new tab" data-tip="Open page in new tab">${icon('newTab', 17)}</button>
     <button class="cbtn" data-bw="pin" aria-label="Pin browser to board" aria-pressed="false">${icon('pin', 17)}</button>
+    <button type="button" class="bw-take" data-bw="share-tab" hidden>Share a tab</button>
     <span class="bw-who" hidden></span>
     <button class="bw-take" data-bw="take" hidden>Take control</button>
     <button class="cbtn" data-bw="full" aria-label="Full screen"></button>
@@ -46,10 +44,14 @@ el.innerHTML = `
   <div class="bw-stage">
     <div class="bw-page"></div>
     <div class="bw-shield" hidden></div>
+    <video class="bw-tab-video" aria-label="Live shared browser tab" autoplay muted playsinline hidden></video>
+    <div class="bw-tab-status" role="status"><span></span><button type="button" hidden>Reconnect</button></div>
     <div class="bw-start">
       ${icon('globe', 34)}
       <b>Browse together</b>
-      <p>Enter a website to browse together, or type a search and choose Google Images. To keep a picture, copy the image, click the canvas and paste.</p>
+      <p></p>
+      <a class="bw-open-link" target="_blank" rel="noopener noreferrer" hidden>Open in my browser ↗</a>
+      <button type="button" class="bw-image-alternative" hidden>Search Openverse instead</button>
     </div>
     <i class="bw-loading" hidden></i>
     <div class="bw-note" role="status" hidden><span></span><button type="button"></button></div>
@@ -67,11 +69,15 @@ const stage = q('.bw-stage');
 const page = q('.bw-page');
 const shield = q('.bw-shield');
 const start = q('.bw-start');
+const sharedLink = q<HTMLAnchorElement>('.bw-open-link');
+const submit = q<HTMLButtonElement>('.bw-submit');
+const imageAlternative = q<HTMLButtonElement>('.bw-image-alternative');
 const loadingBar = q('.bw-loading');
 const noteEl = q('.bw-note');
 const address = q<HTMLInputElement>('.bw-address input');
 const who = q('.bw-who');
 const btn = (name: string) => q<HTMLButtonElement>(`[data-bw="${name}"]`);
+const tabShare = initTabShare(q('video.bw-tab-video'), btn('share-tab'), q('.bw-tab-status span'), q('.bw-tab-status button'));
 
 // ---------------------------------------------------------------- who is who
 
@@ -143,7 +149,8 @@ function loadGeo(): Geo {
     const g = JSON.parse(localStorage.getItem(GEO_KEY) ?? 'null') as Geo | null;
     if (g && [g.x, g.y, g.w, g.h].every(Number.isFinite)) return g;
   } catch { /* ignore */ }
-  const w = Math.min(980, innerWidth - 24), h = Math.min(660, innerHeight - 150);
+  const w = Math.min(account.browserRelay ? 980 : 680, innerWidth - 24);
+  const h = Math.min(account.browserRelay ? 660 : 280, innerHeight - 150);
   return { x: (innerWidth - w) / 2, y: Math.max(12, Math.min(68, innerHeight - h - 12)), w, h };
 }
 const saveGeo = () => { try { localStorage.setItem(GEO_KEY, JSON.stringify(geo)); } catch { /* ignore */ } };
@@ -159,7 +166,7 @@ function clampGeo() {
 /** A watcher's window takes the shape of the driver's page, so the page fills it without bars. */
 function fitToDriver() {
   const s = session.browser;
-  if (!s || amDriver() || full || pin) return;
+  if (!account.browserRelay || !s || amDriver() || full || pin) return;
   // What the window adds around the page: its border, and the bar on top.
   const cw = el.offsetWidth - stage.clientWidth, ch = el.offsetHeight - stage.clientHeight;
   const maxH = innerHeight - 24;
@@ -184,6 +191,7 @@ function layout() {
     el.style.cssText = `left:${geo.x}px;top:${geo.y}px;width:${geo.w}px;height:${geo.h}px`;
   }
   const s = session.browser;
+  if (!account.browserRelay) return;
   const sw = stage.clientWidth, sh = stage.clientHeight;
   if (!s || amDriver()) {
     // My page is the real size; everyone else scales to it.
@@ -205,6 +213,8 @@ function show() {
 function hide() {
   if (!open) return;
   open = false;
+  tabShare.reset();
+  tabShare.sync(false);
   el.hidden = true;
   el.classList.remove('frame-focused');
   full = false;
@@ -250,7 +260,7 @@ function unload() {
 }
 
 async function load(s: BrowserState) {
-  if (!session.boardId) return;
+  if (!account.browserRelay || !session.boardId) return;
   pageRequest?.abort();
   const request = new AbortController();
   pageRequest = request;
@@ -374,7 +384,7 @@ function reloadPage() {
 
 function openPageTab() {
   const url = session.browser?.url;
-  if (url && /^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+  if (url && httpUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
 }
 function searchImages() {
   let terms = address.value.trim();
@@ -393,13 +403,33 @@ function render() {
   const edit = canEdit();
   document.getElementById('browse-btn')?.classList.toggle('on', !!s);
 
+  tabShare.sync(open);
   pill.hidden = !(s && !open);
-  if (!pill.hidden) pill.innerHTML = `${icon('globe', 16)}<span></span><b>Watch</b>`;
-  if (!pill.hidden) pill.querySelector('span')!.textContent = `${d ? `${d.name} is browsing` : 'Browser open'} · ${hostOf(s!.url)}`;
+  if (!pill.hidden) pill.innerHTML = `${icon('globe', 16)}<span></span><b>${account.browserRelay || s?.tabShare ? 'Watch' : 'View link'}</b>`;
+  if (!pill.hidden) pill.querySelector('span')!.textContent = account.browserRelay ? `${d ? `${d.name} is browsing` : 'Browser open'} · ${hostOf(s!.url)}` : s!.tabShare ? `Live tab · ${d?.name ?? 'Teammate'}` : `Shared link · ${hostOf(s!.url)}`;
   if (!open) return;
 
-  start.hidden = !!s;
-  shield.hidden = !s || driving;
+  const relay = account.browserRelay;
+  const destination = s && httpUrl(s.url);
+  start.hidden = !!s?.tabShare || (relay && !!s);
+  shield.hidden = !relay || !s || driving;
+  submit.hidden = relay || !edit || (!!s && !driving);
+  btn('back').setAttribute('aria-label', relay ? 'Back' : 'Previous shared link');
+  btn('fwd').setAttribute('aria-label', relay ? 'Forward' : 'Next shared link');
+  btn('reload').hidden = !relay;
+  btn('tab').hidden = !relay;
+  sharedLink.hidden = relay || !destination;
+  const imageTerms = destination && destination.hostname === 'www.google.com' &&
+    destination.pathname === '/search' && destination.searchParams.get('udm') === '2' && destination.searchParams.get('q');
+  imageAlternative.hidden = relay || !driving || !imageTerms;
+  imageAlternative.onclick = imageTerms ? () => void go('https://openverse.org/search/image?q=' + encodeURIComponent(imageTerms)) : null;
+  if (destination && !relay) sharedLink.href = destination.href;
+  else sharedLink.removeAttribute('href');
+  start.querySelector('b')!.textContent = !relay && destination ? destination.hostname : 'Browse together';
+  start.querySelector('p')!.textContent = relay
+    ? 'Enter a website to browse together, or type a search and choose Google Images.'
+    : destination ? (driving ? 'Choose Share a tab to broadcast the tab you select to everyone on this board.' : 'Everyone on this board can open this link in their own tab.')
+    : 'Open a site or search, then choose Share a tab to let the board watch you browse.';
   btn('back').disabled = !driving || !s!.back;
   btn('fwd').disabled = !driving || !s!.fwd;
   btn('reload').disabled = !driving;
@@ -438,10 +468,16 @@ async function go(text: string) {
   const query = text.trim();
   if (!query) return;
   if (!canEdit()) return toast('Only people who can edit can browse here');
-  if (!(await ensureBoard())) return toast('Couldn’t reach the server');
-  if (!(await ensureScreenName('browse'))) return;
-  if (session.browser && !amDriver()) return toast('Take control to browse yourself');
-  browserDo({ a: 'nav', q: query, w: stage.clientWidth, h: stage.clientHeight });
+  if (session.browser && !amDriver()) return toast('Take control to share a different address');
+  const url = browseAddress(query, account.browserSearch);
+  if (!url) return toast('Enter a web address or search terms');
+  // Open during the initiating click or keystroke, before waiting for the board connection.
+  if (!account.browserRelay) window.open(url, '_blank', 'noopener,noreferrer');
+  const board = await ensureBoard();
+  if (!board) return toast('Couldn’t share the address with the board');
+  if (account.browserRelay && !(await ensureScreenName('browse'))) return;
+  if (board !== session.boardId || !canEdit() || (session.browser && !amDriver())) return;
+  browserDo({ a: 'nav', q: url, w: stage.clientWidth, h: stage.clientHeight });
 }
 
 /** Open the browser (the toolbar button and `:browse`). With text, go straight to that address or search. */
@@ -499,13 +535,13 @@ function sync() {
   if (fresh) {
     lastScroll = s.scroll;
     if (!amDriver()) {
-      if (!open) toast(`${driver()?.name ?? 'Someone'} opened a browser. You’re following along`);
+      if (!open) toast(s.tabShare ? `${driver()?.name ?? 'Someone'} is sharing a tab` : account.browserRelay ? `${driver()?.name ?? 'Someone'} opened a browser. You’re following along` : `${driver()?.name ?? 'Someone'} shared a link`);
       show();
       fitToDriver();
     }
     show();
   } else if (!amDriver() && (was.w !== s.w || was.h !== s.h)) fitToDriver();
-  if (open && loaded !== loadId(s)) {
+  if (account.browserRelay && open && loaded !== loadId(s)) {
     lastScroll = s.scroll;
     load(s);
   }
@@ -554,12 +590,12 @@ export function initBrowse() {
   window.addEventListener('focus', syncFrameFocus);
   window.addEventListener('blur', () => setTimeout(syncFrameFocus, 0));
   el.addEventListener('pointerdown', e => {
-    if (e.button === 0 && !(e.target as Element).closest('button, input')) el.focus({ preventScroll: true });
+    if (e.button === 0 && !(e.target as Element).closest('button, input, a')) el.focus({ preventScroll: true });
   }, true);
   el.addEventListener('keydown', e => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     const key = e.key.toLowerCase();
-    if (key === 'r') {
+    if (key === 'r' && account.browserRelay) {
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) reloadPage();
@@ -596,7 +632,7 @@ export function initBrowse() {
     void go(text);
   });
   address.addEventListener('focus', () => { if (!address.readOnly) address.select(); });
-  address.addEventListener('blur', e => { if (e.relatedTarget !== btn('images')) render(); });
+  address.addEventListener('blur', e => { if (e.relatedTarget !== btn('images') && e.relatedTarget !== submit) render(); });
   address.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();

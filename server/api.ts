@@ -28,7 +28,7 @@ import {
 } from './accounts.ts';
 import { authenticationOptions, authenticationVerify, registrationOptions, registrationVerify, relyingParty } from './passkeys.ts';
 import { HOSTED, ICE_SERVERS, PUBLIC_URL } from './config.ts';
-import { BROWSE_ENABLED, handleBrowse } from './browse.ts';
+import { BROWSE_ENABLED, BROWSE_RELAY, SEARCH_URL, handleBrowse } from './browse.ts';
 
 const MAX_BODY = 30 * 1024 * 1024;
 // Allow a full-resolution 40-megapixel PNG including the camera backdrop.
@@ -115,7 +115,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         publicUrl: PUBLIC_URL,
         passkeys: !!relyingParty(req),
         ice: ICE_SERVERS,
-        browser: BROWSE_ENABLED,
+        browser: BROWSE_ENABLED, browserRelay: BROWSE_RELAY, browserSearch: SEARCH_URL,
       }), true;
     }
     if (parts[0] === 'auth') return await handleAuth(req, res, parts.slice(1), method, p), true;

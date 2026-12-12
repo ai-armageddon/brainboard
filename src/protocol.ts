@@ -58,6 +58,12 @@ export type RtcSignal =
   | { kind: 'offer' | 'answer'; sdp: string }
   | { kind: 'ice'; candidate: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null } };
 
+export interface TabSignal {
+  share: string;
+  connection: string;
+  data: RtcSignal | { kind: 'bye' };
+}
+
 export const DOT_STYLES = ['standard', 'glow', 'subtle'] as const;
 export type DotStyle = typeof DOT_STYLES[number];
 export type DotPolicy = 'on' | 'off' | 'disabled';
@@ -88,6 +94,8 @@ export interface BrowserState {
   n: number;
   /** who is browsing; null once they have left and nobody has taken over */
   driver: string | null;
+  /** Ephemeral id of the tab the driver is currently broadcasting. */
+  tabShare?: string;
   /** the driver's page size in CSS pixels. Watchers lay the page out at this size and scale it to fit their window. */
   w: number;
   h: number;
@@ -114,6 +122,7 @@ export type BrowserEvent =
 
 export type BrowserAction =
   /** go to an address or search for something. Opens the browser when it isn't open. */
+  | { a: 'share-tab' | 'stop-tab'; share: string }
   | { a: 'nav'; q: string; w?: number; h?: number }
   | { a: 'back' | 'fwd' | 'reload' | 'take' | 'close' }
   /** the page ended up at another address (a redirect, or the site changed it) */
@@ -164,6 +173,7 @@ export type ClientMsg =
   | { t: 'settings'; s: Partial<BoardSettings> }
   | { t: 'kick'; id: string }
   | { t: 'voice'; on: boolean; muted: boolean }
+  | ({ t: 'tab-rtc'; to: string } & TabSignal)
   | { t: 'rtc'; to: string; data: RtcSignal }
   /** owner or presenter: mute someone ('*' = everyone else) */
   | { t: 'mute'; id: string }
@@ -197,6 +207,7 @@ export type ServerMsg =
   | { t: 'settings'; s: BoardSettings }
   | { t: 'role'; role: Role }
   | { t: 'error'; msg: string }
+  | ({ t: 'tab-rtc'; from: string } & TabSignal)
   | { t: 'rtc'; from: string; data: RtcSignal }
   | { t: 'muted'; by: string }
   | { t: 'ink'; from: string; ink: Ink }

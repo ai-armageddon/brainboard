@@ -18,7 +18,7 @@ import {
   MAX_VIEWS, cleanBrowserEvent, cleanView, type BoardSettings, type BrowserAction, type BrowserState, type ClientMsg, type LivePerson,
   type CreditChange, type ItemCredit, type Op, type PeerInfo, type Presence, type Role, type ServerMsg,
 } from '../src/protocol.ts';
-import { BROWSE_ENABLED, browseKey, endBrowse, resolveAddress } from './browse.ts';
+import { BROWSE_ENABLED, BROWSE_RELAY, browseKey, endBrowse, resolveAddress } from './browse.ts';
 import { COLORS, type Item } from '../src/types.ts';
 
 interface Client {
@@ -233,6 +233,8 @@ function checkBrowserDriver(room: Room) {
   if (!b?.state.driver) return;
   const driver = [...room.clients].find((o) => o.id === b.state.driver);
   if (driver && roleOf(room, driver) !== 'viewer') return;
+  if (!b.pages.length) { closeBrowser(room); return; }
+  delete b.state.tabShare;
   b.state.driver = null;
   announceBrowser(room);
 }
@@ -246,11 +248,29 @@ function browserAction(room: Room, c: Client, d: BrowserAction) {
   const show = (at: number) => {
     if (!b || at < 0 || at >= b.pages.length) return;
     b.at = at;
-    const { scroll: _, ...rest } = b.state;
+    const { scroll: _, tabShare: _share, ...rest } = b.state;
     b.state = { ...rest, url: b.pages[at], n: b.state.n + 1, back: at > 0, fwd: at < b.pages.length - 1 };
     announceBrowser(room);
   };
   switch (d.a) {
+    case 'share-tab': {
+      if (!BROWSE_ENABLED || BROWSE_RELAY || !editor || (b && !driving) ||
+          typeof d.share !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(d.share)) return;
+      if (b) b.state.tabShare = d.share;
+      else room.browser = {
+        pages: [], at: -1,
+        state: { key: browseKey(room.id), url: '', n: 0, driver: c.id, tabShare: d.share, w: 1024, h: 640, back: false, fwd: false },
+      };
+      announceBrowser(room);
+      return;
+    }
+    case 'stop-tab':
+      if (driving && b.state.tabShare === d.share) {
+        delete b.state.tabShare;
+        if (!b.pages.length) closeBrowser(room);
+        else announceBrowser(room);
+      }
+      return;
     case 'nav': {
       if (!BROWSE_ENABLED || !editor || (b && !driving)) return;
       const url = resolveAddress(d.q);
@@ -290,6 +310,7 @@ function browserAction(room: Room, c: Client, d: BrowserAction) {
     }
     case 'take': {
       if (!b || !editor || driving) return;
+      delete b.state.tabShare;
       b.state.driver = c.id;
       announceBrowser(room);
       return;
@@ -433,6 +454,21 @@ async function handle(room: Room, c: Client, raw: string) {
       c.selfMuted = !m.on || !!m.muted;
       broadcast(room, { t: 'peer', peer: info(room, c, false) });
       if (c.voice && !m.muted && !canSpeak(room, c)) send(c, { t: 'muted', by: 'stage' });
+      return;
+    }
+    case 'tab-rtc': {
+      const state = room.browser?.state;
+      if (!state?.tabShare || state.tabShare !== m.share || !state.driver ||
+          typeof m.connection !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(m.connection) ||
+          (c.id !== state.driver && m.to !== state.driver) || m.to === c.id) return;
+      const data = m.data;
+      if (!data || !['offer', 'answer', 'ice', 'bye'].includes(data.kind)) return;
+      if (data.kind === 'offer' || data.kind === 'answer') {
+        if ((data.kind === 'answer') !== (c.id === state.driver) || typeof data.sdp !== 'string' || data.sdp.length > 64000) return;
+      } else if (data.kind === 'ice' && (typeof data.candidate?.candidate !== 'string' || data.candidate.candidate.length > 2000)) return;
+      for (const peer of room.clients) if (peer.id === m.to) send(peer, {
+        t: 'tab-rtc', from: c.id, share: m.share, connection: m.connection, data,
+      });
       return;
     }
     case 'rtc': {

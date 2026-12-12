@@ -1,8 +1,9 @@
+import { DEFAULT_BROWSER_SEARCH } from './browser-address';
 // Server connection: REST helpers + the live socket (item sync, presence, collaboration).
 import { S, getItem, noteLocalChange, pruneSelection, requestRender, resetHistory, setCollector, setSyncScheduler } from './state';
 import type { Item } from './types';
 import type {
-  ItemCredit, FriendBoard, FriendProfile, BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal,
+  ItemCredit, FriendBoard, FriendProfile, BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal, TabSignal,
   ServerMsg,
 } from './protocol';
 import { validPicture } from './profile-picture';
@@ -75,6 +76,8 @@ export const account = {
   ice: [] as RTCIceServer[],
   /** the server offers the shared browser */
   browser: true,
+  browserRelay: false,
+  browserSearch: DEFAULT_BROWSER_SEARCH,
 };
 
 export const canEdit = () => session.role !== 'viewer';
@@ -145,7 +148,7 @@ export const api = {
   revokeInvite: (id: string, token: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}/invites/${token}`),
   net: () => j<{ lan: boolean; lanUrls: string[]; hosted: boolean; publicUrl: string | null }>('GET', '/api/net'),
   me: (board: string) => j<{ role: Role; saved?: boolean; ownerId?: string | null; name?: string | null; from?: string | null; board?: string | null }>('GET', `/api/me?board=${encodeURIComponent(board)}`),
-  session: () => j<{ user: Account | null; local: boolean; hosted: boolean; publicUrl: string | null; passkeys: boolean; ice: RTCIceServer[]; browser?: boolean }>('GET', '/api/session'),
+  session: () => j<{ user: Account | null; local: boolean; hosted: boolean; publicUrl: string | null; passkeys: boolean; ice: RTCIceServer[]; browser?: boolean; browserRelay?: boolean; browserSearch?: string }>('GET', '/api/session'),
   auth: <T = { user: Account; claimed: number }>(path: string, body?: unknown, method = 'POST') => j<T>(method, `/api/auth/${path}`, body ?? {}),
   /** Upload an image; `onProgress` hears the share sent so far (0–1). XHR, because fetch can't report upload progress. */
   uploadImage(blob: Blob, id?: string, onProgress?: (fraction: number) => void): Promise<string> {
@@ -399,6 +402,7 @@ function handle(m: ServerMsg) {
       return;
     }
     case 'error': emit('notice', m.msg); return;
+    case 'tab-rtc': emit('tab-rtc', m); return;
     case 'rtc': emit('rtc', { from: m.from, data: m.data }); return;
     case 'browser': session.browser = m.s; emit('browser'); return;
     case 'bev': emit('bev', { n: m.n, e: m.e }); return;
@@ -515,6 +519,7 @@ function sendPresence(force: boolean) {
 
 export const present = (on: boolean) => sendMsg({ t: 'present', on });
 export const sendVoice = (on: boolean, muted: boolean) => sendMsg({ t: 'voice', on, muted });
+export const sendTabSignal = (to: string, signal: TabSignal) => sendMsg({ t: 'tab-rtc', to, ...signal });
 export const sendRtc = (to: string, data: RtcSignal) => sendMsg({ t: 'rtc', to, data });
 export const sendInk = (ink: Ink) => sendMsg({ t: 'ink', ink });
 export const browserDo = (action: BrowserAction) => sendMsg({ t: 'browser', do: action });
