@@ -35,7 +35,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5317. A short tour walks you through the basics the first time, and you can replay it from the menu with **Quick tour**. Choose **Tour what’s new** in the menu or release notes for an animated walkthrough of the latest tools. Pause it, step through with the arrow keys, or press Escape to return to the board.
+Open http://localhost:5317. Choose **Quick tour** on the blank board or in the board menu for a walkthrough of the basics. Choose **Tour what’s new** in the menu or release notes for an animated walkthrough of the latest tools. Pause it, step through with the arrow keys, or press Escape to return to the board.
 
 For a throwaway canvas, choose **New scratch board** in the board menu or **Scratch board** in All boards. You can also visit `/?scratch` directly. Your work lives in that tab, including pictures and imported PDF pages. Closing or reloading the tab clears it. Choose **Save board** or press `⌘S` (`Ctrl+S` on Windows/Linux) to name it and start autosaving as a regular board. Sharing, screenshots and exports require saving first.
 
@@ -202,9 +202,9 @@ Try asking: *"Read my Q3 launch plan board and add the next steps as a flow char
 
 ## Empty boards
 
-New boards open with a small animated scene instead of a blank page. It stops as soon as you add something, and holds still if your system asks for reduced motion.
+Double-click the canvas to write, or double-tap on a touchscreen. Choose **Sticky note**, **Draw**, or **Import** to get started, or open a recent board below the illustration. The illustration respects your reduced motion setting and clears when you pick a tool or add content.
 
-![An empty board showing an animated preview of collaborators moving photos and typing](docs/screenshots/empty.png)
+![Brainboard’s blank canvas with shortcuts to add a sticky note, draw, import a file, or take a tour](docs/screenshots/empty.png)
 
 ## Deploy
 
@@ -239,7 +239,7 @@ Passkeys only work on the real domain (and on `localhost` in development), not o
 
 ### Release notes
 
-Returning visitors see the latest release notes once per version in each browser. First-time visitors get the introductory tour. Click the version by the zoom controls, or **What’s new** in the board menu, for recent changes. The full changelog opens in a separate tab. The board and the standalone changelog page both read `src/releases.json`, newest release first. When preparing a release, add its notes there and update the package version and lockfile together. Its optional `tour` steps supply the captions, preview scenes and controls highlighted by **Tour what’s new**.
+Returning visitors see the latest release notes once per version in each browser. The introductory tour opens automatically for first-time visitors who follow a link to a board with content. Click the version by the zoom controls, or **What’s new** in the board menu, for recent changes. The full changelog opens in a separate tab. The board and the standalone changelog page both read `src/releases.json`, newest release first. When preparing a release, add its notes there and update the package version and lockfile together. Its optional `tour` steps supply the captions, preview scenes and controls highlighted by **Tour what’s new**.
 
 The changelog page also lists every change, from `changelog/history.json`. Only that page loads it, so the board stays light. Add a release there with its date and its changes grouped by area, one short sentence each. Releases older than the notes in `src/releases.json` carry their own `title` and `highlights`. The page stays short as the history grows: the newest release opens on its highlights, older ones are a single row until opened, and the area buttons and filter box narrow it to the matching lines. A link ending in `#v0.3.0` opens that release.
 

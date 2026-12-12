@@ -15,8 +15,9 @@ import {
 import { clamp } from './geometry';
 import { account, api, events, saveProfile, session } from './net';
 import { ensureBoard, openBoard, openDraft, saveCamera, showBoardInUrl } from './boards';
-import { dismissWelcomeBoards, loadBoards, openHome } from './home';
+import { dismissWelcomeBoards, loadBoards, openHome, renderRecentBoards } from './home';
 import { paintLogos } from './brand';
+import { introArt } from './intro';
 import { userMovedCamera } from './collab';
 import { keyLabel, localizeKeys } from './keys';
 import { uploadsPending } from './uploading';
@@ -302,6 +303,7 @@ export function getTheme(): Theme {
 export function applyTheme(t: Theme) {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.dataset.theme = t;
+  if (!$('welcome-boards').hidden) renderRecentBoards();
   $('theme-label').textContent = t[0].toUpperCase() + t.slice(1);
   try { localStorage.setItem('bb-theme', t); } catch { /* ignore */ }
 }
@@ -325,6 +327,13 @@ export function buildUI() {
   document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
     el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon!));
   });
+
+  hint.querySelector('.hint-art')!.innerHTML = introArt();
+  $('hint-note').addEventListener('click', () => setTool('note'));
+  $('hint-draw').addEventListener('click', () => setTool('pen'));
+  // Keep recent boards in place if the file picker is cancelled.
+  $('hint-import').addEventListener('click', () => fileImages.click());
+  $('hint-tour').addEventListener('click', () => startTour());
 
   $('toolbar').addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button');
@@ -506,7 +515,7 @@ export function buildUI() {
   hooks.afterRender = () => {
     updateCtxBar();
     const empty = S.items.length === 0 && !uploadsPending();
-    hint.classList.toggle('show', empty);
+    hint.classList.toggle('show', empty && S.tool === 'select');
     if (!empty) dismissWelcomeBoards();
     ($('undo-btn') as HTMLButtonElement).disabled = !canUndo();
     ($('redo-btn') as HTMLButtonElement).disabled = !canRedo();

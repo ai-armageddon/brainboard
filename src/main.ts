@@ -7,7 +7,7 @@ import { setInviter } from './friends';
 import { initAccount } from './account';
 import { initVoice } from './voice';
 import { startFirstTour, tourSeen } from './tour';
-import { loadPrefs, requestRender } from './state';
+import { S, loadPrefs, requestRender } from './state';
 import { applyCamera, render } from './render';
 import { buildUI, showOverlay, updateToolUI } from './ui';
 import { initInput } from './input';
@@ -47,8 +47,6 @@ async function migrateFromBrowser(): Promise<boolean> {
   }
 }
 
-let tourStarted = false;
-
 async function main() {
   loadPrefs();
   paintLogos();
@@ -71,15 +69,16 @@ async function main() {
   render();
   document.body.classList.add('ready');
 
-  events.addEventListener('welcome', () => { if (!session.scratch) queueMicrotask(showReleaseOnUpgrade); }, { once: true });
+  events.addEventListener('welcome', () => {
+    if (session.scratch) return;
+    queueMicrotask(showReleaseOnUpgrade);
+    // Empty boards offer the tour inline. Only auto-start on a direct visit to a populated board.
+    if (S.items.length && !tourSeen()) setTimeout(startFirstTour, 900);
+  }, { once: true });
   events.addEventListener('welcome', (e) => {
     if ((e as CustomEvent<boolean>).detail && session.boardId) restoreCamera(session.boardId);
     document.body.classList.add('loaded');
     requestRender();
-    if (!session.scratch && !tourSeen() && !tourStarted) {
-      tourStarted = true;
-      setTimeout(startFirstTour, 900);
-    }
   });
 
   const params = new URLSearchParams(location.search);

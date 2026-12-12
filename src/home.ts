@@ -101,8 +101,8 @@ function recentRows(recent: Entry[]) {
   }).join('');
 }
 
-function previewCard(e: Entry) {
-  const query = new URLSearchParams({ format: 'png', max: '360', bg: '0' });
+function previewCard(e: Entry, theme: string) {
+  const query = new URLSearchParams({ theme, format: 'png', max: '360', bg: '0' });
   if (e.kind === 'shared') query.set('invite', e.b.token);
   const src = `/api/boards/${encodeURIComponent(e.b.id)}/export?${query}`;
   const names = e.kind === 'own' ? e.b.sharedWith ?? [] : e.b.from ? [e.b.from] : [];
@@ -128,7 +128,7 @@ function previewCard(e: Entry) {
   </button>`;
 }
 
-function renderRecentBoards() {
+export function renderRecentBoards() {
   const recent = recentBoards(entries(), 3);
   if (!session.invite && !$('menu').hidden) {
     $('board-list').innerHTML = recentRows(recent);
@@ -136,7 +136,10 @@ function renderRecentBoards() {
   }
   const welcome = $('welcome-boards');
   welcome.hidden = welcomeDismissed || session.scratch || !session.draft || !recent.length;
-  if (!welcome.hidden) welcome.querySelector('.preview-grid')!.innerHTML = recent.map(previewCard).join('');
+  if (!welcome.hidden) {
+    const theme = getComputedStyle(document.documentElement).colorScheme;
+    welcome.querySelector('.preview-grid')!.innerHTML = recent.map(e => previewCard(e, theme)).join('');
+  }
 }
 
 function render() {
@@ -218,6 +221,9 @@ export function closeHome() {
 export function initHome() {
   const el = $('home');
   initFriends();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (!document.documentElement.dataset.theme && !$('welcome-boards').hidden) renderRecentBoards();
+  });
   events.addEventListener('peers', () => {
     if (!el.hidden) render();
     if (!$('menu').hidden) renderRecentBoards();

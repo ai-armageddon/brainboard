@@ -38,6 +38,7 @@ export const isVimMode = () => vimMode;
 export function setVimMode(on: boolean) {
   vimMode = on;
   try { localStorage.setItem('bb-vim', on ? '1' : '0'); } catch { /* ignore */ }
+  document.querySelector<HTMLElement>('.hint-actions')!.classList.toggle('vim', on);
   $('vim-label').textContent = on ? 'On' : 'Off';
   document.querySelectorAll<HTMLElement>('#toolbar [data-tip]').forEach((b) => {
     b.dataset.tipNormal ??= b.dataset.tip;
