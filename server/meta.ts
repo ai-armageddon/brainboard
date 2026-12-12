@@ -1,44 +1,129 @@
-// Link previews for shared boards. Board links keep the board id after "#", which browsers never send, so a
-// preview bot (Slack, iMessage, Discord, X…) only sees "/?invite=<token>". When that token is a live invite,
-// the page it gets carries the board's name instead of the generic Brainboard title.
-// Only invite links get this: having the link already grants access, so the name isn't a leak.
-import { readBoard } from './store.ts';
-import { findInvite, tokenBoards } from './sharing.ts';
+// A board ID after # never reaches the server. Only a live invite can select a board's preview.
+import { createHash } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
+import { cleanName, getUser } from './accounts.ts';
+import { imageSize, isValidId, readBoard } from './store.ts';
+import { findInvite, getSharing, tokenBoards, type Invite, type Sharing } from './sharing.ts';
+import { DEFAULT_PREVIEW, type LinkPreview } from '../src/link-preview.ts';
+import { JPEG_PREFIX } from '../src/profile-picture.ts';
+import { acceptsPicture } from './profile-picture.ts';
+import type { Card } from './preview-image.ts';
+import { PROD_URL } from './config.ts';
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+const hash = (value: string) => createHash('sha256').update(value).digest('base64url');
 
-/** Replace the content of <meta name|property="key">. Leaves the page alone if the tag isn't there. */
-function setMeta(html: string, key: string, value: string) {
-  return html.replace(new RegExp(`(<meta (?:name|property)="${key}" content=")[^"]*(")`), (_, before, after) => before + value + after);
+function validCover(data: string) {
+  if (!data) return true;
+  const max = 200 * 1024;
+  if (data.length > JPEG_PREFIX.length + 4 * Math.ceil(max / 3) || !data.startsWith(JPEG_PREFIX + '/9j/')) return false;
+  const bytes = Buffer.from(data.slice(JPEG_PREFIX.length), 'base64');
+  if (bytes.length > max || bytes.at(-2) !== 255 || bytes.at(-1) !== 217) return false;
+  const size = imageSize(bytes);
+  return size && size.w > 0 && size.w <= 1000 && size.h > 0 && size.h <= 400;
 }
 
-/**
- * The app page, with title, description, Open Graph and X tags for the board an invite link opens.
- * `origin` is the public address links should use, e.g. https://brainboard.ink.
- */
+export function previewInput(input: Partial<LinkPreview> & { from?: string; picture?: string }, sharing: Sharing) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const { title, description, theme, author, cover } = { ...DEFAULT_PREVIEW, ...input };
+  if (typeof title !== 'string' || title.length > 80 || typeof description !== 'string' || description.length > 200 ||
+      (theme !== 'light' && theme !== 'dark') || !['name', 'photo', 'none'].includes(author) ||
+      typeof cover !== 'string' || !validCover(cover)) return null;
+  const preview: LinkPreview = { title: clean(title), description: clean(description), theme, author, cover };
+  // Account names and photos come only from that owner's profile. Anonymous owners
+  // have no server profile, so keep the display name and (on opt-in) the supplied JPEG or preset.
+  let previewAuthor: Sharing['previewAuthor'];
+  if (author !== 'none' && !sharing.owner?.startsWith('user:')) {
+    const picture = author === 'photo' ? input.picture : undefined;
+    if (picture !== undefined && !acceptsPicture(picture)) return null;
+    previewAuthor = { name: cleanName(input.from), picture };
+  }
+  return { preview, previewAuthor };
+}
+
+export function boardCard(boardName: string, sharing: Sharing, invite?: Invite): Card {
+  const prefs = sharing.preview ?? DEFAULT_PREVIEW;
+  const owner = sharing.owner?.startsWith('user:') ? getUser(sharing.owner.slice(5)) : sharing.previewAuthor;
+  const name = prefs.author === 'none' ? '' : owner?.name || invite?.from || '';
+  return {
+    title: prefs.title || clean(boardName) || 'Untitled board',
+    dark: prefs.theme === 'dark', cover: prefs.cover, name,
+    picture: name && prefs.author === 'photo' ? owner?.picture ?? '' : '',
+  };
+}
+
+// A separate, image-only capability. It cannot be used as an invite. Scope it
+// to this board and expire old URLs when the card or the live invite changes.
+const imageKey = (id: string, token: string) => hash('preview-v1/' + id + '/' + token);
+const revision = (card: Card) => hash(JSON.stringify(card)).slice(0, 20);
+const images = new Map<string, Promise<Buffer>>();
+
+export async function sendCard(res: ServerResponse, card: Card, head = false, cacheKey?: string) {
+  const { previewImage } = await import('./preview-image.ts');
+  let png = cacheKey && images.get(cacheKey);
+  if (!png) {
+    png = previewImage(card);
+    if (cacheKey) {
+      if (images.size >= 24) images.delete(images.keys().next().value!);
+      images.set(cacheKey, png);
+      png.catch(() => images.delete(cacheKey));
+    }
+  }
+  const bytes = await png;
+  res.writeHead(200, {
+    'content-type': 'image/png', 'content-length': bytes.length,
+    'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow',
+  });
+  res.end(head ? undefined : bytes);
+}
+
+export async function sendInviteImage(res: ServerResponse, id: string, file: string, head: boolean) {
+  const match = /^([\w-]{43})\.([\w-]{20})\.png$/.exec(file);
+  if (match && isValidId(id)) {
+    const sharing = await getSharing(id);
+    const invites = sharing.publicInvite ? [sharing.publicInvite, ...sharing.invites] : sharing.invites;
+    const invite = invites.find(i => imageKey(id, i.token) === match[1]);
+    const board = invite && await readBoard(id);
+    if (board) {
+      const card = boardCard(board.name, sharing, invite);
+      if (revision(card) === match[2]) return sendCard(res, card, head, match[2]);
+    }
+  }
+  res.writeHead(404, { 'cache-control': 'no-store' }).end();
+}
+
+function setMeta(html: string, key: string, value: string) {
+  return html.replace(new RegExp(`(<meta (?:name|property)="${key}" content=")[^"]*(")`), (_, before, after) => before + esc(value) + after);
+}
+
 export async function shareMeta(html: string, requestUrl: string, origin: string): Promise<string> {
-  const url = new URL(requestUrl, origin);
-  const token = url.searchParams.get('invite');
+  const token = new URL(requestUrl, origin).searchParams.get('invite');
+  // Use the configured origin for self-hosted sites and local development as well.
+  if (origin !== PROD_URL) {
+    html = html.replace(/<head>[\s\S]*?<\/head>/, head => head.replaceAll(PROD_URL + '/', () => esc(origin) + '/'));
+  }
   if (!token || token.length > 200) return html;
   const [hit] = await tokenBoards(token);
   if (!hit) return html;
-  const [board, invite] = await Promise.all([readBoard(hit.boardId), findInvite(hit.boardId, token)]);
+  const id = hit.boardId;
+  const [board, invite, sharing] = await Promise.all([readBoard(id), findInvite(id, token), getSharing(id)]);
   if (!board || !invite) return html;
-
-  const name = clip(board.name.trim() || 'Untitled board', 70);
-  const what = invite.role === 'editor' ? 'work on' : 'see';
-  const who = invite.from?.trim() ? `${clip(invite.from.trim(), 40)} invited you to ${what}` : `You're invited to ${what}`;
-  const title = esc(`${name} · Brainboard`);
-  const desc = esc(`${who} “${name}” on Brainboard, the infinite whiteboard for notes, sketches and flow charts.`);
-  const link = esc(`${origin}/?invite=${encodeURIComponent(token)}`);
-
-  let out = html.replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`);
-  for (const [k, v] of [
+  const card = boardCard(board.name, sharing, invite);
+  const title = `${card.title} · Brainboard`;
+  const action = invite.role === 'editor' ? 'edit' : 'view';
+  const who = card.name ? `${card.name} invited you` : 'You’re invited';
+  const desc = sharing.preview?.description || `${who} to ${action} “${card.title}” on Brainboard.`;
+  const link = `${origin}/?invite=${encodeURIComponent(token)}#${id}`;
+  const image = `${origin}/api/og/${id}/${imageKey(id, token)}.${revision(card)}.png`;
+  const alt = card.name ? `${title}, shared by ${card.name}` : title;
+  let out = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
+  for (const [key, value] of [
     ['description', desc], ['og:title', title], ['og:description', desc], ['og:url', link],
-    ['twitter:title', title], ['twitter:description', desc],
-    // A private board: fine to preview in a chat, not something for search engines to index.
-    ['robots', 'noindex, nofollow'],
-  ] as const) out = setMeta(out, k, v);
-  return out.replace(/<link rel="canonical" href="[^"]*" \/>/, () => `<link rel="canonical" href="${link}" />`);
+    ['twitter:title', title], ['twitter:description', desc], ['og:image', image], ['twitter:image', image],
+    ['og:image:alt', alt], ['twitter:image:alt', alt], ['referrer', 'no-referrer'], ['robots', 'noindex, nofollow'],
+  ]) out = setMeta(out, key, value);
+  // Keep the homepage's public software listing off private invitations.
+  return out.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+    .replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, () => `<link rel="canonical" href="${esc(link)}" />`);
 }

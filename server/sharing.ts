@@ -3,6 +3,7 @@ import { promises as fs, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { FriendBoard } from '../src/protocol.ts';
+import type { LinkPreview } from '../src/link-preview.ts';
 import { DATA_DIR, isValidId, readBoard } from './store.ts';
 import { DEFAULT_SETTINGS, DOT_STYLES, type BoardSettings } from '../src/protocol.ts';
 
@@ -29,6 +30,9 @@ export interface Sharing {
   /** "user:<id>" or "anon:<id>"; missing for boards that belong to this machine (older boards, MCP-made boards) */
   owner?: string;
   publicInvite?: Invite;
+  /** Owner-only settings. Never broadcast these or the photo through room settings. */
+  preview?: LinkPreview;
+  previewAuthor?: { name: string; picture?: string };
   invites: Invite[];
   settings: BoardSettings;
 }
@@ -47,7 +51,10 @@ export async function getSharing(boardId: string): Promise<Sharing> {
   let s: Sharing = { invites: [], settings: { ...DEFAULT_SETTINGS } };
   try {
     const raw = JSON.parse(await fs.readFile(file(boardId), 'utf8')) as Partial<Sharing>;
-    s = { owner: raw.owner, publicInvite: raw.publicInvite, invites: raw.invites ?? [], settings: mergeSettings(DEFAULT_SETTINGS, raw.settings ?? {}) };
+    s = {
+      owner: raw.owner, publicInvite: raw.publicInvite, preview: raw.preview, previewAuthor: raw.previewAuthor,
+      invites: raw.invites ?? [], settings: mergeSettings(DEFAULT_SETTINGS, raw.settings ?? {}),
+    };
   } catch { /* none yet */ }
   const loaded = cache.get(boardId);
   if (loaded) return loaded;
@@ -65,6 +72,13 @@ async function save(boardId: string, s: Sharing) {
   });
   writes.set(boardId, write);
   try { await write; } finally { if (writes.get(boardId) === write) writes.delete(boardId); }
+}
+
+export async function setLinkPreview(boardId: string, preview: LinkPreview, author: Sharing['previewAuthor']) {
+  const s = await getSharing(boardId);
+  s.preview = preview;
+  s.previewAuthor = author;
+  await save(boardId, s);
 }
 
 export async function setBoardPublic(boardId: string, enabled: boolean) {

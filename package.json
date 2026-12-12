@@ -21,6 +21,7 @@
     "dev": "vite",
     "browser": "node tools/local-browser.ts",
     "test:browser": "node tools/test-browser.mjs",
+    "test:preview": "node --test tools/test-link-preview.mjs",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "vite build && node server/main.ts",
     "share": "vite build && node server/main.ts --share",

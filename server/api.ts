@@ -2,6 +2,8 @@
 import { acceptFriend, friendProfile, friendStatus, listFriends, removeFriend, requestFriend } from './friends.ts';
 import { searchBoards } from './search.ts';
 import { acceptsPicture } from './profile-picture.ts';
+import { DEFAULT_PREVIEW } from '../src/link-preview.ts';
+import { boardCard, previewInput, sendCard, sendInviteImage } from './meta.ts';
 import os from 'node:os';
 import { promises as fs } from 'node:fs';
 import { sendVideo } from './video.ts';
@@ -14,7 +16,7 @@ import {
   principal, sessionCookie, userKey, type Principal,
 } from './auth.ts';
 import {
-  createInvite, findInvite, friendBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, sharedWith, tokenBoards, transferMemberships,
+  createInvite, findInvite, friendBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, setLinkPreview, sharedWith, tokenBoards, transferMemberships,
   transferOwnership, updateInvite, type Invite, type InviteRole,
 } from './sharing.ts';
 import { liveBoard, liveBoardPresence, onlineByInvite, refreshAccess } from './realtime.ts';
@@ -101,6 +103,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
 
   try {
+    // A preview bot fetches this PNG without an account, cookies or a board connection.
+    if (parts[0] === 'og' && parts.length === 3 && (method === 'GET' || method === 'HEAD')) {
+      await sendInviteImage(res, parts[1], parts[2], method === 'HEAD');
+      return true;
+    }
     // The shared browser's pages. Checked by the board's browser key, not by cookies: the frame they load in
     // has no origin, so it has no identity here (and is given none).
     if (parts[0] === 'browse' && method === 'GET') return await handleBrowse(req, res, url), true;
@@ -416,10 +423,27 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         return send(res, 200, { publicToken }), true;
       }
       if (parts[2] === 'share') {
-        if (method === 'GET') {
+        if (parts[3] === 'preview' && parts.length === 4 && (method === 'POST' || method === 'PUT')) {
+          const board = await readBoard(id);
+          if (!board) return send(res, 404, { error: 'Board not found.' }), true;
+          const sharing = await getSharing(id);
+          const input = previewInput(await readJson(req), sharing);
+          if (!input) return send(res, 400, { error: 'Invalid link preview settings.' }), true;
+          if (method === 'POST') {
+            await sendCard(res, boardCard(board.name, { ...sharing, ...input }));
+            return true;
+          }
+          await setLinkPreview(id, input.preview, input.previewAuthor);
+          return send(res, 200, { preview: input.preview }), true;
+        }
+        if (!parts[3] && method === 'GET') {
           const s = await getSharing(id);
           const online = await onlineByInvite(id);
-          return send(res, 200, { canPublish: !!p.user && s.owner === userKey(p.user.id), publicToken: s.publicInvite?.token ?? null, invites: s.invites.map((i) => ({ ...publicInvite(i), online: online[i.token] ?? [] })), settings: s.settings }), true;
+          return send(res, 200, {
+            canPublish: !!p.user && s.owner === userKey(p.user.id), publicToken: s.publicInvite?.token ?? null,
+            invites: s.invites.map(i => ({ ...publicInvite(i), online: online[i.token] ?? [] })),
+            settings: s.settings, preview: s.preview ?? DEFAULT_PREVIEW,
+          }), true;
         }
       } else if (parts[2] === 'invites') {
         const token = parts[3];

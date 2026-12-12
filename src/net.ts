@@ -2,6 +2,7 @@ import { DEFAULT_BROWSER_SEARCH } from './browser-address';
 // Server connection: REST helpers + the live socket (item sync, presence, collaboration).
 import { S, getItem, noteLocalChange, pruneSelection, requestRender, resetHistory, setCollector, setSyncScheduler } from './state';
 import type { Item } from './types';
+import type { LinkPreview } from './link-preview';
 import type {
   ItemCredit, FriendBoard, FriendProfile, BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal, TabSignal,
   ServerMsg,
@@ -129,6 +130,13 @@ async function j<T>(method: string, url: string, body?: unknown, signal?: AbortS
   return res.json() as Promise<T>;
 }
 
+function previewData(preview: LinkPreview) {
+  return {
+    ...preview, from: session.profile.name,
+    ...(preview.author === 'photo' ? { picture: session.profile.picture } : {}),
+  };
+}
+
 export const api = {
   boards: () => j<BoardMeta[]>('GET', '/api/boards'),
   searchBoards: (query: string, signal: AbortSignal) =>
@@ -137,7 +145,16 @@ export const api = {
   createBoard: (name: string, items?: Item[]) => j<BoardMeta>('POST', '/api/boards', { name, items, contributor: { name: session.profile.name, color: session.profile.color } }),
   renameBoard: (id: string, name: string) => j<BoardMeta>('PATCH', `/api/boards/${id}`, { name }),
   deleteBoard: (id: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}`),
-  sharing: (id: string) => j<{ invites: Invite[]; settings: BoardSettings; canPublish: boolean; publicToken: string | null }>('GET', `/api/boards/${id}/share`),
+  sharing: (id: string) => j<{ invites: Invite[]; settings: BoardSettings; preview: LinkPreview; canPublish: boolean; publicToken: string | null }>('GET', `/api/boards/${id}/share`),
+  saveLinkPreview: (id: string, preview: LinkPreview) =>
+    j<{ preview: LinkPreview }>('PUT', `/api/boards/${id}/share/preview`, previewData(preview)),
+  async renderLinkPreview(id: string, preview: LinkPreview, signal: AbortSignal) {
+    const res = await fetch(`/api/boards/${id}/share/preview`, {
+      method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(previewData(preview)),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Couldn’t render the link preview.');
+    return res.blob();
+  },
   createInvite: (id: string, role: 'editor' | 'viewer', label = '', email = '', friendId?: string) =>
     j<Invite & { account?: { name: string } | null }>('POST', `/api/boards/${id}/invites`, { role, label, email, friendId, from: session.profile.name }),
   friends: () => j<FriendProfile[]>('GET', '/api/friends'),

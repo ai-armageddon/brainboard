@@ -11,6 +11,7 @@ import {
 } from './net';
 import { addPasskey, ensureScreenName, openAuth, signOut } from './account';
 import { ensureBoard } from './boards';
+import { createSharePreview } from './share-preview';
 import { canModerate, decorateVoice, mute } from './voice';
 import { directorRunning, getFollowMode, observe, setFollowMode, startDirector, stopDirector, type FollowMode } from './director';
 import { animateCam, setTool, stopEditing } from './actions';
@@ -289,13 +290,20 @@ function refreshShareDotSettings() {
 
 const linkBaseKey = 'bb-link-base';
 let linkBase = '';
+let preview: ReturnType<typeof createSharePreview> | undefined;
+
+function closeShare() {
+  $('share').hidden = true;
+  preview?.dispose();
+  preview = undefined;
+}
 
 const inviteUrl = (inv: Invite) => `${linkBase.replace(/\/+$/, '')}/?invite=${encodeURIComponent(inv.token)}#${session.boardId}`;
 
 async function openShare() {
   const boardId = await ensureBoard();
   if (!boardId) return;
-  if (!(await ensureScreenName('share'))) return;
+  if (!(await ensureScreenName('share')) || boardId !== session.boardId || !isOwner()) return;
   const sheet = $('share');
   sheet.hidden = false;
   const body = sheet.querySelector<HTMLElement>('.share-body')!;
@@ -303,6 +311,7 @@ async function openShare() {
   $('share-title').textContent = `Share “${session.boardName}”`;
   try {
     const [sharing, net] = await Promise.all([api.sharing(boardId), api.net()]);
+    if (sheet.hidden || boardId !== session.boardId) return;
     let saved = '';
     try { saved = localStorage.getItem(linkBaseKey) ?? ''; } catch { /* ignore */ }
     const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -368,7 +377,13 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
     </section>
 `;
 
-  const reload = async () => renderShare(await api.sharing(boardId), net, boardId);
+  // Keep pending edits when creating an invite or changing public visibility refreshes the share sheet.
+  preview ??= createSharePreview(boardId, sharing.preview);
+  body.querySelector('section')!.after(preview.element);
+  const reload = async () => {
+    const sharing = await api.sharing(boardId);
+    if (!$('share').hidden && boardId === session.boardId) renderShare(sharing, net, boardId);
+  };
   const toggle = body.querySelector<HTMLInputElement>('[data-public]');
   toggle?.addEventListener('change', async () => {
     toggle.disabled = true;
@@ -490,7 +505,7 @@ function renderMembers(invites: Invite[]) {
     ${invites.length || elsewhere.length ? '' : '<p class="muted small">Nobody else yet. Create a link above for each person you invite; you can change what they can do or remove them at any time.</p>'}`;
 
   box.querySelector<HTMLElement>('[data-me]')?.addEventListener('click', () => {
-    $('share').hidden = true;
+    closeShare();
     const me = document.querySelector<HTMLElement>('#avatars .avatar.me');
     if (me && session.you) openPeerPop(me, session.you.id);
   });
@@ -594,12 +609,13 @@ export function initCollab() {
   $('share-btn').insertAdjacentHTML('afterbegin', icon('users', 17));
 
   $('share-btn').addEventListener('click', () => void openShare());
+  events.addEventListener('board-leaving', closeShare);
   $('share').addEventListener('click', (e) => {
-    if (e.target === $('share') || (e.target as Element).closest('.close')) $('share').hidden = true;
+    if (e.target === $('share') || (e.target as Element).closest('.close')) closeShare();
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (!$('share').hidden) $('share').hidden = true;
+      if (!$('share').hidden) closeShare();
       else if (!$('peer-pop').hidden) $('peer-pop').hidden = true;
       else if (following && !followLocked() && $('views-pop').hidden) follow(null);
     }

@@ -1,6 +1,6 @@
 # brainboard
 
-[![Brainboard: think it through, together. An infinite whiteboard for notes, images, sketches and flow charts, live with your team and your agents.](public/og.png)](https://brainboard.ink)
+[![Start anywhere on Brainboard. An infinite whiteboard for thinking together.](public/og.png)](https://brainboard.ink)
 
 A minimal, near-infinite whiteboard for notes, images, sketches and flow charts. Invite people to edit with you in real time, drive it from the keyboard with vim keys, and let AI agents read and edit your boards over MCP.
 
@@ -246,15 +246,18 @@ The changelog page also lists every change, from `changelog/history.json`. Only 
 
 ### Link previews
 
-`index.html` carries Open Graph, X (Twitter) and JSON-LD tags, so a pasted brainboard.ink link unfurls with the card at the top of this README in Slack, iMessage, Discord, LinkedIn and X. Invite links unfurl with the board's name instead, and who sent the invite (`server/meta.ts`). They're marked `noindex`, so search engines leave private boards out. Plain board links can't do this: the board id sits after `#`, which browsers never send to the server. The tags point at `https://brainboard.ink`; if you host it on another domain, change the `canonical`, `og:url`, `og:image` and `twitter:image` addresses to yours.
+The homepage uses the blank board illustration above. **Share → Link preview** lets board owners preview and save a title, description, theme, illustration and byline for all of a board’s invite and public links. Leave the title blank to follow the board name. The default byline uses the owner’s display name and initials. Owners can show their photo or hide the byline. Preview cards omit board contents, recipients and live participants.
 
-The card (`public/og.png`, 1200×630) is a web page, `scripts/og.html`, drawn with the app's own fonts and colours. Edit it, then redraw the PNG with headless Chrome:
+Copy a link from Share. Plain addresses with a board ID after `#` produce the generic card because browsers omit the fragment from HTTP requests. Brainboard renders Open Graph and X metadata for active links before sending the HTML. Image URLs grant access only to the PNG. Revoking a link stops Brainboard serving its preview. Other services may retain earlier copies. Set `BRAINBOARD_PUBLIC_URL` to the public origin of a hosted instance.
+
+The homepage PNG and live board previews use the same 1200×630 renderer in `server/preview-image.ts`. After editing the illustration or renderer, regenerate the homepage card and test previews locally.
 
 ```sh
-node scripts/og.ts   # set CHROME=/path/to/chrome if it isn't in the default macOS location
+node scripts/og.ts
+npm run build && npm run test:preview
 ```
 
-App icons and the favicon come from the brand mark in `src/brand.ts`: `node scripts/icons.ts` regenerates them.
+Run `node scripts/icons.ts` to regenerate the app icons and favicon using the same mark as the illustration in `src/intro.ts`.
 
 ## How it works
 

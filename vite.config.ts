@@ -1,4 +1,6 @@
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { handleApi } from './server/api.ts';
 import { attachRealtime } from './server/realtime.ts';
@@ -28,18 +30,24 @@ function brainboardServer(): Plugin {
         res.writeHead(308, { location: url.pathname + '/' + url.search }).end();
         return;
       }
-      handleApi(req, res).then((handled) => { if (!handled) next(); }, () => next());
+      handleApi(req, res).then(async handled => {
+        if (handled) return;
+        if (!['/', '/index.html'].includes(url.pathname) || !['HEAD', 'GET'].includes(req.method ?? '')) return next();
+        // Vite preview serves the built HTML without running transformIndexHtml.
+        const dev = 'transformIndexHtml' in server;
+        const path = resolve(server.config.root, dev ? '.' : server.config.build.outDir, 'index.html');
+        const html = await readFile(path, 'utf8');
+        const page = dev ? await server.transformIndexHtml('/index.html', html) : html;
+        const origin = PUBLIC_URL ?? `${server.config.server.https ? 'https' : 'http'}://${req.headers.host ?? 'localhost'}`;
+        const body = await shareMeta(page, req.url ?? '/', origin);
+        if (url.searchParams.has('invite')) res.setHeader('referrer-policy', 'no-referrer');
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+        res.end(body);
+      }).catch(next);
     });
   };
   return {
     name: 'brainboard-server', configureServer: mount, configurePreviewServer: mount,
-    // Same link previews for invite links as the production server gives.
-    transformIndexHtml: {
-      order: 'post',
-      handler: (html, ctx) => ctx.originalUrl?.includes('invite=')
-        ? shareMeta(html, ctx.originalUrl, PUBLIC_URL ?? `http://localhost:${ctx.server?.config.server.port ?? 5317}`)
-        : html,
-    },
   };
 }
 

@@ -53,9 +53,9 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     let body: Buffer | string = await fs.readFile(file);
-    // Invite links get a link preview with the board's name.
-    if (file === path.join(DIST, 'index.html') && url.searchParams.has('invite')) {
+    if (file === path.join(DIST, 'index.html')) {
       body = await shareMeta(body.toString('utf8'), req.url ?? '/', PUBLIC_URL ?? `http://${req.headers.host ?? `localhost:${PORT}`}`);
+      if (url.searchParams.has('invite')) res.setHeader('referrer-policy', 'no-referrer');
     }
     res.writeHead(200, staticHeaders(file));
     res.end(body);

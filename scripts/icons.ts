@@ -1,7 +1,7 @@
 // Regenerate the app icons in public/ from the brand mark: node scripts/icons.ts
 import { Resvg } from '@resvg/resvg-js';
 import { writeFileSync } from 'node:fs';
-import { markGlyph } from '../src/brand.ts';
+import { markGlyph } from '../src/intro.ts';
 
 const INK = '#0a0a0a';
 const PAPER = '#fafafa';

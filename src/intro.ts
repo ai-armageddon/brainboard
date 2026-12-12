@@ -1,4 +1,9 @@
-import { markGlyph } from './brand';
+/** Keep the mark and illustration DOM-free so app icons and link previews use the same geometry. */
+export function markGlyph(ink: string) {
+  return `<path d="M9 6.5V18" stroke="${ink}" stroke-width="3.2"/>
+  <circle cx="15" cy="18.5" r="6" fill="none" stroke="${ink}" stroke-width="3.2"/>
+  <rect x="20.2" y="6.5" width="4.3" height="4.3" fill="${ink}"/>`;
+}
 
 /** The blank canvas illustration. Keep the mark on the same projection as the glass sheets. */
 export function introArt() {
