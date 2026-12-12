@@ -13,6 +13,7 @@ import { ownerSecret } from './auth.ts';
 import { HOSTED, PUBLIC_URL } from './config.ts';
 import { DATA_DIR, gcImages } from './store.ts';
 import { shareMeta } from './meta.ts';
+import { sendVideo } from './video.ts';
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const PORT = Number(process.env.PORT ?? 5317);
@@ -23,18 +24,28 @@ const TYPES: Record<string, string> = {
   '.mp4': 'video/mp4', '.pdf': 'application/pdf', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
 
+function staticHeaders(file: string) {
+  return {
+    'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
+    'cache-control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   if (await handleApi(req, res)) return;
   const url = new URL(req.url ?? '/', 'http://localhost');
   let file = path.normalize(path.join(DIST, decodeURIComponent(url.pathname)));
   if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
   try {
-    if ((await fs.stat(file)).isDirectory()) {
+    const stat = await fs.stat(file);
+    if (stat.isDirectory()) {
       if ((url.pathname === '/blog' || url.pathname.startsWith('/blog/')) && !url.pathname.endsWith('/')) {
         res.writeHead(308, { location: url.pathname + '/' + url.search }).end();
         return;
       }
       file = path.join(file, 'index.html');
+    } else if (path.extname(file) === '.mp4') {
+      return sendVideo(req, res, file, stat.size, staticHeaders(file));
     }
   } catch {
     if (url.pathname.startsWith('/blog/')) { res.writeHead(404).end('Blog page not found'); return; }
@@ -46,11 +57,7 @@ const server = http.createServer(async (req, res) => {
     if (file === path.join(DIST, 'index.html') && url.searchParams.has('invite')) {
       body = await shareMeta(body.toString('utf8'), req.url ?? '/', PUBLIC_URL ?? `http://${req.headers.host ?? `localhost:${PORT}`}`);
     }
-    const hashed = file.includes(`${path.sep}assets${path.sep}`);
-    res.writeHead(200, {
-      'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
-      'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
-    });
+    res.writeHead(200, staticHeaders(file));
     res.end(body);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not built yet: run `npm run build` first.');

@@ -1,6 +1,7 @@
+import { videoPlayer } from './video-player';
+import { icon } from './icons';
 import { version } from '../package.json';
 import { releases, releaseChanges } from './releases';
-
 import { startTour, tourSeen } from './tour';
 
 const seenKey = 'bb-release-seen';
@@ -12,61 +13,113 @@ export function showReleaseOnUpgrade() {
     if (seen === version) return;
     if (seen || tourSeen()) {
       if (document.querySelector('dialog[open], #tour, #overlay:not([hidden]), .auth-backdrop')) return;
-      document.querySelector<HTMLDialogElement>('#release-notes')!.showModal();
+      openReleaseNotes();
     }
     localStorage.setItem(seenKey, version);
   } catch { /* The badge still opens release notes when browser storage is unavailable. */ }
 }
 
-export function initReleaseNotes() {
+// Fetch each film only when its tab is first viewed.
+function openReleaseNotes() {
   const dialog = document.querySelector<HTMLDialogElement>('#release-notes')!;
-  const latest = releases[0];
-  dialog.querySelector('h3')!.textContent = latest.title;
-  dialog.querySelector('[data-release-details]')!.append(releaseChanges(latest.changes));
-  const link = dialog.querySelector<HTMLAnchorElement>('a')!;
-  link.href = import.meta.env.VITE_CHANGELOG_URL?.trim() || '/changelog/';
-  const previews = document.createElement('div');
-  previews.className = 'release-guides';
-  for (const entry of latest.guides ?? []) {
-    const details = document.createElement('details');
-    const summary = document.createElement('summary');
-    const thumb = new Image();
-    thumb.src = entry.image;
-    thumb.alt = '';
-    summary.append(thumb, entry.label);
-    const figure = document.createElement('figure');
-    if (entry.video) {
-      const video = document.createElement('video');
-      video.controls = video.playsInline = true;
-      video.preload = 'none';
-      video.poster = entry.image;
-      video.src = entry.video;
-      video.setAttribute('aria-label', entry.label + ' demonstration');
-      figure.append(video);
-      details.addEventListener('toggle', () => { if (!details.open) video.pause(); });
-      dialog.addEventListener('close', () => video.pause());
+  const details = dialog.querySelector<HTMLElement>('[data-release-details]')!;
+  if (!details.childElementCount) {
+    const { title, changes, guides = [] } = releases[0];
+    if (guides.length) {
+      addGuideTabs(details, guides);
     } else {
-      const image = new Image();
-      image.src = entry.image;
-      image.alt = entry.alt;
-      figure.append(image);
+      const heading = document.createElement('h3');
+      heading.textContent = title;
+      details.append(heading);
     }
-    const caption = document.createElement('figcaption');
-    caption.textContent = entry.caption;
-    figure.append(caption);
+    const other = changes.filter((_, i) => !guides.some(entry => entry.highlight === i));
+    if (other.length) details.append(releaseChanges(other));
+  }
+  dialog.showModal();
+}
+
+type Guides = NonNullable<(typeof releases)[number]['guides']>;
+
+function addGuideTabs(details: HTMLElement, guides: Guides) {
+  const latest = releases[0];
+  const tabs = document.createElement('div');
+  tabs.className = 'release-tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', latest.title);
+  details.append(tabs);
+  const panels = guides.map((entry, i) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.id = `guide-tab-${i}`;
+    tab.setAttribute('role', 'tab');
+    tab.innerHTML = icon(entry.icon, 18);
+    tab.append(entry.label);
+    tabs.append(tab);
+
+    const panel = document.createElement('div');
+    panel.className = 'release-guide';
+    panel.id = `guide-${i}`;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', tab.id);
+    tab.setAttribute('aria-controls', panel.id);
+    const caption = document.createElement('p');
+    caption.textContent = latest.changes[entry.highlight];
     const article = document.createElement('a');
     article.href = entry.href;
     article.target = '_blank';
     article.rel = 'noopener noreferrer';
-    article.textContent = 'Read the full guide ↗';
+    article.innerHTML = 'Read guide' + icon('newTab', 16);
     article.setAttribute('aria-label', 'Read the full guide: ' + entry.label);
-    details.append(summary, figure, article);
-    previews.append(details);
+    panel.append(caption, article);
+    details.append(panel);
+
+    tab.addEventListener('click', () => select(i));
+    tab.addEventListener('keydown', e => {
+      let next: number;
+      switch (e.key) {
+        case 'ArrowLeft': next = (i + guides.length - 1) % guides.length; break;
+        case 'ArrowRight': next = (i + 1) % guides.length; break;
+        case 'Home': next = 0; break;
+        case 'End': next = guides.length - 1; break;
+        default: return;
+      }
+      e.preventDefault();
+      select(next);
+      panels[next].tab.focus();
+    });
+    return { tab, panel, entry };
+  });
+
+  function select(index: number) {
+    panels.forEach(({ tab, panel, entry }, i) => {
+      const active = i === index;
+      tab.tabIndex = active ? 0 : -1;
+      tab.setAttribute('aria-selected', String(active));
+      panel.hidden = !active;
+      const current = panel.querySelector('video');
+      if (!active) current?.pause();
+      else if (!current) {
+        const video = document.createElement('video');
+        video.playsInline = true;
+        video.poster = entry.image;
+        video.src = entry.video;
+        video.setAttribute('aria-label', entry.alt);
+        panel.prepend(video);
+        videoPlayer(video);
+      }
+    });
   }
-  dialog.querySelector('[data-release-details]')!.after(previews);
+  select(0);
+}
+
+export function initReleaseNotes() {
+  const dialog = document.querySelector<HTMLDialogElement>('#release-notes')!;
+  const link = dialog.querySelector<HTMLAnchorElement>('.release-actions a')!;
+  link.href = import.meta.env.VITE_CHANGELOG_URL?.trim() || '/changelog/';
   for (const label of document.querySelectorAll('[data-version]')) label.textContent = `v${version}`;
   let opener: HTMLButtonElement | undefined;
   dialog.addEventListener('close', () => {
+    dialog.querySelectorAll('video').forEach(video => video.pause());
     if (opener?.closest('#menu')) document.getElementById('menu-btn')?.focus();
   });
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-release-notes]')) {
@@ -76,7 +129,7 @@ export function initReleaseNotes() {
     });
     button.addEventListener('click', () => {
       opener = button;
-      dialog.showModal();
+      openReleaseNotes();
       try { localStorage.setItem(seenKey, version); } catch { /* storage unavailable */ }
     });
   }

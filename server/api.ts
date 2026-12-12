@@ -3,7 +3,8 @@ import { acceptFriend, friendProfile, friendStatus, listFriends, removeFriend, r
 import { searchBoards } from './search.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import os from 'node:os';
-import { createReadStream, promises as fs } from 'node:fs';
+import { promises as fs } from 'node:fs';
+import { sendVideo } from './video.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   NotFoundError, createBoard, findImage, listBoards, metaOf, putImage, readBoard, renameBoard, trashBoard, isValidId,
@@ -348,25 +349,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
             : {}),
         };
         if (video) {
-          // Videos are sent in the pieces the player asks for, so it can start at once and skip around.
           const file = itemFile(it);
           const size = (await fs.stat(file).catch(() => null))?.size;
           if (!size) return send(res, 404, { error: 'not found' }), true;
-          const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
-          let start = 0, end = size - 1;
-          if (m && (m[1] || m[2])) {
-            if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), size - 1); }
-            else start = Math.max(0, size - Number(m[2]));
-            if (start > end || start >= size) {
-              res.writeHead(416, { 'content-range': `bytes */${size}` });
-              res.end();
-              return true;
-            }
-            res.writeHead(206, { ...head, 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
-          } else res.writeHead(200, { ...head, 'accept-ranges': 'bytes', 'content-length': size });
-          const stream = createReadStream(file, { start, end });
-          stream.on('error', () => res.destroy());
-          stream.pipe(res);
+          sendVideo(req, res, file, size, head);
           return true;
         }
         // A screenshot's thumbnail falls back to the shot itself; a recording without a preview has nothing to show.

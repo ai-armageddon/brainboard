@@ -27,7 +27,13 @@
           <h1>Choose who sees contributor dots</h1>
           <p class="lede">Two people are keeping a field notebook. Maya writes the first bird sighting. Sam revises the count. A dot on the note tells the next reader who did each part.</p>
         </header>
-<figure class="guide-figure"><img src="/guides/dot-credit.webp" width="804" height="354" alt="On the Saturday walk board, the dot on Bird sightings shows “Added by Maya” and “Last edited by Sam.”" loading="lazy" /><figcaption>Hover over a dot, or focus it with the keyboard, to read the credit. The dot takes the color of the most recent contributor.</figcaption></figure>
+        <figure class="guide-film">
+          <video controls playsinline preload="none" width="1920" height="1080" poster="/guides/dot-demo.webp" aria-label="The dot on Bird sightings shows that Maya added the note and Sam last edited it." aria-describedby="dots-caption">
+            <source src="/guides/dot-demo.mp4" type="video/mp4" />
+            <a href="/guides/dot-demo.mp4">Download the demonstration</a>
+          </video>
+          <figcaption id="dots-caption">Hover over a dot, or focus it with the keyboard, to read the credit. The dot takes the color of the most recent contributor.</figcaption>
+        </figure>
         <section class="guide-section">
           <h2>Set the starting view for the group</h2>
           <p>Maya wants a quiet canvas when the field team joins. As the board owner, she opens <strong>Share → Contributor dots</strong> and chooses <strong>Off by default</strong>. She picks <strong>Subtle (on hover)</strong> as the default style for people who turn the dots on.</p>
@@ -42,5 +48,6 @@
         <footer class="article-footer"><a href="/">Open a blank board</a><a href="/blog/">All guides</a></footer>
       </article>
     </main>
+    <script type="module" src="/src/video-player.ts"></script>
   </body>
 </html>

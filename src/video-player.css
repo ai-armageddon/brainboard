@@ -1,0 +1,61 @@
+.video-player {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel-solid, var(--surface));
+  box-shadow: 0 0 0 1px var(--line), 0 3px 10px rgb(0 0 0 / 4%);
+}
+.video-player video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  cursor: pointer;
+}
+.video-player:fullscreen { background: #101013; color: white; border-radius: 0; }
+.video-player:fullscreen video { flex: 1; min-height: 0; }
+.video-controls {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 2vw, 14px);
+  padding: 5px 8px;
+  border-top: 1px solid var(--line);
+}
+.video-controls button {
+  flex: none;
+  padding: 0;
+  height: 34px;
+  width: 34px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.video-controls button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.video-controls svg { vertical-align: middle; }
+.video-play:not(.playing) path + path, .video-play.playing path:first-child { display: none; }
+.video-time { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.video-controls input {
+  --played: 0%;
+  --track: color-mix(in srgb, currentColor 16%, transparent);
+  appearance: none;
+  min-width: 0;
+  flex: 1;
+  height: 34px;
+  margin: 0;
+  color: inherit;
+  cursor: pointer;
+  background: linear-gradient(to right, currentColor var(--played), var(--track) var(--played)) center / 100% 4px no-repeat;
+}
+.video-controls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.video-controls input::-moz-range-thumb { background: currentColor; border: 0; }
+.video-controls :focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
