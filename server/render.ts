@@ -10,7 +10,7 @@ import { SHAPE_TEXT_W, isEdge, isNode, wrapLines } from './agent.ts';
 export type Theme = 'light' | 'dark';
 
 /** Colours match the app's light and dark themes. */
-const PALETTE: Record<Theme, { fill: Record<ColorKey, string>; ink: Record<ColorKey, string>; bg: string; text: string; label: string; placeholder: string; noteEdge: string; dot: string }> = {
+export const PALETTE: Record<Theme, { fill: Record<ColorKey, string>; ink: Record<ColorKey, string>; bg: string; text: string; label: string; placeholder: string; noteEdge: string; dot: string }> = {
   light: {
     fill: { ink: '#ffffff', black: '#ffffff', white: '#ffffff', gray: '#f0f0f0', red: '#ffe1e3', orange: '#ffe7cf', yellow: '#fff2a8', green: '#d8f5e1', blue: '#dbecff', purple: '#ece2ff' },
     ink: { ink: '#0a0a0a', black: '#000000', white: '#ffffff', gray: '#8a8a8a', red: '#e5484d', orange: '#f0701f', yellow: '#cf9d00', green: '#2f9e5e', blue: '#1a82f0', purple: '#8b4fd0' },

@@ -162,7 +162,7 @@ export function openPdfImport(at: Pt, initial?: File | string): Promise<boolean>
         if (!blob) throw new Error(`Couldn’t render page ${n}.`);
         if (!dialog.open || !canEdit()) return;
         const id = await addBoardImage(blob);
-        items.push({ id: uid(), type: 'image', blob: id, w: size.width, h: size.height, x: 0, y: 0 });
+        items.push({ id: uid(), type: 'image', blob: id, pdfPage: { width: size.width }, w: size.width, h: size.height, x: 0, y: 0 });
       }
       if (!dialog.open || !canEdit()) return;
       positionPages(items, layout.value, at, zoom);

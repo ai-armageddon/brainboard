@@ -238,6 +238,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         background: q.get('bg') !== '0',
         scale: Number(q.get('scale')) || 2,
         max: Number(q.get('max')) || undefined,
+        onePage: q.get('layout') === 'canvas',
+        previewPage: format === 'png' ? Number(q.get('pdfPage')) || undefined : undefined,
       });
       if (out === null) return send(res, 422, { error: 'Nothing to export yet' }), true;
       const name = `${(b.name || 'brainboard').replace(/[\\/:*?"<>|]+/g, '').trim() || 'brainboard'}.${EXPORT_TYPES[format].ext}`;

@@ -2321,6 +2321,11 @@ body.viewer #modeline { bottom: calc(16px + var(--sa-b)); }
 }
 .export-body header strong { font-weight: 600; }
 .export-body header span { font: 12px var(--mono); color: var(--fg-2); }
+.xpages:not([hidden]) { display: flex; align-items: center; gap: 5px; }
+.xpages button { display: grid; place-items: center; padding: 6px; border: 0; background: none; border-radius: 6px; cursor: pointer; }
+.xpages button:hover { background: var(--hover); }
+.xpages button:disabled { opacity: .35; cursor: default; }
+.xext:empty { display: none; }
 .xall, .xfine button { border: 0; padding: 5px 7px; color: var(--fg-2); font: 500 12px var(--font); background: none; cursor: pointer; border-radius: 5px; }
 .xall:hover, .xfine button:hover { background: var(--hover); color: var(--fg); }
 .xfmt {

@@ -1,5 +1,6 @@
 // One preview and independent options for each checked format.
 import { S } from './state';
+import { documentRows } from './pdf-pages';
 import { session } from './net';
 import { isNode } from './actions';
 import { icon } from './icons';
@@ -15,7 +16,7 @@ const FORMATS = [
 ] as const;
 
 type Format = typeof FORMATS[number]['id'];
-type Options = { theme: 'light' | 'dark'; bg: boolean; scale: 1 | 2 | 3 };
+type Options = { theme: 'light' | 'dark'; bg: boolean; scale: 1 | 2 | 3; layout?: 'canvas' | 'pages' };
 type Delivery = 'zip' | 'files';
 type Prefs = {
   formats: Format[];
@@ -37,6 +38,7 @@ function loadState(hasSelection: boolean) {
     const options: Options = {
       theme: opts.theme === 'light' || opts.theme === 'dark' ? opts.theme : theme,
       bg: opts.bg !== false,
+      layout: f.id === 'pdf' && opts.layout === 'canvas' ? 'canvas' : undefined,
       scale: opts.scale === 1 || opts.scale === 3 ? opts.scale : 2,
     };
     return { ...f, options, checked: selected.includes(f.id), selection: hasSelection };
@@ -81,6 +83,13 @@ export function openExport() {
   let delivery: Delivery = initialDelivery;
   let active = formats.find(f => f.checked);
   let saving: AbortController | undefined;
+  let page = 1;
+  const countPages = (items: typeof S.items) => documentRows(items).reduce((n, row) => n + row.pages.length, 0);
+  const selectedIds = new Set(selIds);
+  const allPages = countPages(S.items);
+  const selectedPages = selIds.length ? countPages(S.items.filter(it => selectedIds.has(it.id))) : 0;
+  const pageCount = (f: OutputFormat) => f.id === 'pdf' ? (f.selection ? selectedPages : allPages) : 0;
+  const paged = (f: OutputFormat) => pageCount(f) === 1 || (pageCount(f) > 1 && f.options.layout !== 'canvas');
 
   const sheet = document.createElement('dialog');
   sheet.className = 'auth-card export-card';
@@ -101,7 +110,14 @@ export function openExport() {
           </div>`).join('')}
         </section>
         <section id="export-settings" class="${selIds.length ? 'has-selection' : ''}">
-          <header><strong></strong><span></span></header>
+          <header><strong></strong>
+            <div class="xpages" hidden>
+              <button data-step="-1" aria-label="Previous PDF page">${icon('chevronLeft', 16)}</button>
+              <span aria-live="polite"></span>
+              <button data-step="1" aria-label="Next PDF page">${icon('chevronRight', 16)}</button>
+            </div>
+            <span class="xext"></span>
+          </header>
           <div class="export-preview" aria-live="polite"><div class="export-stage"></div></div>
           <div class="export-opts"></div>
         </section>
@@ -128,6 +144,8 @@ export function openExport() {
     if (canBeTransparent(f.id)) q.set('bg', f.options.bg ? '1' : '0');
     if (f.id === 'png') q.set('scale', String(f.options.scale));
     if (preview && visual(f.id)) q.set('max', '900');
+    if (preview && paged(f)) q.set('pdfPage', String(page));
+    if (f.id === 'pdf' && !paged(f)) q.set('layout', 'canvas');
     if (f.selection) q.set('ids', selIds.join(','));
     if (invite) q.set('invite', invite);
     return `/api/boards/${board}/export?${q}`;
@@ -168,7 +186,13 @@ export function openExport() {
     previewRequest?.abort();
     const f = active;
     $('#export-settings strong').textContent = f ? f.tag + ' preview' : 'Preview';
-    $('#export-settings header span').textContent = f ? '.' + f.ext : '';
+    const count = f && paged(f) ? pageCount(f) : 0;
+    page = Math.max(1, Math.min(page, count));
+    $('.xpages').hidden = count < 2;
+    $('.xpages span').textContent = `${page} / ${count}`;
+    $<HTMLButtonElement>('[data-step="-1"]').disabled = page === 1;
+    $<HTMLButtonElement>('[data-step="1"]').disabled = page >= count;
+    $('.xext').textContent = f && count < 2 ? '.' + f.ext : '';
     stage.dataset.theme = f?.options.theme ?? '';
     stage.classList.toggle('checker', !!f && canBeTransparent(f.id) && !f.options.bg);
     stage.classList.toggle('loading', !!f);
@@ -197,7 +221,8 @@ export function openExport() {
       const row = $(`[data-format="${f.id}"]`);
       row.querySelector('input')!.checked = f.checked;
       row.querySelector('button')!.setAttribute('aria-pressed', String(f === active));
-      row.querySelector('em')!.textContent = summary(f, selIds.length > 0);
+      const layout = f.checked && pageCount(f) > 1 ? (paged(f) ? pageCount(f) + ' pages' : 'One canvas') + ' · ' : '';
+      row.querySelector('em')!.textContent = layout + summary(f, selIds.length > 0);
     }
     if (sheet.open && selected.length) persist(formats, delivery);
   }
@@ -207,6 +232,7 @@ export function openExport() {
     if (f) f.checked = true;
     $('.export-opts').innerHTML = !f ? '' :
       (selIds.length ? choice('scope', 'Include', f.selection ? 'sel' : 'all', [['all', 'Whole board'], ['sel', `Selection · ${selIds.length}`]]) : '') +
+      (pageCount(f) > 1 ? choice('layout', 'Layout', f.options.layout ?? 'pages', [['pages', `${pageCount(f)} pages`], ['canvas', 'One canvas']]) : '') +
       (visual(f.id) ? choice('theme', 'Theme', f.options.theme, [['light', 'Light'], ['dark', 'Dark']]) : '') +
       (canBeTransparent(f.id) ? choice('bg', 'Background', f.options.bg ? 'solid' : 'transparent', [['solid', 'Solid'], ['transparent', 'Transparent']]) : '') +
       (f.id === 'png' ? choice('scale', 'Size', String(f.options.scale), [['1', '1×'], ['2', '2×'], ['3', '3×']]) : '');
@@ -271,7 +297,16 @@ export function openExport() {
     if (input.name === 'delivery') delivery = input.value === 'files' ? 'files' : 'zip';
     else if (active) {
       switch (input.name) {
-        case 'scope': active.selection = input.value === 'sel'; break;
+        case 'scope':
+          active.selection = input.value === 'sel';
+          if (active.id === 'pdf') {
+            page = 1;
+            configure(active);
+            $<HTMLInputElement>('[name="scope"]:checked').focus({ preventScroll: true });
+            return;
+          }
+          break;
+        case 'layout': active.options.layout = input.value === 'canvas' ? 'canvas' : 'pages'; break;
         case 'theme': active.options.theme = input.value === 'dark' ? 'dark' : 'light'; break;
         case 'bg': active.options.bg = input.value === 'solid'; break;
         case 'scale': active.options.scale = Number(input.value) as Options['scale']; break;
@@ -286,6 +321,10 @@ export function openExport() {
     if (!button) return;
     if (button.hasAttribute('data-close')) return sheet.close();
     if (button === saveButton) return void save();
+    if (button.dataset.step) {
+      page += Number(button.dataset.step);
+      return refreshPreview();
+    }
     if (button.matches('.xall')) {
       const check = !formats.every(f => f.checked);
       formats.forEach(f => f.checked = check);

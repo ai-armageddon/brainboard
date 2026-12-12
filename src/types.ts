@@ -39,7 +39,11 @@ export interface NoteItem extends Base, FormattedText { type: 'note'; text: stri
 export interface TextItem extends Base, FormattedText { type: 'text'; text: string; color: ColorKey; fs: number; boxed?: true }
 export interface ShapeItem extends Base, FormattedText { type: 'shape'; shape: ShapeKind; text: string; color: ColorKey; fs: number }
 /** `round` is the corner radius as a share of the shorter side: 0 square, 0.5 fully rounded. */
-export interface ImageItem extends Base { type: 'image'; blob: string; round?: number }
+export interface ImageItem extends Base {
+  type: 'image'; blob: string; round?: number;
+  /** Original page width in PDF points, before fitting the sheet onto the board. */
+  pdfPage?: { width: number };
+}
 export const CORNERS = { square: 0, soft: 0.06, round: 0.16, full: 0.5 } as const;
 export type CornerKey = keyof typeof CORNERS;
 export const cornerRadius = (it: ImageItem) => Math.max(0, Math.min(0.5, it.round ?? 0)) * Math.min(it.w, it.h);

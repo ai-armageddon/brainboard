@@ -1,5 +1,5 @@
 // Board exports: PNG, PDF, SVG, Markdown and the re-importable brainboard file.
-import zlib from 'node:zlib';
+import { boardPdf, documentFrames } from './pdf.ts';
 import type { Board } from './store.ts';
 import { readImage } from './store.ts';
 import { boardSvg, inlineInk, rasterize, type Theme } from './render.ts';
@@ -25,6 +25,8 @@ export interface ExportOpts {
   scale?: number;
   /** fit the longest side into this many pixels instead (previews) */
   max?: number;
+  onePage?: boolean;
+  previewPage?: number;
 }
 
 const MAX_PX = 8000;
@@ -41,52 +43,15 @@ export async function exportBoard(b: Board, format: ExportFormat, opts: ExportOp
   if (format === 'md') return markdown(board);
   if (format === 'json') return JSON.stringify(await brainboardFile(board));
   const theme = opts.theme ?? 'light';
-  const r = await boardSvg(board, { theme, background: format === 'pdf' ? true : opts.background !== false });
+  if (format === 'pdf') return boardPdf(board, theme, opts.onePage);
+  const frame = opts.previewPage ? documentFrames(board)[opts.previewPage - 1]?.box : undefined;
+  const r = await boardSvg(board, { theme, frame, background: opts.background !== false });
   if (!r) return null;
   if (format === 'svg') return `<?xml version="1.0" encoding="UTF-8"?>\n${r.svg}`;
   const longest = Math.max(r.box.w, r.box.h);
   let scale = opts.max ? opts.max / longest : Math.min(Math.max(opts.scale ?? 2, 0.25), 4);
   scale = Math.min(scale, MAX_PX / longest);
-  if (format === 'png') return rasterize(r.svg, r.box.w * scale).asPng();
-  // PDF: a page the size of the board at 96 dpi (capped at the PDF maximum), holding a sharp raster of it.
-  const img = rasterize(r.svg, r.box.w * Math.min(Math.max(scale, 2), MAX_PX / longest));
-  return pdf(img.pixels, img.width, img.height, r.box);
-}
-
-// ---------------------------------------------------------------- PDF (one page, one image)
-
-function pdf(rgba: Buffer, w: number, h: number, box: Box): Buffer {
-  const rgb = Buffer.alloc(w * h * 3);
-  for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) { rgb[j] = rgba[i]; rgb[j + 1] = rgba[i + 1]; rgb[j + 2] = rgba[i + 2]; }
-  const data = zlib.deflateSync(rgb, { level: 6 });
-  let pw = box.w * 0.75, ph = box.h * 0.75; // CSS px → points
-  const k = Math.min(1, 14400 / Math.max(pw, ph));
-  pw = Math.round(pw * k * 100) / 100;
-  ph = Math.round(ph * k * 100) / 100;
-  const content = Buffer.from(`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`);
-  const objs: (string | Buffer)[][] = [
-    ['<< /Type /Catalog /Pages 2 0 R >>'],
-    ['<< /Type /Pages /Kids [3 0 R] /Count 1 >>'],
-    [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`],
-    [`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${data.length} >>\nstream\n`, data, '\nendstream'],
-    [`<< /Length ${content.length} >>\nstream\n`, content, '\nendstream'],
-    ['<< /Producer (brainboard) >>'],
-  ];
-  const chunks: Buffer[] = [Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n', 'binary')];
-  let size = chunks[0].length;
-  const offsets: number[] = [];
-  objs.forEach((parts, i) => {
-    offsets.push(size);
-    for (const p of [`${i + 1} 0 obj\n`, ...parts, '\nendobj\n']) {
-      const b = Buffer.isBuffer(p) ? p : Buffer.from(p, 'binary');
-      chunks.push(b);
-      size += b.length;
-    }
-  });
-  const xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}` +
-    `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 6 0 R >>\nstartxref\n${size}\n%%EOF\n`;
-  chunks.push(Buffer.from(xref, 'binary'));
-  return Buffer.concat(chunks);
+  return rasterize(r.svg, r.box.w * scale).asPng();
 }
 
 // ---------------------------------------------------------------- Markdown outline
