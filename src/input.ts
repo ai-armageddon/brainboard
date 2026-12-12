@@ -20,6 +20,7 @@ import { openMedia } from './media';
 import { editTextLink } from './text-link';
 import { linkUrl } from './text-runs';
 import { textLink } from './format';
+import { clipboardText, readSelection, writeSelection, type BoardClip } from './clipboard';
 import { inkEnd, inkMove, inkStart } from './ink';
 import { eraseStroke } from './erase';
 import { IS_MAC, keyLabel } from './keys';
@@ -71,8 +72,7 @@ let pinch: { cx: number; cy: number; d0: number; z0: number; ok: boolean } | nul
 const PAN_KEY = IS_MAC ? 'Meta' : 'Control';
 const panModifier = (e: MouseEvent | KeyboardEvent) => (IS_MAC ? e.metaKey : e.ctrlKey);
 const pointer = { x: innerWidth / 2, y: innerHeight / 2 };
-let internalClip: Item[] | null = null;
-const MARK = 'brainboard/v1:';
+let internalClip: BoardClip | null = null;
 
 const isEditableTarget = (t: EventTarget | null) =>
   t instanceof HTMLElement && !!t.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]');
@@ -847,7 +847,7 @@ function onKeyDown(e: KeyboardEvent) {
       case '=': case '+': e.preventDefault(); zoomBy(1.25); return;
       case '-': e.preventDefault(); zoomBy(0.8); return;
       case '0': e.preventDefault(); setZoom(1); return;
-      case 'c': case 'x': if (S.selected.size) internalClip = structuredClone(selectionItems()); return;
+      case 'c': case 'x': if (S.selected.size) rememberSelection(selectionItems()); return;
     }
     return;
   }
@@ -940,20 +940,28 @@ function onKeyUp(e: KeyboardEvent) {
 
 // ------------------------------------------------------------------ clipboard & drop
 
-/** Put items in the internal clipboard (vim's unnamed register) and, when allowed, the system one. */
+function rememberSelection(items: Item[]) {
+  internalClip = { items: structuredClone(items), id: uid() };
+  return internalClip;
+}
+
+/** Use the same copy event for Vim yanks and keyboard/menu copies. */
 export function yank(items: Item[]) {
-  internalClip = structuredClone(items);
-  navigator.clipboard?.writeText(MARK + JSON.stringify(items)).catch(() => { /* not focused / not allowed */ });
+  const previous = internalClip;
+  document.execCommand('copy');
+  if (internalClip !== previous) return;
+  rememberSelection(items);
+  navigator.clipboard?.writeText(clipboardText(items)).catch(() => { /* not focused / not allowed */ });
 }
 
 /** Size of what's in the internal clipboard, or null when it's empty. */
 export function clipBounds(): Box | null {
-  const nodes = internalClip?.filter(isNode) ?? [];
+  const nodes = internalClip?.items.filter(isNode) ?? [];
   return nodes.length ? unionBox(nodes) : null;
 }
 
 export function putClip(at: { x: number; y: number }) {
-  if (internalClip) pasteItems(internalClip, at);
+  if (internalClip) pasteItems(internalClip.items, at);
 }
 
 export function pointerWorld() {
@@ -966,8 +974,8 @@ function onCopy(e: ClipboardEvent, cut: boolean) {
   const items = selectionItems();
   if (!items.length) return;
   e.preventDefault();
-  internalClip = structuredClone(items);
-  e.clipboardData?.setData('text/plain', MARK + JSON.stringify(items));
+  const clip = rememberSelection(items);
+  if (e.clipboardData) writeSelection(e.clipboardData, clip);
   if (cut && canEdit()) deleteSelection();
 }
 
@@ -993,13 +1001,11 @@ function pasteData(dt: DataTransfer, at: Pt) {
   const files = [...dt.files].filter((f) => f.type.startsWith('image/'));
   if (files.length) { void addImages(files, at); return; }
 
+  const items = readSelection(dt, internalClip);
+  if (items) return pasteItems(items, at);
   const text = dt.getData('text/plain');
-  if (text.startsWith(MARK)) {
-    try { pasteItems(JSON.parse(text.slice(MARK.length)), at); } catch { /* ignore */ }
-    return;
-  }
   if (!text.trim()) {
-    if (internalClip) pasteItems(internalClip, at);
+    if (internalClip) pasteItems(internalClip.items, at);
     return;
   }
   checkpoint();
@@ -1025,7 +1031,13 @@ export async function pasteFromMenu(at: Pt) {
       for (const item of await navigator.clipboard.read()) {
         const type = !editor && item.types.find(t => t.startsWith('image/'));
         if (type) data.items.add(new File([await item.getType(type)], 'Clipboard image', { type }));
-        else if (item.types.includes('text/plain')) data.setData('text/plain', await (await item.getType('text/plain')).text());
+        else if (item.types.includes('text/plain')) {
+          data.setData('text/plain', await (await item.getType('text/plain')).text());
+          if (!editor && internalClip && item.types.includes('text/html')) {
+            const html = await item.getType('text/html').then(blob => blob.text()).catch(() => '');
+            if (html) data.setData('text/html', html);
+          }
+        }
       }
     } else data.setData('text/plain', await navigator.clipboard.readText());
     if (canEdit() && board === session.boardId && editor === S.editing && (data.files.length || data.getData('text/plain'))) pasteData(data, at);
