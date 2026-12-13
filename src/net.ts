@@ -145,7 +145,9 @@ export const api = {
   searchBoards: (query: string, signal: AbortSignal) =>
     j<BoardSearchHit[]>('GET', `/api/board-search?q=${encodeURIComponent(query)}&localBoard=${encodeURIComponent(session.boardId || '')}`, undefined, signal),
   board: (id: string) => j<{ id: string; name: string; items: Item[] }>('GET', `/api/boards/${id}`),
-  createBoard: (name: string, items?: Item[]) => j<BoardMeta>('POST', '/api/boards', { name, items, contributor: { name: session.profile.name, color: session.profile.color } }),
+  keepBoard: (id: string) => j<BoardMeta>('PATCH', `/api/boards/${id}`, { keep: true }),
+  createBoard: (name: string, items?: Item[], automatic = false) =>
+    j<BoardMeta>('POST', '/api/boards', { name, items, automatic, contributor: { name: session.profile.name, color: session.profile.color } }),
   renameBoard: (id: string, name: string) => j<BoardMeta>('PATCH', `/api/boards/${id}`, { name }),
   archiveBoard: (id: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}`),
   archives: () => j<ArchivedBoard[]>('GET', '/api/archives'),

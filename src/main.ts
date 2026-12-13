@@ -151,6 +151,11 @@ async function main() {
  * showing a blank board instead leaves the visitor thinking they joined, on a board of their own.
  */
 async function openSomeoneElses(id: string) {
+  // A temporary empty room drops out of the list before its reconnect window expires.
+  if ((await api.me(id).catch(() => null))?.role === 'owner') {
+    openBoard(id);
+    return;
+  }
   // Been invited to it before? Go back in through that invite.
   const invited = (await api.shared().catch(() => [])).find((b) => b.id === id);
   if (invited) {

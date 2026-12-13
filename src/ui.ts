@@ -14,7 +14,7 @@ import {
 } from './actions';
 import { clamp } from './geometry';
 import { account, api, events, saveProfile, session } from './net';
-import { ensureBoard, openBoard, saveCamera, showBoardInUrl } from './boards';
+import { ensureBoard, newDraft, saveCamera, showBoardInUrl } from './boards';
 import { dismissWelcomeBoards, loadBoards, openHome, renderRecentBoards } from './home';
 import { archiveCurrentBoard } from './archives';
 import { hideMenu, initMenu, showMenu } from './menu';
@@ -570,13 +570,9 @@ export async function newBoard() {
     window.open('/', '_blank', 'noopener');
     return;
   }
-  try {
-    const b = await api.createBoard('Untitled board');
-    openBoard(b.id, b.name);
-    setTimeout(startRename, 150);
-  } catch (err) {
-    toast(`Couldn’t create a board: ${(err as Error).message}`);
-  }
+  if (session.invite) return;
+  if (!await newDraft()) return toast('Wait for your changes to sync before starting another board.');
+  startRename();
 }
 
 let renaming = false;

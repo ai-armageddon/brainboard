@@ -19,7 +19,10 @@ import {
   createInvite, findInvite, friendBoards, listedBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, setLinkPreview, sharedWith, tokenBoards, transferMemberships,
   transferOwnership, updateInvite, type Invite, type InviteRole,
 } from './sharing.ts';
-import { archiveBoard, boardHeadcount, liveBoard, liveBoardPresence, onlineByInvite, refreshAccess, renameLiveBoard } from './realtime.ts';
+import {
+  archiveBoard, boardHeadcount, keepBoard, listedBoard, liveBoard, liveBoardPresence, onlineByInvite,
+  refreshAccess, renameLiveBoard, scheduleDraftCleanup,
+} from './realtime.ts';
 import { changeArchive, listArchives } from './archives.ts';
 import { requireSiteAction, SiteControlError } from './site-controls.ts';
 import { EXPORT_TYPES, exportBoard, type ExportFormat } from './export.ts';
@@ -415,7 +418,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         if (method === 'GET') {
           const presence = await liveBoardPresence();
           const mine = [];
-          for (const b of await listBoards()) {
+          for (const b of await listBoards(listedBoard)) {
             const sharing = await getSharing(b.id);
             if (!ownsKey(p, sharing.owner ?? null)) continue;
             const sharedWith = sharing.invites.length
@@ -429,14 +432,18 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         if (method === 'POST') {
           const key = ownerKeyOf(p);
           if (!key && !p.local) return send(res, 403, { error: 'forbidden' }), true;
-          const body = await readJson<{ name?: string; items?: unknown[]; contributor?: { name?: string; color?: string } }>(req);
+          const body = await readJson<{ name?: string; automatic?: boolean; items?: unknown[]; contributor?: { name?: string; color?: string } }>(req);
           const color = body.contributor?.color;
           const actor = {
             name: p.user?.name || cleanName(body.contributor?.name) || 'Owner',
             color: typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#657690',
           };
-          const b = await createBoard(String(body.name ?? 'Untitled board').slice(0, 80), Array.isArray(body.items) ? (body.items as never[]) : [], actor);
+          const b = await createBoard(
+            String(body.name ?? 'Untitled board').slice(0, 80),
+            Array.isArray(body.items) ? (body.items as never[]) : [], actor, body.automatic === true,
+          );
           if (key) await setOwner(b.id, key);
+          if (b.automatic) scheduleDraftCleanup(b.id);
           return send(res, 201, metaOf(b)), true;
         }
       }
@@ -450,6 +457,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         const sharing = await getSharing(id);
         if (body.enabled && (!sharing.publicInvite || (body.listed && !sharing.listed))) {
           await requireSiteAction('publishing');
+          await keepBoard(id);
         }
         const publicToken = await setBoardPublic(id, body.enabled, body.listed);
         if (!publicToken) await refreshAccess(id);
@@ -466,6 +474,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
             await sendCard(res, boardCard(board.name, { ...sharing, ...input }));
             return true;
           }
+          await keepBoard(id);
           await setLinkPreview(id, input.preview, input.previewAuthor);
           return send(res, 200, { preview: input.preview }), true;
         }
@@ -493,6 +502,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
           }
           const account = body.friendId ? getUser(body.friendId) : email ? userByEmail(email) : null;
           const label = String(body.label ?? '').trim() || account?.name || email;
+          await keepBoard(id);
           const inv = await createInvite(id, body.role === 'editor' ? 'editor' : 'viewer', label, inviter, {
             email: email || undefined, userId: account?.id,
           });
@@ -515,7 +525,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
           return send(res, b ? 200 : 404, b ?? { error: 'not found' }), true;
         }
         if (method === 'PATCH') {
-          const body = await readJson<{ name?: string }>(req);
+          const body = await readJson<{ name?: string; keep?: boolean }>(req);
+          if (body.keep === true) return send(res, 200, metaOf(await keepBoard(id))), true;
           return send(res, 200, metaOf(await renameLiveBoard(id, String(body.name ?? '').slice(0, 80)))), true;
         }
         if (method === 'DELETE') {

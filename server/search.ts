@@ -1,9 +1,9 @@
 import type { BoardSearchHit } from '../src/protocol.ts';
 import { matchElement } from '../src/element-search.ts';
 import { owns, type Principal } from './auth.ts';
-import { liveBoard } from './realtime.ts';
+import { listedBoard } from './realtime.ts';
 import type { Invite } from './sharing.ts';
-import { listBoardIds, readBoard } from './store.ts';
+import { listBoardIds } from './store.ts';
 
 export async function searchBoards(
   principal: Principal, invited: { boardId: string; invite: Invite }[], query: string, cancelled: () => boolean, localBoard: string | null = null,
@@ -17,7 +17,7 @@ export async function searchBoards(
     if (cancelled()) break;
     const token = invites.get(id);
     if (!token && !await owns(principal, id)) continue;
-    const board = await liveBoard(id) ?? await readBoard(id);
+    const board = await listedBoard(id);
     if (!board) continue;
     const hit: BoardSearchHit = { id, name: board.name, token };
     const title = board.name.toLowerCase();

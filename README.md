@@ -39,7 +39,11 @@ Open http://localhost:5317. Choose **Quick tour** on the blank board or in the b
 
 For a throwaway canvas, choose **New scratch board** in the board menu or **Scratch board** in All boards. You can also visit `/?scratch` directly. Your work lives in that tab, including pictures and imported PDF pages. Closing or reloading the tab clears it. Choose **Save board** or press `⌘S` (`Ctrl+S` on Windows/Linux) to name it and start autosaving as a regular board. Sharing, screenshots and exports require saving first.
 
-Opening the address on its own always starts a blank board. It's saved, and gets its own link, the moment you add something, rename it, share it or start a call, so a visit never creates or shows a board. A board's link opens it directly. **All boards** (`⌥B`, or the top of the menu) shows what's live right now, what you opened recently, boards shared with you, and every board you own, with search. Boards shared with you are the ones you joined through an invite link, plus invites the owner addressed to your account or shared directly from their friends list. Sign in and they follow you to your other devices. Board owners can also publish a view-only link on their Friends profile.
+Opening Brainboard or choosing **New board** starts an unsaved draft. Adding content starts autosave. If you leave an automatically created board empty, it disappears from your board list and search when the last person leaves. Brainboard keeps the empty session for five minutes in case you reconnect, then removes it without adding it to Archives.
+
+To keep a blank board, name it or press `⌘S` (`Ctrl+S` on Windows/Linux). Imported boards, saved scratch boards, saved views and boards with sharing links also stay available when empty.
+
+A board's link opens it directly. **All boards** (`⌥B`, or the top of the menu) shows what's live right now, what you opened recently, boards shared with you, and every board you own, with search. Boards shared with you are the ones you joined through an invite link, plus invites the owner addressed to your account or shared directly from their friends list. Sign in and they follow you to your other devices. Board owners can also publish a view-only link on their Friends profile.
 
 Use **Filter menu** at the top of the board menu to find settings, actions or a recent board. Press Escape to clear the filter and again to close the menu. A glow along the bottom means there are more items below. Use **Search boards and tools** (`⌘K` or `Ctrl+K`) to search across all your boards.
 

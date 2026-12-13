@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import type { FriendBoard } from '../src/protocol.ts';
 import type { LinkPreview } from '../src/link-preview.ts';
-import { DATA_DIR, boardExists, isValidId, readBoard } from './store.ts';
+import { DATA_DIR, boardExists, emptyDraft, isValidId, readBoard } from './store.ts';
 import { DEFAULT_SETTINGS, DOT_STYLES, type BoardSettings } from '../src/protocol.ts';
 
 export type InviteRole = 'editor' | 'viewer';
@@ -120,7 +120,7 @@ export async function setOwner(boardId: string, owner: string) {
   await save(boardId, s);
 }
 
-/** Move every board owned by `from` to `to` (an anonymous browser signing in). Returns how many moved. */
+/** Transfer ownership on sign-in, but only report saved boards in the account confirmation. */
 export async function transferOwnership(from: string, to: string): Promise<number> {
   let files: string[] = [];
   try { files = await fs.readdir(DIR); } catch { return 0; }
@@ -128,7 +128,11 @@ export async function transferOwnership(from: string, to: string): Promise<numbe
   for (const f of files) {
     if (!f.endsWith('.json')) continue;
     const id = f.slice(0, -5);
-    if ((await getOwner(id)) === from) { await setOwner(id, to); n++; }
+    if ((await getOwner(id)) !== from) continue;
+    // Carry access across login even when a draft reconnects, without counting it as a save.
+    await setOwner(id, to);
+    const board = await readBoard(id).catch(() => null);
+    if (!board || !emptyDraft(board)) n++;
   }
   return n;
 }

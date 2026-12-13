@@ -16,7 +16,7 @@ import { api, canEdit, isOwner, session } from './net';
 import { isWritingHelp, setWritingHelp } from './writing';
 import { closePopovers, getTheme, applyTheme, newBoard, openImagePicker, toggleShortcuts, type Theme } from './ui';
 import { follow, userMovedCamera } from './collab';
-import { openBoard } from './boards';
+import { ensureBoard, openBoard } from './boards';
 import { openViews } from './views';
 import { saveCommand } from './account';
 import { openExport } from './export';
@@ -419,9 +419,11 @@ async function editBoard(name: string) {
 }
 
 async function renameTo(name: string) {
-  if (!ownerOnly() || !session.boardId) return;
+  if (!ownerOnly() || session.scratch) return;
   try {
-    await api.renameBoard(session.boardId, name);
+    const id = await ensureBoard();
+    if (!id || id !== session.boardId) return fail('Rename failed');
+    await api.renameBoard(id, name);
     session.boardName = name;
     $('board-name').textContent = name;
     document.title = `${name} · Brainboard`;
@@ -460,7 +462,7 @@ const peerNames = () =>
 
 const COMMANDS: Cmd[] = [
   { names: ['write', 'w', 'update'], desc: 'Save (to an account if this board isn’t yet)', run: () => {
-    if (!session.scratch && session.status !== 'live') return message('Offline: changes will sync when you reconnect', true);
+    if (!session.draft && session.status !== 'live') return message('Offline: changes will sync when you reconnect', true);
     saveCommand();
   } },
   { names: ['quit', 'q', 'wq', 'x', 'xit', 'qa', 'qall', 'wqa', 'close'], desc: 'Close menus and clear the selection', run: () => {

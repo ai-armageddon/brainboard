@@ -7,6 +7,7 @@ import { account, api, events, isOwner, saveProfile, session, setAccount, type A
 import { icon } from './icons';
 import { paintLogos } from './brand';
 import { toast } from './ui';
+import { ensureBoard } from './boards';
 import { showScratchDialog } from './scratch';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -88,7 +89,7 @@ const COPY: Record<Mode, { eyebrow: string; title: string; sub: string }> = {
   signin: { eyebrow: 'brainboard', title: 'Welcome back', sub: 'Sign in to open your boards. Anything you made here comes with you.' },
 };
 
-export function openAuth(mode: Mode = 'signin') {
+export function openAuth(mode: Mode = 'signin', keepCurrent = mode === 'save') {
   const signup = mode !== 'signin';
   const c = COPY[mode];
   const pk = passkeysOk();
@@ -126,13 +127,14 @@ export function openAuth(mode: Mode = 'signin') {
     setAccount(res.user);
     boardSaved = true;
     closeSheet();
-    toast(res.claimed ? `${verb} · ${res.claimed} board${res.claimed === 1 ? '' : 's'} saved to your account` : `${verb} as ${res.user.name}`);
+    if (keepCurrent) void keepCurrentBoard();
+    else toast(res.claimed ? `${verb} · ${res.claimed} board${res.claimed === 1 ? '' : 's'} saved to your account` : `${verb} as ${res.user.name}`);
     render();
   };
 
   el.addEventListener('click', async (e) => {
     const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (act === 'signin' || act === 'signup') return openAuth(act);
+    if (act === 'signin' || act === 'signup') return openAuth(act, keepCurrent);
     if (act === 'email') {
       const box = el.querySelector('.auth-email')!;
       box.classList.toggle('open');
@@ -229,10 +231,25 @@ export function openSaveWarning() {
   el.querySelector('[data-act="save"]')!.addEventListener('click', () => openAuth('save'));
 }
 
+/** Keep an intentionally saved board even if its last item is removed later. */
+async function keepCurrentBoard() {
+  try {
+    const id = await ensureBoard('save');
+    if (!id || id !== session.boardId) throw new Error();
+    await api.keepBoard(id);
+    toast('Board saved to your account');
+  } catch {
+    toast('Couldn’t save the board. Please try again.');
+  }
+}
+
 /** ⌘S and :w */
 export function saveCommand() {
   if (session.scratch) return showScratchDialog('save');
-  if (atRisk() || (!account.user && !session.invite && isOwner() && !boardSaved)) return openAuth('save');
+  if (!session.invite && isOwner()) {
+    if (account.user) return void keepCurrentBoard();
+    if (session.draft || !boardSaved) return openAuth('save');
+  }
   if (account.user) toast(`Saved to ${account.user.name}’s account · changes save as you go`);
   else toast('Saved · changes save as you go');
 }

@@ -28,6 +28,8 @@ export interface Board {
   created: string;
   updated: string;
   items: Item[];
+  /** An implicit workspace, not an explicit Save, import, named board or legacy record. */
+  automatic?: true;
   /** named areas people can jump between */
   views?: BoardView[];
   itemCredits?: Record<string, ItemCredit>;
@@ -116,19 +118,30 @@ export async function listBoardIds() {
   return (await fs.readdir(BOARDS_DIR)).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).filter(isValidId);
 }
 
-export async function listBoards(): Promise<BoardMeta[]> {
+export function emptyDraft(b: Board) {
+  return b.automatic === true && b.name === 'Untitled board' && b.items.length === 0 &&
+    !b.views?.length && !b.collaborative;
+}
+
+async function savedBoard(id: string) {
+  const b = await readBoard(id);
+  return b && !emptyDraft(b) ? b : null;
+}
+
+export async function listBoards(lookup = savedBoard): Promise<BoardMeta[]> {
   const out: BoardMeta[] = [];
   for (const id of await listBoardIds()) {
-    const b = await readBoard(id).catch(() => null);
+    const b = await lookup(id).catch(() => null);
     if (b) out.push(metaOf(b));
   }
   return out.sort((a, b) => b.updated.localeCompare(a.updated));
 }
 
-export async function createBoard(name: string, items: Item[] = [], addedBy?: Contributor): Promise<Board> {
+export async function createBoard(name: string, items: Item[] = [], addedBy?: Contributor, automatic = false): Promise<Board> {
   ensureDirs();
   const now = new Date().toISOString();
   const b: Board = { id: newId(), name: name.trim() || 'Untitled board', rev: 1, created: now, updated: now, items };
+  if (automatic && !items.length && b.name === 'Untitled board') b.automatic = true;
   if (items.length && addedBy) {
     const puts = items.map(item => ({ k: 'put' as const, item })).filter(validOp);
     creditEdits(b, [], puts, addedBy);
@@ -162,7 +175,7 @@ export async function saveItems(id: string, items: Item[], baseRev: number): Pro
 }
 
 export async function renameBoard(id: string, name: string) {
-  return updateBoard(id, (b) => { b.name = name.trim() || b.name; });
+  return updateBoard(id, b => { b.name = name.trim() || b.name; delete b.automatic; });
 }
 
 /** Find a board by id, exact name, or unambiguous partial name. */

@@ -39,16 +39,18 @@ let creating: Promise<string | null> | null = null;
  * Make sure there is a real board to work with. A blank draft becomes one on its first edit (or when
  * someone renames, shares, presents or talks on it). Resolves once connected, or after a few seconds.
  */
-export function ensureBoard(): Promise<string | null> {
+export function ensureBoard(intent: 'automatic' | 'save' = 'automatic'): Promise<string | null> {
   if (session.scratch) {
     events.dispatchEvent(new CustomEvent('notice', { detail: 'Save your scratch board to use this feature.' }));
     return Promise.resolve(null);
   }
   if (session.boardId) return Promise.resolve(session.boardId);
   if (!session.draft) return Promise.resolve(null);
-  creating ??= (async () => {
+  if (creating) return creating;
+  const request: Promise<string | null> = (async () => {
     try {
-      const b = await api.createBoard(session.boardName || 'Untitled board');
+      const b = await api.createBoard(session.boardName || 'Untitled board', undefined, intent === 'automatic');
+      if (!session.draft || session.boardId) return null;
       const welcomed = new Promise<void>((r) => {
         events.addEventListener('welcome', () => r(), { once: true });
         setTimeout(r, 4000);
@@ -58,13 +60,27 @@ export function ensureBoard(): Promise<string | null> {
       noteOpened(b.id);
       try { localStorage.setItem('bb-last-board', b.id); } catch { /* ignore */ }
       await welcomed;
-      return b.id;
+      return session.boardId === b.id ? b.id : null;
     } catch {
-      creating = null;
       return null;
     }
   })();
-  return creating;
+  creating = request;
+  void request.finally(() => { if (creating === request) creating = null; });
+  return request;
+}
+
+/** Do not replace a draft while its first edit is still waiting for a board ID. */
+function pendingCreation() {
+  return creating ?? (session.draft && S.items.length ? ensureBoard() : null);
+}
+
+export async function newDraft() {
+  const pending = pendingCreation();
+  if (pending && (!await pending || session.status !== 'live')) return false;
+  if (session.draft) startDraft();
+  else openDraft();
+  return true;
 }
 
 /** Land on a blank, unsaved board (nothing is created until it's used). */
@@ -106,6 +122,14 @@ export function openBoard(id: string, name?: string) {
   if (id === session.boardId) return;
   if (session.scratch) {
     window.open('/#' + encodeURIComponent(id), '_blank', 'noopener');
+    return;
+  }
+  const pending = pendingCreation();
+  if (pending) {
+    void pending.then(saved => {
+      if (saved && session.status === 'live') openBoard(id, name);
+      else events.dispatchEvent(new CustomEvent('notice', { detail: 'Wait for your changes to sync before switching boards.' }));
+    });
     return;
   }
   showLoading(name);

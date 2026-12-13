@@ -4,17 +4,20 @@
 import { creditEdits, getCredit, setCredit } from './item-credits.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { watch, type FSWatcher } from 'node:fs';
+import { promises as fs, watch, type FSWatcher } from 'node:fs';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { BOARDS_DIR, ensureDirs, isValidId, newId, NotFoundError, readBoard, writeBoard, type Board } from './store.ts';
+import {
+  BOARDS_DIR, boardPath, emptyDraft, ensureDirs, isValidId, listBoardIds, newId, NotFoundError,
+  readBoard, withBoardWrite, writeBoard, type Board,
+} from './store.ts';
 import { archiveBoardFile, startArchiveCleanup } from './archives.ts';
 import { startSiteMonitor } from './site-controls.ts';
 import { inviteToken, isCrossSite, ownerKeyOf, owns, principal } from './auth.ts';
 
 /** How a client got in: as the board's owner, or with an invite token. */
 type Identity = { key: string | null } & ({ owner: true; token: null } | { owner: false; token: string });
-import { getSharing, inviteRole, noteInviteUse, revokeInvite, setSettings } from './sharing.ts';
+import { getSharing, inviteRole, noteInviteUse, removeSharing, revokeInvite, setSettings } from './sharing.ts';
 import { applyOps, diffItems, validOp } from '../src/ops.ts';
 import {
   MAX_VIEWS, cleanBrowserEvent, cleanView, type BoardSettings, type BrowserAction, type BrowserState, type LivePage, type ClientMsg, type LivePerson,
@@ -82,6 +85,78 @@ function getRoom(id: string): Promise<Room | null> {
   return p;
 }
 
+// A reload or short network interruption should reconnect to the same temporary room.
+// The account menu hides it immediately, independently of the disk cleanup timer.
+const draftTimers = new Map<string, NodeJS.Timeout>();
+const reconnectWindow = 5 * 60_000;
+
+function cancelDraftCleanup(id: string) {
+  clearTimeout(draftTimers.get(id));
+  draftTimers.delete(id);
+}
+
+export function scheduleDraftCleanup(id: string) {
+  cancelDraftCleanup(id);
+  const timer = setTimeout(() => {
+    draftTimers.delete(id);
+    void discardEmptyDraft(id).catch(err => console.error('[brainboard] draft cleanup failed', id, err));
+  }, reconnectWindow);
+  timer.unref();
+  draftTimers.set(id, timer);
+}
+
+async function discardEmptyDraft(id: string) {
+  // Load the same room that joins and explicit saves use, including after a restart.
+  const room = await getRoom(id);
+  if (!room || room.dead || room.clients.size || !emptyDraft(room.board)) return;
+  await room.saving;
+  if (room.dirty) return;
+  await withBoardWrite(id, async () => {
+    const saved = await readBoard(id);
+    if (!saved || saved.id !== id || !emptyDraft(saved) || saved.rev !== room.board.rev) return;
+    const sharing = await getSharing(id);
+    if (sharing.invites.length || sharing.publicInvite || sharing.preview) return;
+    // A new connection or a newer close event invalidates this attempt.
+    if (room.dead || room.clients.size || room.dirty || !emptyDraft(room.board) || draftTimers.has(id)) return;
+    room.dead = true;
+    try {
+      await fs.unlink(boardPath(id));
+    } catch (error) {
+      room.dead = false;
+      throw error;
+    }
+    rooms.delete(id);
+    await removeSharing(id);
+  });
+}
+
+/** Recover temporary IDs left by a server restart or a tab that never connected. */
+async function recoverDrafts() {
+  for (const id of await listBoardIds()) {
+    const board = await readBoard(id).catch(() => null);
+    if (board && emptyDraft(board) && !rooms.has(id)) scheduleDraftCleanup(id);
+  }
+}
+
+export async function listedBoard(id: string) {
+  const room = await rooms.get(id);
+  if (room?.dead) return null;
+  const b = room?.board ?? await readBoard(id);
+  return b && (!emptyDraft(b) || room?.clients.size) ? b : null;
+}
+
+/** User intent to keep an otherwise empty board survives future clears and disconnects. */
+export async function keepBoard(id: string) {
+  const room = await getRoom(id);
+  if (!room || room.dead) throw new NotFoundError('Board not found.');
+  if (room.board.automatic) {
+    delete room.board.automatic;
+    cancelDraftCleanup(id);
+    await persist(room);
+  }
+  return room.board;
+}
+
 // ------------------------------------------------------------------ persistence
 
 function schedulePersist(room: Room) {
@@ -103,6 +178,8 @@ export async function renameLiveBoard(id: string, name: string) {
   const room = await getRoom(id);
   if (!room || room.dead) throw new NotFoundError('Board not found.');
   room.board.name = name.trim() || room.board.name;
+  delete room.board.automatic;
+  cancelDraftCleanup(id);
   await persist(room);
   broadcast(room, { t: 'meta', name: room.board.name });
   return room.board;
@@ -117,6 +194,10 @@ export async function archiveBoard(id: string) {
   room.timer = null;
   try {
     await room.saving;
+    if (room.board.automatic) {
+      delete room.board.automatic;
+      room.dirty = true;
+    }
     if (room.dirty) await persist(room);
     await archiveBoardFile(id);
   } catch (err) {
@@ -124,6 +205,7 @@ export async function archiveBoard(id: string) {
     if (room.dirty) schedulePersist(room);
     throw err;
   }
+  cancelDraftCleanup(id);
   retireRoom(room);
 }
 
@@ -566,6 +648,7 @@ async function handle(room: Room, c: Client, raw: string) {
         else if (list.length < MAX_VIEWS) list.push(v);
         else return;
         room.board.views = list;
+        delete room.board.automatic;
         schedulePersist(room);
         broadcast(room, { t: 'view', put: v }, c);
       } else if (typeof m.del === 'string') {
@@ -632,6 +715,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
     voice: false,
     selfMuted: true,
   };
+  cancelDraftCleanup(boardId);
   room.clients.add(c);
   if (!identity.owner) void noteInviteUse(room.id, identity.token, c.name, identity.key);
   send(c, {
@@ -656,8 +740,10 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
       room.presenter = null;
       broadcast(room, { t: 'presenter', id: null });
     }
-    if (!room.clients.size) closeBrowser(room);
-    else checkBrowserDriver(room);
+    if (!room.clients.size) {
+      closeBrowser(room);
+      if (emptyDraft(room.board)) scheduleDraftCleanup(boardId);
+    } else checkBrowserDriver(room);
   });
 }
 
@@ -668,6 +754,10 @@ function reject(socket: Duplex, status: number, msg: string) {
 
 export function attachRealtime(server: Server) {
   startArchiveCleanup(server);
+  void recoverDrafts().catch(err => console.error('[brainboard] draft scan failed', err));
+  server.once('close', () => {
+    for (const id of draftTimers.keys()) cancelDraftCleanup(id);
+  });
   startSiteMonitor(server, async () => {
     let connections = 0, boards = 0, voice = 0;
     for (const pending of rooms.values()) {
