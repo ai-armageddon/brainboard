@@ -214,10 +214,13 @@ export async function addBoardImage(blob: Blob, progress?: (fraction: number) =>
 
 export const missingScratchImage = (id: string) => typeof id === 'string' && id.startsWith('scratch:') && !localImages.has(id);
 
-export function imageUrl(id: string) {
+export function imageUrl(id: string, size?: 256 | 1024) {
   const image = localImages.get(id);
   if (image) return image.url;
-  return `/api/images/${encodeURIComponent(id)}${session.invite ? `?invite=${encodeURIComponent(session.invite)}` : ''}`;
+  const q = new URLSearchParams();
+  if (session.invite) q.set('invite', session.invite);
+  if (size) q.set('size', String(size));
+  return `/api/images/${encodeURIComponent(id)}${q.size ? '?' + q : ''}`;
 }
 
 export async function saveScratchBoard(name: string) {
