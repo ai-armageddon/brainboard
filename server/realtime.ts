@@ -42,10 +42,13 @@ interface Room {
   /** item json + order as last written to / read from disk */
   known: Map<string, string>;
   knownOrder: string[];
+  knownViews: string;
   writtenRev: number;
   removedCredits: Map<string, ItemCredit>;
   dirty: boolean;
   timer: NodeJS.Timeout | null;
+  writing?: Promise<boolean>;
+  idle?: NodeJS.Timeout;
   clients: Set<Client>;
   presenter: string | null;
   settings: BoardSettings;
@@ -70,7 +73,8 @@ function getRoom(id: string): Promise<Room | null> {
       const s = snapshot(board.items);
       const sharing = await getSharing(id);
       return {
-        id, board, removedCredits: new Map(), known: s.known, knownOrder: s.order, writtenRev: board.rev, dirty: false, timer: null,
+        id, board, removedCredits: new Map(), known: s.known, knownOrder: s.order, knownViews: JSON.stringify(board.views ?? []),
+        writtenRev: board.rev, dirty: false, timer: null,
         clients: new Set(), presenter: null, settings: { ...sharing.settings }, browser: null, dead: false,
       };
     })();
@@ -81,26 +85,57 @@ function getRoom(id: string): Promise<Room | null> {
 
 // ------------------------------------------------------------------ persistence
 
-function schedulePersist(room: Room) {
+function schedulePersist(room: Room, retry = false) {
   room.dirty = true;
-  room.timer ??= setTimeout(() => void persist(room), 250);
+  room.timer ??= setTimeout(() => void persist(room, retry), retry ? 5000 : 250);
 }
 
-async function persist(room: Room) {
+async function persist(room: Room, force = false) {
+  // Edits can arrive during a write. Never let a slower old rename win.
+  while (room.writing) await room.writing;
+  if (room.timer) clearTimeout(room.timer);
   room.timer = null;
-  if (room.dead || !room.dirty) return;
+  if (room.dead || !room.dirty) return true;
+  room.writing = save(room, force || fileTimers.has(room.id)).catch(err => {
+    console.error('[brainboard] failed to save board', room.id, err);
+    if (!room.dead) schedulePersist(room, true);
+    return false;
+  }).finally(() => { room.writing = undefined; });
+  return room.writing;
+}
+
+async function save(room: Room, checkDisk: boolean) {
+  // A forced flush may run before the watcher receives a rename or deletion.
+  if (checkDisk) mergeSaved(room, await readBoard(room.id));
+  if (room.dead) return true;
   room.dirty = false;
-  room.board.rev = Math.max(room.board.rev, room.writtenRev) + 1;
-  room.writtenRev = room.board.rev;
+  const rev = Math.max(room.board.rev, room.writtenRev) + 1;
+  room.board.rev = rev;
   const s = snapshot(room.board.items);
+  const views = JSON.stringify(room.board.views ?? []);
+  await writeBoard(room.board);
+  room.writtenRev = rev;
   room.known = s.known;
   room.knownOrder = s.order;
-  try {
-    await writeBoard(room.board);
-  } catch (err) {
-    console.error('[brainboard] failed to save board', room.id, err);
-    room.dirty = true;
-  }
+  room.knownViews = views;
+  return true;
+}
+
+/** Make acknowledged edits available to readers of the saved file. */
+export async function flushBoard(id: string) {
+  const room = await rooms.get(id);
+  if (room && !await persist(room, true)) throw new Error('Unsaved board ' + id);
+}
+
+function releaseWhenIdle(room: Room) {
+  if (room.clients.size || room.dead || room.idle) return;
+  room.idle = setTimeout(() => {
+    room.idle = undefined;
+    if (room.clients.size || room.dead) return;
+    if (room.dirty || room.writing) return releaseWhenIdle(room);
+    room.dead = true;
+    rooms.delete(room.id);
+  }, 15_000).unref();
 }
 
 /** Board files changed on disk: merge outside edits (e.g. from an AI agent) into the live room. */
@@ -109,14 +144,24 @@ async function onFileChange(id: string) {
   if (!p) return;
   const room = await p;
   if (!room || room.dead) return;
-  const b = await readBoard(id).catch(() => null);
+  while (room.writing) await room.writing;
+  const rev = room.writtenRev;
+  let b: Board | null;
+  try { b = await readBoard(id); }
+  catch (err) { console.error('[brainboard] failed to reload board', id, err); return; }
+  if (room.dead || room.writing || room.writtenRev !== rev) return;
+  mergeSaved(room, b);
+}
+
+function mergeSaved(room: Room, b: Board | null) {
   if (!b) {
     room.dead = true;
     if (room.timer) clearTimeout(room.timer);
+    clearTimeout(room.idle);
     broadcast(room, { t: 'deleted' });
     closeBrowser(room);
     for (const c of room.clients) c.ws.close(4410, 'board deleted');
-    rooms.delete(id);
+    rooms.delete(room.id);
     return;
   }
   if (b.rev === room.writtenRev) return; // our own write
@@ -130,8 +175,11 @@ async function onFileChange(id: string) {
     room.board.name = b.name;
     broadcast(room, { t: 'meta', name: b.name });
   }
-  const views = (b.views ?? []).map(cleanView).filter((v) => v !== null);
-  if (JSON.stringify(views) !== JSON.stringify(room.board.views ?? [])) {
+  // A disk-only rename must not clear newer, unsaved views.
+  const diskViews = JSON.stringify(b.views ?? []);
+  if (diskViews !== room.knownViews) {
+    room.knownViews = diskViews;
+    const views = (b.views ?? []).map(cleanView).filter((v) => v !== null);
     room.board.views = views;
     broadcast(room, { t: 'views', views });
   }
@@ -148,7 +196,6 @@ async function onFileChange(id: string) {
     broadcast(room, { t: 'ops', ops, from: 'agent' });
     if (changes.length && room.settings.contributorDots !== 'disabled') broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
   }
-  if (room.dirty) schedulePersist(room);
 }
 
 let watcher: FSWatcher | null = null;
@@ -573,6 +620,9 @@ async function handle(room: Room, c: Client, raw: string) {
 async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, boardId: string, url: URL) {
   const room = await getRoom(boardId);
   if (!room) { ws.close(4404, 'board not found'); return; }
+  if (ws.readyState !== 1) return releaseWhenIdle(room);
+  clearTimeout(room.idle);
+  room.idle = undefined;
   const used = new Set([...room.clients].map((c) => c.color));
   const c: Client = {
     ws,
@@ -599,7 +649,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
   });
   broadcast(room, { t: 'join', peer: info(room, c, false) }, c);
 
-  ws.on('message', (data) => { void handle(room, c, String(data)); });
+  ws.on('message', (data) => { if (ws.readyState === 1) void handle(room, c, String(data)); });
   ws.on('pong', () => { c.alive = true; });
   ws.on('close', () => {
     room.clients.delete(c);
@@ -609,7 +659,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
       room.presenter = null;
       broadcast(room, { t: 'presenter', id: null });
     }
-    if (!room.clients.size) closeBrowser(room);
+    if (!room.clients.size) { closeBrowser(room); releaseWhenIdle(room); }
     else checkBrowserDriver(room);
   });
 }
@@ -659,4 +709,15 @@ export function attachRealtime(server: Server) {
   }, 30_000);
   ping.unref();
   server.on('close', () => clearInterval(ping));
+
+  return async () => {
+    wss.close();
+    for (const ws of wss.clients) ws.terminate();
+    watcher?.close();
+    watcher = null;
+    for (const timer of fileTimers.values()) clearTimeout(timer);
+    fileTimers.clear();
+    const saves = await Promise.allSettled([...rooms.keys()].map(flushBoard));
+    return saves.every(s => s.status === 'fulfilled');
+  };
 }

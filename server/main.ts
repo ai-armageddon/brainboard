@@ -64,8 +64,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-attachRealtime(server);
+const stopRealtime = attachRealtime(server);
 network.lan = SHARE;
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  const closed = new Promise<void>(resolve => server.close(() => resolve()));
+  const saved = await stopRealtime();
+  await closed;
+  process.exit(saved ? 0 : 1);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 const HOST = process.env.HOST ?? (HOSTED || SHARE ? '0.0.0.0' : '127.0.0.1');
 

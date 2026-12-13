@@ -19,7 +19,7 @@ import {
   createInvite, findInvite, friendBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, setLinkPreview, sharedWith, tokenBoards, transferMemberships,
   transferOwnership, updateInvite, type Invite, type InviteRole,
 } from './sharing.ts';
-import { liveBoard, liveBoardPresence, onlineByInvite, refreshAccess } from './realtime.ts';
+import { flushBoard, liveBoard, liveBoardPresence, onlineByInvite, refreshAccess } from './realtime.ts';
 import { EXPORT_TYPES, exportBoard, type ExportFormat } from './export.ts';
 import {
   BACKDROPS, MediaUploadError, VIDEO_TYPES, addCapture, addShot, cleanMediaName, getMedia, itemFile, listMedia, mediaFile, publicMedia,
@@ -482,9 +482,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         }
         if (method === 'PATCH') {
           const body = await readJson<{ name?: string }>(req);
+          await flushBoard(id);
           return send(res, 200, metaOf(await renameBoard(id, String(body.name ?? '').slice(0, 80)))), true;
         }
         if (method === 'DELETE') {
+          await flushBoard(id);
           await trashBoard(id);
           return send(res, 200, { ok: true }), true;
         }
