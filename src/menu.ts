@@ -10,6 +10,8 @@ const recent = document.getElementById('recent-menu')!;
 const list = document.getElementById('board-list')!;
 
 const aliases: Record<string, string> = {
+  archives: 'archived deleted boards restore trash recover',
+  'delete-board': 'archive remove',
   theme: 'appearance light dark auto settings',
   writing: 'spellcheck autocorrect writing settings',
   vim: 'keyboard bindings settings',

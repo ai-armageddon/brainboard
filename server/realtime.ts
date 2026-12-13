@@ -7,7 +7,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { watch, type FSWatcher } from 'node:fs';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { BOARDS_DIR, ensureDirs, isValidId, newId, readBoard, writeBoard, type Board } from './store.ts';
+import { BOARDS_DIR, ensureDirs, isValidId, newId, NotFoundError, readBoard, writeBoard, type Board } from './store.ts';
+import { archiveBoardFile, startArchiveCleanup } from './archives.ts';
 import { inviteToken, isCrossSite, ownerKeyOf, owns, principal } from './auth.ts';
 
 /** How a client got in: as the board's owner, or with an invite token. */
@@ -45,6 +46,7 @@ interface Room {
   writtenRev: number;
   removedCredits: Map<string, ItemCredit>;
   dirty: boolean;
+  saving?: Promise<void>;
   timer: NodeJS.Timeout | null;
   clients: Set<Client>;
   presenter: string | null;
@@ -83,24 +85,62 @@ function getRoom(id: string): Promise<Room | null> {
 
 function schedulePersist(room: Room) {
   room.dirty = true;
-  room.timer ??= setTimeout(() => void persist(room), 250);
+  room.timer ??= setTimeout(() => { void persist(room); }, 250);
 }
 
-async function persist(room: Room) {
+function retireRoom(room: Room) {
+  room.dead = true;
+  if (room.timer) clearTimeout(room.timer);
+  broadcast(room, { t: 'deleted' });
+  closeBrowser(room);
+  for (const c of room.clients) c.ws.close(4410, 'board deleted');
+  rooms.delete(room.id);
+}
+
+/** Use the live state so renaming doesn't replace pending edits or views with an older file. */
+export async function renameLiveBoard(id: string, name: string) {
+  const room = await getRoom(id);
+  if (!room || room.dead) throw new NotFoundError('Board not found.');
+  room.board.name = name.trim() || room.board.name;
+  await persist(room);
+  broadcast(room, { t: 'meta', name: room.board.name });
+  return room.board;
+}
+
+/** Freeze incoming edits, flush the last acknowledged ones, then move the file. */
+export async function archiveBoard(id: string) {
+  const room = await getRoom(id);
+  if (!room || room.dead) throw new NotFoundError('Board not found.');
+  room.dead = true;
+  if (room.timer) clearTimeout(room.timer);
   room.timer = null;
-  if (room.dead || !room.dirty) return;
+  try {
+    await room.saving;
+    if (room.dirty) await persist(room);
+    await archiveBoardFile(id);
+  } catch (err) {
+    room.dead = false;
+    if (room.dirty) schedulePersist(room);
+    throw err;
+  }
+  retireRoom(room);
+}
+
+function persist(room: Room) {
+  if (room.timer) clearTimeout(room.timer);
+  room.timer = null;
   room.dirty = false;
   room.board.rev = Math.max(room.board.rev, room.writtenRev) + 1;
   room.writtenRev = room.board.rev;
   const s = snapshot(room.board.items);
   room.known = s.known;
   room.knownOrder = s.order;
-  try {
-    await writeBoard(room.board);
-  } catch (err) {
+  const save = writeBoard(room.board);
+  room.saving = save.catch(err => {
     console.error('[brainboard] failed to save board', room.id, err);
     room.dirty = true;
-  }
+  });
+  return save;
 }
 
 /** Board files changed on disk: merge outside edits (e.g. from an AI agent) into the live room. */
@@ -110,15 +150,8 @@ async function onFileChange(id: string) {
   const room = await p;
   if (!room || room.dead) return;
   const b = await readBoard(id).catch(() => null);
-  if (!b) {
-    room.dead = true;
-    if (room.timer) clearTimeout(room.timer);
-    broadcast(room, { t: 'deleted' });
-    closeBrowser(room);
-    for (const c of room.clients) c.ws.close(4410, 'board deleted');
-    rooms.delete(id);
-    return;
-  }
+  if (room.dead) return;
+  if (!b) return retireRoom(room);
   if (b.rev === room.writtenRev) return; // our own write
   const ops = diffItems(room.known, room.knownOrder, b.items);
   const s = snapshot(b.items);
@@ -382,7 +415,7 @@ export async function onlineByInvite(boardId: string): Promise<Record<string, (L
 export async function liveBoard(id: string): Promise<Board | null> {
   const p = rooms.get(id);
   const room = p && (await p);
-  return room ? room.board : null;
+  return room && !room.dead ? room.board : null;
 }
 
 /** One snapshot of board visitors and voice participants for the board pickers. */
@@ -403,6 +436,7 @@ export async function liveBoardPresence() {
 }
 
 async function handle(room: Room, c: Client, raw: string) {
+  if (room.dead) return;
   let m: ClientMsg;
   try { m = JSON.parse(raw); } catch { return; }
   switch (m.t) {
@@ -572,7 +606,7 @@ async function handle(room: Room, c: Client, raw: string) {
 
 async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, boardId: string, url: URL) {
   const room = await getRoom(boardId);
-  if (!room) { ws.close(4404, 'board not found'); return; }
+  if (!room || room.dead) { ws.close(4404, 'board not found'); return; }
   const used = new Set([...room.clients].map((c) => c.color));
   const c: Client = {
     ws,
@@ -603,6 +637,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
   ws.on('pong', () => { c.alive = true; });
   ws.on('close', () => {
     room.clients.delete(c);
+    if (room.dead) return;
     if (c.identity.token) void noteInviteUse(room.id, c.identity.token, c.name);
     broadcast(room, { t: 'leave', id: c.id });
     if (room.presenter === c.id) {
@@ -620,6 +655,7 @@ function reject(socket: Duplex, status: number, msg: string) {
 }
 
 export function attachRealtime(server: Server) {
+  startArchiveCleanup(server);
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost');

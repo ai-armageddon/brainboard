@@ -7,6 +7,7 @@ import { navigateToBoard, openedAt } from './boards';
 import { closePopovers, newBoard } from './ui';
 import { icon } from './icons';
 import { openScratch } from './scratch';
+import { initArchives, showArchives } from './archives';
 import { showRecentRows } from './menu';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -171,17 +172,31 @@ function render() {
 }
 
 export function loadBoards(initialOwned?: BoardMeta[]) {
-  loading ??= Promise.all([
+  if (loading) return loading;
+  const request = Promise.all([
     initialOwned ?? api.boards().catch(() => owned),
     api.shared().catch(() => shared),
   ]).then(([mine, invited]) => {
+    if (loading !== request) return;
     loading = undefined;
     owned = mine;
     shared = invited;
     if (!$('home').hidden) render();
     renderRecentBoards();
   });
-  return loading;
+  loading = request;
+  return request;
+}
+
+/** An older in-flight refresh must not put an archived board back into the menu. */
+export function boardsChanged(removedId?: string) {
+  if (removedId) {
+    owned = owned.filter(b => b.id !== removedId);
+    shared = shared.filter(b => b.id !== removedId);
+    if (session.draft) welcomeDismissed = false;
+  }
+  loading = undefined;
+  void loadBoards();
 }
 
 function go(id: string, kind: string) {
@@ -190,24 +205,27 @@ function go(id: string, kind: string) {
   if (board) navigateToBoard(board.id, board.name, 'token' in board ? board.token : undefined);
 }
 
-export function openHome(page: 'boards' | 'friends' = 'boards') {
+export function openHome(page: 'boards' | 'friends' | 'archives' = 'boards') {
+  if (page === 'archives' && session.invite) return;
   closePopovers();
   const el = $('home');
   el.hidden = false;
   clearInterval(refreshTimer);
   el.querySelector<HTMLElement>('.home-body')!.hidden = page !== 'boards';
   $('friends-body').hidden = page !== 'friends';
-  $('home-title').textContent = page === 'friends' ? 'Friends' : 'Boards';
+  $('archives-body').hidden = page !== 'archives';
+  $('home-title').textContent = { boards: 'Boards', friends: 'Friends', archives: 'Archives' }[page];
   for (const tab of el.querySelectorAll<HTMLElement>('[data-page]')) {
     tab.setAttribute('aria-current', tab.dataset.page === page ? 'page' : 'false');
   }
   if (page === 'friends') return showFriends();
+  if (page === 'archives') return void showArchives();
   query = '';
   const input = el.querySelector<HTMLInputElement>('.home-search')!;
   input.value = '';
   render();
   void loadBoards();
-  setTimeout(() => input.focus(), 0);
+  if (!matchMedia('(pointer: coarse)').matches) input.focus();
   clearInterval(refreshTimer);
   refreshTimer = window.setInterval(() => { if (el.hidden) clearInterval(refreshTimer); else void loadBoards(); }, 15_000);
 }
@@ -220,6 +238,7 @@ export function closeHome() {
 export function initHome() {
   const el = $('home');
   initFriends();
+  initArchives();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (!document.documentElement.dataset.theme && !$('welcome-boards').hidden) renderRecentBoards();
   });
@@ -249,12 +268,15 @@ export function initHome() {
       ${session.invite ? '' : `<button class="primary home-new">${icon('plus', 16)} New board</button>`}
     </div>
     <div class="home-sections"></div>`;
+  el.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) e.stopPropagation();
+  });
   el.addEventListener('click', (e) => {
     const t = e.target as Element;
     if (t === el || t.closest('.close')) return closeHome();
     const tab = t.closest<HTMLElement>('[data-page]');
-    if (tab) return openHome(tab.dataset.page === 'friends' ? 'friends' : 'boards');
-    if (t.closest('#friends-body')) return;
+    if (tab) return openHome(tab.dataset.page === 'friends' || tab.dataset.page === 'archives' ? tab.dataset.page : 'boards');
+    if (t.closest('#friends-body, #archives-body')) return;
     if (t.closest('.home-scratch')) { closeHome(); openScratch(); return; }
     if (t.closest('.home-new')) { closeHome(); void newBoard(); return; }
     const b = t.closest<HTMLElement>('[data-id]');

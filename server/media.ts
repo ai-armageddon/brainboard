@@ -264,7 +264,7 @@ export async function renameMedia(id: string, name: string): Promise<MediaItem |
   return it;
 }
 
-/** Deleted shots and recordings go to the trash folder, like boards. */
+/** Deleted shots and recordings go to the media trash, separate from board archives. */
 export async function trashMedia(id: string) {
   const list = await load();
   const i = list.findIndex((x) => x.id === id);

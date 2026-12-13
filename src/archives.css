@@ -1,0 +1,81 @@
+.menu-library { display: flex; align-items: center; }
+#menu .menu-library button { flex: 1; }
+#menu .menu-library [data-action=archives] {
+  flex: none;
+  gap: 6px;
+  color: var(--fg-2);
+  font-size: 13px;
+}
+#menu .menu-library svg { width: 16px; }
+#menu.filtering .menu-library { flex-direction: column; align-items: stretch; }
+#menu.filtering .menu-library button { flex: none; }
+#menu.filtering [data-action=archives] { justify-content: flex-start; color: var(--fg); font-size: 14px; }
+
+.archive-head { display: flex; align-items: center; gap: 14px; }
+.archive-head p, .archive-feedback { margin: 0; color: var(--fg-2); font: 14px/1.45 var(--font); }
+.archive-head input { flex: 0 1 230px; margin-left: auto; }
+.archive-feedback:empty { display: none; }
+.archive-feedback button { text-decoration: underline; text-underline-offset: 3px; color: var(--fg); }
+.archive-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.archives-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 72px 0;
+  color: var(--fg-2);
+  font: 14px var(--font);
+}
+.archive-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.archive-row > div { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.archive-row b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.archive-row small { font-size: 12px; color: var(--fg-2); }
+.archive-row button, .archive-confirm button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  font: 550 13px var(--font);
+  cursor: pointer;
+}
+.archive-row .delete { border-color: transparent; color: var(--danger); }
+.archive-row button:hover, .archive-confirm button:hover { background: var(--hover); }
+.archive-confirm {
+  border: 1px solid var(--line);
+  width: min(400px, 100vw - 28px);
+  background: var(--panel-solid);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  border-radius: 12px;
+  padding: 22px;
+}
+.archive-confirm::backdrop { background: rgb(0 0 0 / 40%); backdrop-filter: blur(3px); }
+.archive-confirm h2 { margin: 0; font-size: 20px; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.archive-confirm p { margin: 12px 0 20px; font-size: 14px; line-height: 1.5; color: var(--fg-2); }
+.archive-confirm footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.archive-confirm [value=confirm] { background: var(--accent); color: var(--on-accent); }
+.archive-confirm .danger { background: #bd2828; color: white; }
+.archive-confirm [value=confirm]:hover { opacity: .85; }
+@media (max-width: 640px) {
+  .home-nav button { padding-inline: 9px; font-size: 14px; }
+  .archive-head { display: grid; gap: 8px; }
+  .archive-head input { margin: 0; font-size: 16px; }
+  .archive-row { flex-wrap: wrap; }
+  .archive-row > div { flex-basis: 100%; }
+  .archive-row button { min-height: 38px; padding-inline: 6px; }
+}
+@media (max-height: 500px) {
+  #archives-body { overflow-y: auto; gap: 10px; }
+  .archive-list { flex: none; overflow: visible; }
+  .archives-empty { padding: 18px 0; }
+}

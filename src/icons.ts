@@ -1,4 +1,5 @@
 const P: Record<string, string> = {
+  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M4.5 8v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8M10 12h4"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
   select: '<path d="M5.5 4.5 19 10.2l-5.9 1.9-2 5.9z"/>',
   hand: '<path d="M8 12.5V6a1.5 1.5 0 0 1 3 0v5.5"/><path d="M11 11V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-.6a5.5 5.5 0 0 1-4.4-2.2l-2.6-3.6a1.5 1.5 0 0 1 2.4-1.8L8 14"/>',

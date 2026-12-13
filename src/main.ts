@@ -18,7 +18,7 @@ import { initInk } from './ink';
 import { showReleaseOnUpgrade } from './release-notes';
 import { initSearch } from './search';
 import { initScratch } from './scratch';
-import { initHome, loadBoards } from './home';
+import { initHome, loadBoards, openHome } from './home';
 import { initViews } from './views';
 import { initBoardAreas } from './board-areas';
 import { initWriting } from './writing';
@@ -153,8 +153,10 @@ async function openSomeoneElses(id: string) {
     location.replace(`/?invite=${encodeURIComponent(invited.token)}#${id}`);
     return;
   }
+  const archived = (await api.archives().catch(() => [])).some(b => b.id === id);
   openDraft();
-  showOverlay('private');
+  if (archived) openHome('archives');
+  else showOverlay('private');
 }
 
 void main();

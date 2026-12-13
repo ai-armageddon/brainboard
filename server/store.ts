@@ -1,5 +1,5 @@
 // File-backed board storage shared by the web server and the MCP server.
-// Layout:  <DATA_DIR>/boards/<id>.json   <DATA_DIR>/images/<id>.<ext>   <DATA_DIR>/trash/
+// Layout: boards/<id>.json, archives/<id>-<timestamp>.json, images/<id>.<ext>, trash/
 import { promises as fs, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,11 +13,12 @@ export const DATA_DIR = process.env.BRAINBOARD_DIR
   ? path.resolve(process.env.BRAINBOARD_DIR.replace(/^~(?=$|\/)/, os.homedir()))
   : path.join(os.homedir(), '.brainboard');
 export const BOARDS_DIR = path.join(DATA_DIR, 'boards');
+export const ARCHIVES_DIR = path.join(DATA_DIR, 'archives');
 export const IMAGES_DIR = path.join(DATA_DIR, 'images');
 export const TRASH_DIR = path.join(DATA_DIR, 'trash');
 
 export function ensureDirs() {
-  for (const d of [BOARDS_DIR, IMAGES_DIR, TRASH_DIR]) mkdirSync(d, { recursive: true });
+  for (const d of [BOARDS_DIR, ARCHIVES_DIR, IMAGES_DIR, TRASH_DIR]) mkdirSync(d, { recursive: true });
 }
 
 export interface Board {
@@ -48,9 +49,31 @@ export const newId = () => crypto.randomBytes(8).toString('hex').slice(0, 11);
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 export const isValidId = (id: string) => ID_RE.test(id);
 
-function boardPath(id: string) {
+export function boardPath(id: string) {
   if (!isValidId(id)) throw new NotFoundError(`Invalid board id "${id}"`);
   return path.join(BOARDS_DIR, `${id}.json`);
+}
+
+export async function boardExists(id: string) {
+  return fs.access(boardPath(id)).then(() => true, err => {
+    if (err.code === 'ENOENT') return false;
+    throw err;
+  });
+}
+
+// A delayed save must never recreate a board after it has moved to Archives.
+const writes = new Map<string, Promise<unknown>>();
+export async function withBoardWrite<T>(id: string, fn: () => Promise<T>) {
+  const task = (writes.get(id) ?? Promise.resolve()).catch(() => {}).then(fn);
+  writes.set(id, task);
+  try { return await task; }
+  finally { if (writes.get(id) === task) writes.delete(id); }
+}
+
+let moves = 0;
+export async function moveBoardFile(source: string, destination: string) {
+  await fs.rename(source, destination);
+  moves++;
 }
 
 async function writeAtomic(file: string, data: string | Buffer) {
@@ -76,7 +99,12 @@ export async function mustReadBoard(id: string): Promise<Board> {
 
 export async function writeBoard(b: Board) {
   b.updated = new Date().toISOString();
-  await writeAtomic(boardPath(b.id), JSON.stringify(b));
+  // Capture this revision before waiting for the previous write to finish.
+  const json = JSON.stringify(b);
+  return withBoardWrite(b.id, async () => {
+    if (!await boardExists(b.id)) throw new NotFoundError('Board not found.');
+    await writeAtomic(boardPath(b.id), json);
+  });
 }
 
 export const metaOf = (b: Board): BoardMeta => ({
@@ -105,7 +133,7 @@ export async function createBoard(name: string, items: Item[] = [], addedBy?: Co
     const puts = items.map(item => ({ k: 'put' as const, item })).filter(validOp);
     creditEdits(b, [], puts, addedBy);
   }
-  await writeBoard(b);
+  await writeAtomic(boardPath(b.id), JSON.stringify(b));
   return b;
 }
 
@@ -135,12 +163,6 @@ export async function saveItems(id: string, items: Item[], baseRev: number): Pro
 
 export async function renameBoard(id: string, name: string) {
   return updateBoard(id, (b) => { b.name = name.trim() || b.name; });
-}
-
-/** Boards are never hard-deleted: they move to the trash folder. */
-export async function trashBoard(id: string) {
-  ensureDirs();
-  await fs.rename(boardPath(id), path.join(TRASH_DIR, `${id}-${Date.now()}.json`));
 }
 
 /** Find a board by id, exact name, or unambiguous partial name. */
@@ -244,11 +266,12 @@ export function imageSize(buf: Buffer): { w: number; h: number } | null {
   return null;
 }
 
-/** Remove image files no board references (boards in the trash keep theirs). */
+/** Archived boards and older backups in the legacy trash keep their images. */
 export async function gcImages() {
   ensureDirs();
+  const before = moves;
   const used = new Set<string>();
-  for (const dir of [BOARDS_DIR, TRASH_DIR]) {
+  for (const dir of [BOARDS_DIR, ARCHIVES_DIR, TRASH_DIR]) {
     for (const f of await fs.readdir(dir)) {
       if (!f.endsWith('.json')) continue;
       try {
@@ -257,6 +280,8 @@ export async function gcImages() {
       } catch { /* ignore */ }
     }
   }
+  // A restore during the scan could otherwise hide a board from both directory listings.
+  if (before !== moves) return;
   const dayAgo = Date.now() - 24 * 3600 * 1000;
   for (const f of await fs.readdir(IMAGES_DIR)) {
     const id = f.replace(/\.[^.]+$/, '');

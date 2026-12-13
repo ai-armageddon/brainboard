@@ -41,6 +41,10 @@ For a throwaway canvas, choose **New scratch board** in the board menu or **Scra
 
 Opening the address on its own always starts a blank board. It's saved, and gets its own link, the moment you add something, rename it, share it or start a call, so a visit never creates or shows a board. A board's link opens it directly. **All boards** (`⌥B`, or the top of the menu) shows what's live right now, what you opened recently, boards shared with you, and every board you own, with search. Boards shared with you are the ones you joined through an invite link, plus invites the owner addressed to your account or shared directly from their friends list. Sign in and they follow you to your other devices. Board owners can also publish a view-only link on their Friends profile.
 
+Use **Filter menu** at the top of the board menu to find settings, actions or a recent board. Press Escape to clear the filter and again to close the menu. A glow along the bottom means there are more items below. Use **Search boards and tools** (`⌘K` or `Ctrl+K`) to search across all your boards.
+
+**Delete board** moves a saved board to **Archives** for 30 days. Open **Archives** in the menu or in **All boards** to check the expiry date, restore a board or delete it permanently. Only the owner can do this. Shared links stop working while the board is archived and work again after restoration.
+
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server with live reload, on this computer only |
@@ -49,7 +53,7 @@ Opening the address on its own always starts a blank board. It's saved, and gets
 | `npm run prod` | Production build in hosted mode for https://brainboard.ink (see [Deploy](#deploy)) |
 | `npm run mcp` | The MCP server on stdio, for AI agents |
 
-Boards are saved in `~/.brainboard/`, with images next to them and screenshots and recordings in `~/.brainboard/media/`. Set `BRAINBOARD_DIR` to use another folder. Deleted boards go to `~/.brainboard/trash/`.
+Boards are saved in `~/.brainboard/`, with images next to them and screenshots and recordings in `~/.brainboard/media/`. Set `BRAINBOARD_DIR` to use another folder. Archived boards live in `archives/` inside this folder. The server removes expired archives on startup and hourly. Existing backups in `trash/` are left alone.
 
 To keep the dev server running in the background and across restarts, run it under [pm2](https://pm2.keymetrics.io):
 

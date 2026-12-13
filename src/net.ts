@@ -15,6 +15,7 @@ import { applyOps, diffItems } from './ops';
 
 export type { LivePerson };
 export interface BoardMeta { id: string; name: string; rev: number; updated: string; itemCount: number; sharedWith?: string[]; live?: number; inCall?: number; people?: LivePerson[] }
+export interface ArchivedBoard extends BoardMeta { archivedAt: string; expiresAt: string }
 /** A board someone else owns that was shared with you (a link you opened, or an invite to your account). */
 export interface SharedBoard {
   id: string; name: string; role: 'editor' | 'viewer'; from: string | null; token: string;
@@ -144,7 +145,10 @@ export const api = {
   board: (id: string) => j<{ id: string; name: string; items: Item[] }>('GET', `/api/boards/${id}`),
   createBoard: (name: string, items?: Item[]) => j<BoardMeta>('POST', '/api/boards', { name, items, contributor: { name: session.profile.name, color: session.profile.color } }),
   renameBoard: (id: string, name: string) => j<BoardMeta>('PATCH', `/api/boards/${id}`, { name }),
-  deleteBoard: (id: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}`),
+  archiveBoard: (id: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}`),
+  archives: () => j<ArchivedBoard[]>('GET', '/api/archives'),
+  restoreBoard: (b: ArchivedBoard) => j<BoardMeta>('POST', `/api/archives/${b.id}/restore?archivedAt=${encodeURIComponent(b.archivedAt)}`),
+  deleteArchivedBoard: (b: ArchivedBoard) => j<{ ok: true }>('DELETE', `/api/archives/${b.id}?archivedAt=${encodeURIComponent(b.archivedAt)}`),
   sharing: (id: string) => j<{ invites: Invite[]; settings: BoardSettings; preview: LinkPreview; canPublish: boolean; publicToken: string | null }>('GET', `/api/boards/${id}/share`),
   saveLinkPreview: (id: string, preview: LinkPreview) =>
     j<{ preview: LinkPreview }>('PUT', `/api/boards/${id}/share/preview`, previewData(preview)),
@@ -356,12 +360,18 @@ function connect() {
     emit('status');
     emit('peers');
     requestRender();
-    if (ev.code === 4403 || ev.code === 4404 || ev.code === 4410) {
-      emit('fatal', ev.code === 4410 ? 'This board was deleted.' : ev.code === 4404 ? 'This board doesn’t exist any more.' : (ev.reason === 'revoked' ? 'Your invite was revoked.' : 'You were removed from this board.'));
+    if (ev.code === 4410) return boardArchived();
+    if (ev.code === 4403 || ev.code === 4404) {
+      emit('fatal', ev.code === 4404 ? 'This board doesn’t exist any more.' : (ev.reason === 'revoked' ? 'Your invite was revoked.' : 'You were removed from this board.'));
       return;
     }
     retryTimer = window.setTimeout(connect, Math.min(10_000, 500 * 2 ** retry++));
   };
+}
+
+function boardArchived() {
+  if (session.invite) emit('fatal', 'This board was archived.');
+  else emit('archived', session.boardId);
 }
 
 function handle(m: ServerMsg) {
@@ -414,7 +424,7 @@ function handle(m: ServerMsg) {
       return;
     case 'ack': onAck(m.seq); return;
     case 'meta': session.boardName = m.name; emit('meta'); return;
-    case 'deleted': emit('fatal', 'This board was deleted.'); return;
+    case 'deleted': return boardArchived();
     case 'join': session.peers.set(m.peer.id, m.peer); emit('peers'); emit('join', m.peer); requestRender(); return;
     case 'leave': {
       const peer = session.peers.get(m.id);

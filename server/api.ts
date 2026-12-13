@@ -9,7 +9,7 @@ import { promises as fs } from 'node:fs';
 import { sendVideo } from './video.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
-  NotFoundError, createBoard, findImage, listBoards, metaOf, putImage, readBoard, renameBoard, trashBoard, isValidId,
+  NotFoundError, boardExists, createBoard, findImage, listBoards, metaOf, putImage, readBoard, isValidId,
 } from './store.ts';
 import {
   anonKey, clearSessionCookie, clientIp, cookie, inviteToken, isCrossSite, ownerKeyOf, ownerSecret, owns, ownsKey,
@@ -19,7 +19,8 @@ import {
   createInvite, findInvite, friendBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, setLinkPreview, sharedWith, tokenBoards, transferMemberships,
   transferOwnership, updateInvite, type Invite, type InviteRole,
 } from './sharing.ts';
-import { liveBoard, liveBoardPresence, onlineByInvite, refreshAccess } from './realtime.ts';
+import { archiveBoard, liveBoard, liveBoardPresence, onlineByInvite, refreshAccess, renameLiveBoard } from './realtime.ts';
+import { changeArchive, listArchives } from './archives.ts';
 import { EXPORT_TYPES, exportBoard, type ExportFormat } from './export.ts';
 import {
   BACKDROPS, MediaUploadError, VIDEO_TYPES, addCapture, addShot, cleanMediaName, getMedia, itemFile, listMedia, mediaFile, publicMedia,
@@ -205,7 +206,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     // ---- my role on a board (owner, or the role an invite gives)
     if (parts[0] === 'me' && method === 'GET') {
       const boardId = url.searchParams.get('board') ?? '';
-      if (isValidId(boardId) && await owns(p, boardId)) {
+      if (isValidId(boardId) && await owns(p, boardId) && await boardExists(boardId)) {
         const owner = await getOwner(boardId);
         // "saved" = kept in an account (or on this machine's disk), not just tied to this browser
         return send(res, 200, { role: 'owner', saved: !owner || owner.startsWith('user:') }), true;
@@ -382,6 +383,15 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       }
     }
 
+    if (parts[0] === 'archives') {
+      if (parts.length === 1 && method === 'GET') return send(res, 200, await listArchives(p)), true;
+      const archivedAt = url.searchParams.get('archivedAt');
+      if (parts.length === 3 && parts[2] === 'restore' && method === 'POST') {
+        return send(res, 200, await changeArchive(p, parts[1], 'restore', archivedAt)), true;
+      }
+      if (parts.length === 2 && method === 'DELETE') return send(res, 200, await changeArchive(p, parts[1], 'delete', archivedAt)), true;
+    }
+
     if (parts[0] === 'boards') {
       const id = parts[1];
       if (!id) {
@@ -414,6 +424,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         }
       }
       if (!isValidId(id) || !(await owns(p, id))) return send(res, 403, { error: 'Only the board owner can do that.' }), true;
+      if (parts[2] && !await boardExists(id)) return send(res, 404, { error: 'Board not found.' }), true;
       if (parts[2] === 'visibility' && method === 'PUT') {
         if (!p.user || (await getOwner(id)) !== userKey(p.user.id)) return send(res, 403, { error: 'Sign in as the board owner.' }), true;
         const body = await readJson<{ enabled?: boolean }>(req);
@@ -482,10 +493,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         }
         if (method === 'PATCH') {
           const body = await readJson<{ name?: string }>(req);
-          return send(res, 200, metaOf(await renameBoard(id, String(body.name ?? '').slice(0, 80)))), true;
+          return send(res, 200, metaOf(await renameLiveBoard(id, String(body.name ?? '').slice(0, 80)))), true;
         }
         if (method === 'DELETE') {
-          await trashBoard(id);
+          await archiveBoard(id);
           return send(res, 200, { ok: true }), true;
         }
       }

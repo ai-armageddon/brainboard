@@ -14,8 +14,9 @@ import {
 } from './actions';
 import { clamp } from './geometry';
 import { account, api, events, saveProfile, session } from './net';
-import { ensureBoard, openBoard, openDraft, saveCamera, showBoardInUrl } from './boards';
+import { ensureBoard, openBoard, saveCamera, showBoardInUrl } from './boards';
 import { dismissWelcomeBoards, loadBoards, openHome, renderRecentBoards } from './home';
+import { archiveCurrentBoard } from './archives';
 import { hideMenu, initMenu, showMenu } from './menu';
 import { paintLogos } from './brand';
 import { introArt } from './intro';
@@ -482,8 +483,9 @@ export function buildUI() {
       case 'new-board': void newBoard(); break;
       case 'friends': openHome('friends'); break;
       case 'home': openHome(); break;
+      case 'archives': openHome('archives'); break;
       case 'rename': startRename(); break;
-      case 'delete-board': void deleteCurrentBoard(); break;
+      case 'delete-board': void archiveCurrentBoard(); break;
     }
   });
   window.addEventListener('pointerdown', (e) => {
@@ -540,6 +542,7 @@ export function buildUI() {
     document.title = session.boardName ? `${session.boardName} · Brainboard` : 'Brainboard';
   };
   const syncStatus = () => {
+    menu.querySelector<HTMLButtonElement>('[data-action="delete-board"]')!.hidden = !session.boardId || !!session.invite;
     const dot = $('status-dot');
     dot.dataset.status = session.status;
     dot.title = session.scratch ? 'Temporary · clears on close or reload'
@@ -609,32 +612,6 @@ function startRename() {
   };
   el.addEventListener('keydown', onKey);
   el.addEventListener('blur', () => { if (renaming) void done(true); }, { once: true });
-}
-
-let deleteArmed = 0;
-async function deleteCurrentBoard() {
-  const id = session.boardId;
-  if (!id) return;
-  const btn = menu.querySelector<HTMLElement>('[data-action="delete-board"]')!;
-  if (Date.now() - deleteArmed > 4000) {
-    deleteArmed = Date.now();
-    menu.hidden = false;
-    btn.textContent = 'Click again to delete';
-    setTimeout(() => { btn.textContent = 'Delete board'; }, 4000);
-    return;
-  }
-  deleteArmed = 0;
-  btn.textContent = 'Delete board';
-  closePopovers();
-  try {
-    await api.deleteBoard(id);
-    const rest = (await api.boards()).filter((b) => b.id !== id);
-    if (rest[0]) openBoard(rest[0].id, rest[0].name);
-    else openDraft();
-    toast('Board moved to ~/.brainboard/trash');
-  } catch (err) {
-    toast(`Couldn’t delete: ${(err as Error).message}`);
-  }
 }
 
 // ---------------------------------------------------------------- full-screen states

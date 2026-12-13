@@ -13,6 +13,7 @@ export type Op =
   | { k: 'order'; ids: string[] };
 
 export type Role = 'owner' | 'editor' | 'viewer';
+export const ARCHIVE_DAYS = 30;
 
 /** A named area of a board (world coordinates) that everyone can jump between. Saved with the board. */
 export interface BoardView { id: string; name: string; x: number; y: number; w: number; h: number }
