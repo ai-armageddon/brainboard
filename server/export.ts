@@ -2,7 +2,7 @@
 import { boardPdf, documentFrames } from './pdf.ts';
 import type { Board } from './store.ts';
 import { readImage } from './store.ts';
-import { boardSvg, inlineInk, rasterize, type Theme } from './render.ts';
+import { boardSvg, inlineInk, rasterize, type SvgOpts, type Theme } from './render.ts';
 import { isEdge, isNode } from './agent.ts';
 import { linkUrl, textSpans } from '../src/text-runs.ts';
 import type { Box, Item, NodeItem, TextualItem, EdgeItem } from '../src/types.ts';
@@ -27,6 +27,7 @@ export interface ExportOpts {
   max?: number;
   onePage?: boolean;
   previewPage?: number;
+  previewImage?: SvgOpts['previewImage'];
 }
 
 const MAX_PX = 8000;
@@ -45,13 +46,14 @@ export async function exportBoard(b: Board, format: ExportFormat, opts: ExportOp
   const theme = opts.theme ?? 'light';
   if (format === 'pdf') return boardPdf(board, theme, opts.onePage);
   const frame = opts.previewPage ? documentFrames(board)[opts.previewPage - 1]?.box : undefined;
-  const r = await boardSvg(board, { theme, frame, background: opts.background !== false });
+  if (opts.previewImage && opts.previewPage && !frame) return null;
+  const r = await boardSvg(board, { theme, frame, previewImage: opts.previewImage, background: opts.background !== false });
   if (!r) return null;
   if (format === 'svg') return `<?xml version="1.0" encoding="UTF-8"?>\n${r.svg}`;
   const longest = Math.max(r.box.w, r.box.h);
   let scale = opts.max ? opts.max / longest : Math.min(Math.max(opts.scale ?? 2, 0.25), 4);
   scale = Math.min(scale, MAX_PX / longest);
-  return rasterize(r.svg, r.box.w * scale).asPng();
+  return rasterize(r.svg, r.box.w * scale, opts.previewImage ? r.box.h * scale : undefined).asPng();
 }
 
 // ---------------------------------------------------------------- Markdown outline

@@ -17,7 +17,7 @@ export type { LivePerson };
 export interface BoardMeta { id: string; name: string; rev: number; updated: string; itemCount: number; sharedWith?: string[]; live?: number; inCall?: number; people?: LivePerson[] }
 /** A board someone else owns that was shared with you (a link you opened, or an invite to your account). */
 export interface SharedBoard {
-  id: string; name: string; role: 'editor' | 'viewer'; from: string | null; token: string;
+  id: string; name: string; rev: number; role: 'editor' | 'viewer'; from: string | null; token: string;
   updated: string; lastHere: string | null; itemCount: number; inCall?: number; people: LivePerson[];
 }
 

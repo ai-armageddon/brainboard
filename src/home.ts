@@ -102,7 +102,7 @@ function recentRows(recent: Entry[]) {
 }
 
 function previewCard(e: Entry, theme: string) {
-  const query = new URLSearchParams({ theme, format: 'png', max: '360', bg: '0' });
+  const query = new URLSearchParams({ theme, format: 'png', max: '360', bg: '0', rev: String(e.b.rev) });
   if (e.kind === 'shared') query.set('invite', e.b.token);
   const src = `/api/boards/${encodeURIComponent(e.b.id)}/export?${query}`;
   const names = e.kind === 'own' ? e.b.sharedWith ?? [] : e.b.from ? [e.b.from] : [];

@@ -14,6 +14,8 @@ export const DATA_DIR = process.env.BRAINBOARD_DIR
   : path.join(os.homedir(), '.brainboard');
 export const BOARDS_DIR = path.join(DATA_DIR, 'boards');
 export const IMAGES_DIR = path.join(DATA_DIR, 'images');
+export const COPIES_DIR = path.join(DATA_DIR, 'image-copies');
+export const PREVIEWS_DIR = path.join(DATA_DIR, 'previews');
 export const TRASH_DIR = path.join(DATA_DIR, 'trash');
 
 export function ensureDirs() {
@@ -53,7 +55,7 @@ function boardPath(id: string) {
   return path.join(BOARDS_DIR, `${id}.json`);
 }
 
-async function writeAtomic(file: string, data: string | Buffer) {
+export async function writeAtomic(file: string, data: string | Buffer) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await fs.writeFile(tmp, data);
   await fs.rename(tmp, file);
@@ -141,6 +143,7 @@ export async function renameBoard(id: string, name: string) {
 export async function trashBoard(id: string) {
   ensureDirs();
   await fs.rename(boardPath(id), path.join(TRASH_DIR, `${id}-${Date.now()}.json`));
+  await fs.rm(path.join(PREVIEWS_DIR, id), { recursive: true, force: true }).catch(() => {});
 }
 
 /** Find a board by id, exact name, or unambiguous partial name. */
@@ -187,11 +190,21 @@ export function sniffMime(buf: Buffer): string | null {
 
 export const mimeForExt = (ext: string) => EXT_MIME[ext.toLowerCase().replace(/^\./, '')] ?? null;
 
+export function imageCopyPath(id: string, size: 256 | 1024) {
+  if (!isValidId(id)) throw new Error('Invalid image id');
+  return path.join(COPIES_DIR, `${id}.${size}.png`);
+}
+
+async function removeCopies(id: string) {
+  if (isValidId(id)) for (const size of [256, 1024] as const) await fs.unlink(imageCopyPath(id, size)).catch(() => {});
+}
+
 export async function putImage(buf: Buffer, mime: string | null, id = newId()): Promise<string> {
   ensureDirs();
   if (!isValidId(id)) throw new Error('Invalid image id');
   const type = (mime && MIME_EXT[mime] ? mime : null) ?? sniffMime(buf);
   if (!type) throw new Error('Unsupported image type');
+  await removeCopies(id); // local imports can reuse an ID
   await writeAtomic(path.join(IMAGES_DIR, `${id}.${MIME_EXT[type]}`), buf);
   return id;
 }
@@ -264,6 +277,8 @@ export async function gcImages() {
     const file = path.join(IMAGES_DIR, f);
     // keep recent uploads: undo history in an open tab may still point at them
     const st = await fs.stat(file).catch(() => null);
-    if (st && st.mtimeMs < dayAgo) await fs.unlink(file).catch(() => {});
+    if (st && st.mtimeMs < dayAgo) {
+      await fs.unlink(file).then(() => removeCopies(id)).catch(() => {});
+    }
   }
 }

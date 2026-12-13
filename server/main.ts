@@ -13,6 +13,7 @@ import { ownerSecret } from './auth.ts';
 import { HOSTED, PUBLIC_URL } from './config.ts';
 import { DATA_DIR, gcImages } from './store.ts';
 import { shareMeta } from './meta.ts';
+import { backfillImages, stopPreviews } from './previews.ts';
 import { sendVideo } from './video.ts';
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
@@ -71,6 +72,7 @@ let stopping = false;
 async function shutdown() {
   if (stopping) return;
   stopping = true;
+  stopPreviews();
   const closed = new Promise<void>(resolve => server.close(() => resolve()));
   const saved = await stopRealtime();
   await closed;
@@ -92,5 +94,5 @@ server.listen(PORT, HOST, () => {
     console.log(`  http://${ips[0]?.address ?? 'localhost'}:${PORT}/?owner=${ownerSecret()}`);
   }
   console.log('');
-  void gcImages();
+  void gcImages().then(backfillImages).catch(err => console.error('[brainboard] image maintenance', err));
 });
