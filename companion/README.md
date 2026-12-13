@@ -6,11 +6,13 @@ Only a paired driver can navigate. The first navigation launches an isolated tem
 
 ## Release
 
-From a Mac with Go 1.24.2 or later, ImageMagick and makensis, run `companion/packaging/build.sh` from the repository. It packages the universal Mac app, the Windows x64 installer and the Linux amd64 and arm64 Debian packages. The files under `public/downloads/` ship with the website. Nothing is downloaded by a board until someone clicks a download link. Verify with `(cd public/downloads && shasum -a 256 -c SHA256SUMS)`.
+From a Mac with Go 1.24.2 or later, ImageMagick and makensis, run `companion/packaging/build.sh`. The release includes the Mac source archive, Windows x64 installer and Linux amd64 and arm64 Debian packages. The site uses the hashes in `public/downloads/release.json` to verify packages before installing. Check the files with `(cd public/downloads && shasum -a 256 -c SHA256SUMS)`.
 
-The download page offers curl for each package. On Mac, the optional Homebrew command uses this repository as a tap and installs the cask in `Casks/brainboard-browser.rb`. Bump the bundle version in `packaging/Info.plist` when making a new release. Public builds refresh the cask version and checksum after packaging. Commit the cask alongside the matching disk image and deploy both together.
+The Mac terminal command checks the archive, builds the included sources with a temporary checksum-pinned Go toolchain and installs the app into `~/Applications`. It requires no administrator access, package manager or existing developer tools. Homebrew users can install the source formula instead. The formula builds an isolated app in its own prefix and provides the command `brainboard-browser`. Bump the version in `packaging/Info.plist` before releasing. The packaging script refreshes the public formula and checksums. Publish the formula and matching files together.
 
-For release builds, set `MAC_IDENTITY` to a Developer ID Application identity, `MAC_NOTARY_PROFILE` to the notarytool profile and `WINDOWS_SIGNER` to an executable that signs and timestamps its file argument. Without these, the packages are local previews with an ad-hoc Mac signature and an unsigned Windows installer. Test signed packages on clean machines before public distribution. Keep the release domain and the site serving the download identical.
+For a downloadable Mac DMG, set `MAC_IDENTITY` to a Developer ID Application identity and `MAC_NOTARY_PROFILE` to a notarytool keychain profile. The build requires an accepted submission, stapled ticket and passing Gatekeeper checks before copying the disk image to the site. Without signing credentials the build produces only the Mac source option. Set `WINDOWS_SIGNER` to a signing and timestamping executable for the Windows installer. Test release builds on clean machines.
+
+The new desktop app uses loopback port 45318. The website routes older unprefixed pairing keys to 5318 so existing installations continue working. A key is sent to just one endpoint.
 
 ## Testing and self-hosting
 

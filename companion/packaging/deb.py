@@ -6,7 +6,7 @@ from pathlib import Path
 
 root, arch, icon = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
 control = f"""Package: brainboard-browser
-Version: 1.0.0
+Version: 1.0.1
 Section: web
 Priority: optional
 Architecture: {arch}

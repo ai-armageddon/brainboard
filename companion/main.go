@@ -23,14 +23,16 @@ import (
 // Set at build time for self-hosted releases. Never take an origin from a web request.
 var origin = "https://brainboard.ink"
 
-const address = "127.0.0.1:5318"
+// The site admin service uses 5318. Version the locally issued tickets and keys
+// so the site can still reach older companions without trying a key on both ports.
+const address = "127.0.0.1:45318"
 
 func token() string {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		panic(err)
 	}
-	return hex.EncodeToString(b[:])
+	return "v2-" + hex.EncodeToString(b[:])
 }
 
 func openURL(url string) error {

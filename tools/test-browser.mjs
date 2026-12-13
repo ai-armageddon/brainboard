@@ -157,13 +157,27 @@ async function run() {
     const downloads = await setupPage;
     await downloads.waitForURL(origin + '/browser/');
     assert.equal(await downloads.evaluate(() => document.referrer), '');
-    assert.ok(await downloads.getByRole('link', { name: /Download for/ }).isVisible());
+    const release = await (await downloads.request.get(origin + '/downloads/release.json')).json();
     await downloads.locator('#terminal summary').click();
-    for (const [os, file] of [['Mac', '.dmg'], ['Windows', '-Setup.exe'], ['Linux', '-amd64.deb']]) {
+    for (const [os, file, install] of [
+      ['Mac', '-source.tar.gz', '/bin/bash Brainboard-Browser-source/install-mac.sh'],
+      ['Windows', '-Setup.exe', 'Start-Process'],
+      ['Linux', '-amd64.deb', 'apt install'],
+    ]) {
       await button(downloads, os).click();
-      const target = origin + '/downloads/Brainboard-Browser' + file;
-      assert.equal(await downloads.locator('#get').evaluate(a => a.href), target);
-      assert.ok((await downloads.locator('#curl').textContent()).includes(target));
+      const name = 'Brainboard-Browser' + file;
+      const command = await downloads.locator('#curl').textContent();
+      assert.ok(command.includes(origin + '/downloads/' + name));
+      assert.ok(command.includes(release.sha256[name]));
+      assert.ok(command.includes(install));
+      if (os === 'Mac' && !release.mac) {
+        assert.equal(await downloads.locator('#get').getAttribute('href'), null);
+        assert.ok(await button(downloads, 'Copy Mac install command').isVisible());
+        assert.equal((await downloads.request.get(origin + '/downloads/Brainboard-Browser.dmg')).headers()['content-type'] === 'application/x-apple-diskimage', false);
+      } else {
+        const installer = os === 'Mac' ? 'Brainboard-Browser.dmg' : name;
+        assert.equal(await downloads.locator('#get').evaluate(a => a.href), origin + '/downloads/' + installer);
+      }
     }
     await downloads.close();
     await owner.bringToFront();

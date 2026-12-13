@@ -14,7 +14,7 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Local browser page. Press Escape to return to the board.');
   const ctx = canvas.getContext('2d', { alpha: false })!;
-  const socket = new WebSocket(localEndpoint);
+  const socket = new WebSocket(localEndpoint(code));
   const listeners = new AbortController();
   const opts = { signal: listeners.signal };
   let ready = false, closed = false;

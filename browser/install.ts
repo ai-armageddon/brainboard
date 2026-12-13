@@ -1,5 +1,6 @@
 import '@fontsource-variable/geist';
 import './install.css';
+import { installCommand, type Platform, type Release } from './commands';
 import { appRequest, pairingKey, storedKey } from '../src/browser-install';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -10,39 +11,56 @@ const targets = {
   win: ['Windows', '-Setup.exe', 'Windows 10 or later · 64-bit', 'Open the installer, then choose Finish to connect.'],
   linux: ['Linux', '-amd64.deb', 'Ubuntu and Debian · 64-bit', 'Open the package in your software installer and choose Install.'],
 };
-type OS = keyof typeof targets;
-let selected: OS;
-let release: { mac: boolean; win: boolean; origin: string } | undefined;
-function choose(os: OS) {
+let selected: Platform;
+let release: Release | undefined;
+function choose(os: Platform) {
   selected = os;
   const [name, suffix, requirements, step] = targets[os];
-  get.href = '/downloads/Brainboard-Browser' + (os === 'linux' && chip.value === 'arm64' ? '-arm64.deb' : suffix);
-  get.querySelector('span')!.textContent = 'Download for ' + name;
-  $('requirements').textContent = requirements;
+  const arm = chip.value === 'arm64';
+  const source = os === 'mac' && release?.mac !== true;
+  const command = release ? installCommand(os, arm, release, location.origin) : '';
+  $('terminal').hidden = !command;
+  $('curl').textContent = command;
+  $('mac-copy').hidden = !source || !command;
   $('brew').hidden = os !== 'mac' || release?.origin !== 'https://brainboard.ink';
-  $('curl').textContent = `${os === 'win' ? 'curl.exe' : 'curl'} -fLO "${get.href}"`;
   $('copy-status').textContent = '';
-  $('install').textContent = step;
-  const preview = $('preview');
-  preview.hidden = os === 'linux' || !!release?.[os];
-  preview.textContent = os === 'mac' ? 'Preview build · Apple has not notarized this installer yet.'
-    : 'Preview build · Windows may flag the unverified publisher.';
+  get.hidden = !release || source;
+  if (get.hidden) get.removeAttribute('href');
+  else get.href = '/downloads/Brainboard-Browser' + (os === 'linux' && arm ? '-arm64.deb' : suffix);
+  get.querySelector('span')!.textContent = 'Download for ' + name;
+  $('preview').hidden = os !== 'win' || release?.win === true;
+  $('preview').textContent = 'Preview build · Windows may flag the unverified publisher.';
+  if (release) {
+    $('steps').hidden = !$('connected').hidden || (source && !command);
+    $('requirements').textContent = source
+      ? (command ? 'Builds and opens the app on your Mac. No admin password needed.' : 'Mac installation is temporarily unavailable.')
+      : requirements;
+    $('first').textContent = source ? 'Copy the command' : 'Install the app';
+    $('install').textContent = source ? 'The Mac download is paused. This command builds the app from verified source files on your computer.' : step;
+    $('second').textContent = source ? 'Paste in Terminal' : 'Open it once';
+    $('launch').textContent = source ? 'Press Return. The installer checks the files, uses a temporary compiler (about 65 MB) and opens the app from your Applications folder.'
+      : 'Launch Brainboard Browser and allow the connection. You’ll need Chrome, Edge or Chromium installed.';
+    $('command-note').textContent = os === 'mac' ? 'Verifies the source, builds the app and opens it. Requires Chrome, Edge or Chromium.'
+      : os === 'win' ? 'Paste into PowerShell to verify and start the installer.' : 'Verifies the package and installs it using apt.';
+  }
   $('chip').hidden = os !== 'linux';
   for (const button of document.querySelectorAll('button[data-os]')) {
     button.setAttribute('aria-pressed', String(button.getAttribute('data-os') === os));
   }
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-os]')) {
-  button.onclick = () => choose(button.dataset.os as OS);
+  button.onclick = () => choose(button.dataset.os as Platform);
 }
 chip.onchange = () => choose('linux');
-for (const button of document.querySelectorAll<HTMLButtonElement>('.command button')) {
+for (const button of document.querySelectorAll<HTMLButtonElement>('.command button, #mac-copy')) {
   button.onclick = async () => {
-    const code = button.previousElementSibling!;
+    const code = button.id === 'mac-copy' ? $('curl') : button.previousElementSibling!;
     try {
       await navigator.clipboard.writeText(code.textContent!);
-      $('copy-status').textContent = 'Command copied.';
+      $('copy-status').textContent = button.id === 'mac-copy' ? 'Copied. Open Terminal, paste and press Return.' : 'Command copied.';
     } catch {
+      $<HTMLDetailsElement>('terminal').open = true;
+      code.scrollIntoView({ block: 'center' });
       const range = document.createRange();
       range.selectNodeContents(code);
       const selection = getSelection();
@@ -57,10 +75,10 @@ if (/Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
   $('intro').textContent = 'You can watch on this device without installing anything. To drive the browser, open this page on your computer.';
 }
 
-void fetch('/downloads/release.json').then(r => r.json()).then(info => {
+void fetch('/downloads/release.json', { cache: 'no-store' }).then(r => r.json()).then(info => {
   release = info;
   choose(selected);
-}).catch(() => { /* Keep the preview notice when the release status is unavailable. */ });
+}).catch(() => { $('requirements').textContent = 'Couldn’t verify the installers. Reload to try again.'; });
 
 const status = $('connection');
 const fragment = location.hash.slice(1);

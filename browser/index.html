@@ -34,42 +34,44 @@
         <button id="quit">Quit app</button>
       </div>
       <div id="download">
-        <a class="primary" download id="get"><span></span>
+        <a class="primary" download id="get" hidden><span></span>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
         </a>
-        <p id="requirements"></p>
+        <button class="primary" id="mac-copy" hidden>Copy Mac install command</button>
+        <p id="requirements" role="status">Checking installers…</p>
+        <p id="copy-status" role="status"></p>
         <p id="preview" hidden></p>
         <div id="platforms" role="group" aria-label="Choose your computer">
           <button data-os="mac">Mac</button><button data-os="win">Windows</button><button data-os="linux">Linux</button>
         </div>
         <label id="chip" hidden>Processor <select><option value="amd64">Intel / AMD</option><option value="arm64">ARM64</option></select></label>
-        <details id="terminal">
-          <summary>Use the terminal</summary>
+        <details id="terminal" hidden>
+          <summary>View install commands</summary>
           <div class="commands">
             <div id="brew">
               <strong>Install with Homebrew</strong>
               <div class="command">
-                <code>brew tap ai-armageddon/brainboard https://github.com/ai-armageddon/brainboard.git &amp;&amp; brew install --cask ai-armageddon/brainboard/brainboard-browser</code>
+                <code>brew tap ai-armageddon/brainboard https://github.com/ai-armageddon/brainboard.git &amp;&amp; brew install --formula ai-armageddon/brainboard/brainboard-browser &amp;&amp; brainboard-browser</code>
                 <button type="button" aria-label="Copy Homebrew command">Copy</button>
               </div>
-              <p>Open Brainboard Browser from Applications to connect.</p>
+              <p>Homebrew builds the app from source. Run <code>brainboard-browser</code> to reopen it.</p>
             </div>
             <div>
-              <strong>Download with curl</strong>
+              <strong>Install with curl</strong>
               <div class="command">
                 <code id="curl"></code>
                 <button type="button" aria-label="Copy curl command">Copy</button>
               </div>
-              <p>Open the installer in the current folder. <a href="/downloads/SHA256SUMS" download>SHA-256 checksums</a></p>
+              <p><span id="command-note"></span> <a href="/downloads/SHA256SUMS" download>SHA-256 checksums</a></p>
             </div>
-            <span id="copy-status" role="status"></span>
+
           </div>
         </details>
       </div>
     </section>
-    <section id="steps" aria-label="Installation steps">
-      <div><b>1</b><h2>Install the app</h2><p id="install"></p></div>
-      <div><b>2</b><h2>Open it once</h2><p>Launch Brainboard Browser and allow the connection. You’ll need Chrome, Edge or Chromium installed.</p></div>
+    <section id="steps" hidden aria-label="Installation steps">
+      <div><b>1</b><h2 id="first">Install the app</h2><p id="install"></p></div>
+      <div><b>2</b><h2 id="second">Open it once</h2><p id="launch"></p></div>
       <div><b>3</b><h2>Return to your board</h2><p>Switch back to your board. If the panel is closed, choose <strong>Full browser</strong> under the globe.</p></div>
     </section>
     <section class="info">

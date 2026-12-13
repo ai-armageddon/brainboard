@@ -65,4 +65,5 @@ details p { margin:10px 0; }
 .command code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, monospace; user-select: all; }
 .command button { padding: 5px 10px; border-radius: 6px; background: var(--paper); border: 1px solid var(--line); font-weight: 550; }
 .commands p { font-size: 12px; }
-#copy-status:not(:empty) { display: block; margin-top: 12px; }
+#copy-status:not(:empty) { margin: 0 auto 12px; font-size: 14px; color: var(--text); }
+#requirements { text-wrap: balance; }
