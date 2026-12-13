@@ -5,6 +5,8 @@ import { addImages, viewCenter } from './actions';
 import { icon } from './icons';
 import { toast } from './ui';
 import { keyLabel } from './keys';
+import { exportMediaZip } from './media-zip';
+import './media-selection.css';
 import type { Box } from './types';
 
 export type Backdrop = 'none' | 'aurora' | 'sunset' | 'ocean' | 'mist' | 'night';
@@ -37,6 +39,7 @@ export const mediaUrl = (it: MediaItem, o: { thumb?: boolean; download?: boolean
 /** Events: "added" (a new shot or recording) so open galleries and the camera roll refresh. */
 export const mediaEvents = new EventTarget();
 let cache: MediaItem[] | null = null;
+let cacheRevision = 0;
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -49,7 +52,11 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 }
 
 export async function listMedia(): Promise<MediaItem[]> {
-  cache = await req<MediaItem[]>('GET', '/api/media');
+  // An in-flight list must not undo a local capture or bring a trashed item back.
+  const before = cacheRevision;
+  const fresh = await req<MediaItem[]>('GET', '/api/media');
+  if (before !== cacheRevision) return listMedia();
+  cache = fresh;
   return cache;
 }
 export const latestMedia = () => cache?.[0] ?? null;
@@ -116,6 +123,7 @@ async function keepCapture(meta: MediaItem, blob: Blob, poster: Blob | null): Pr
   const item = await res.json() as MediaItem;
   if (!isVideo(meta)) poster = await screenshotThumbnail(blob, meta).catch(() => null);
   if (poster) await fetch(`/api/media/${item.id}/poster`, { method: 'PUT', headers: { 'content-type': 'image/png', ...invite }, body: poster }).catch(() => {});
+  cacheRevision++;
   cache = [item, ...(cache ?? []).filter((i) => i.id !== item.id)];
   mediaEvents.dispatchEvent(new CustomEvent('added', { detail: item }));
   return item;
@@ -181,8 +189,8 @@ export function bindCaptureSave(
 // ---------------------------------------------------------------- actions on one item
 
 const fileName = (it: MediaItem) => `${it.name.replace(/[\\/:*?"<>|]+/g, '').trim() || (isVideo(it) ? 'Recording' : 'Screenshot')}.${extOf(it)}`;
-const fetchBlob = async (it: MediaItem) => {
-  const res = await fetch(mediaUrl(it));
+const fetchBlob = async (it: MediaItem, signal?: AbortSignal) => {
+  const res = await fetch(mediaUrl(it), { signal });
   if (!res.ok) throw new Error(isVideo(it) ? 'Could not load the recording' : 'Could not load the image');
   return res.blob();
 };
@@ -283,6 +291,26 @@ function group(iso: string) {
 
 let sheet: HTMLDivElement | null = null;
 
+/** The action applies to exactly the set that was counted when confirmation opened. */
+function confirmTrash(items: MediaItem[]): Promise<boolean> {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'media-confirm';
+  dialog.setAttribute('aria-labelledby', 'media-confirm-title');
+  const what = items.length === 1 ? `“${esc(items[0].name)}”` : `${items.length} items`;
+  dialog.innerHTML = `<form method="dialog">
+    <h2 id="media-confirm-title">Move ${what} to the trash?</h2>
+    <p>This removes the selection from Media. Images already placed on boards stay there.</p>
+    <footer><button autofocus value="cancel">Cancel</button><button value="trash">Move to trash</button></footer>
+  </form>`;
+  dialog.addEventListener('keydown', e => e.stopPropagation());
+  document.body.append(dialog);
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close', () => {
+    dialog.remove();
+    resolve(dialog.returnValue === 'trash');
+  }, { once: true }));
+}
+
 /** Open the Media gallery, optionally straight onto one item. `onNew` opens the camera, for a photo or a video. */
 export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => void) {
   if (sheet) { if (focus) sheet.dispatchEvent(new CustomEvent('focus-item', { detail: focus })); return; }
@@ -291,11 +319,19 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
   let current: string | null = focus ?? null;
   const deleting = new Set<string>();
   let disarmTimer = 0;
+  const selected = new Set<string>();
+  const boardId = session.boardId;
+  let selecting = false, selectOnLoad = false;
+  let anchor: string | null = null;
+  let busy = false;
+  let cancel: AbortController | null = null;
+  let revision = 0;
+  const opener = document.activeElement;
 
   const el = document.createElement('div');
   sheet = el;
   el.className = 'auth-backdrop media-backdrop';
-  el.innerHTML = `<div class="auth-card media-card" role="dialog" aria-modal="true" aria-labelledby="media-title">
+  el.innerHTML = `<div class="auth-card media-card" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="media-title">
     <button class="auth-x" data-close aria-label="Close">${icon('close', 16)}</button>
     <div class="media-head">
       <div>
@@ -306,9 +342,20 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
         <div class="xseg media-scope" role="radiogroup" aria-label="Show">
           <button role="radio" data-scope="all">All</button><button role="radio" data-scope="board">This board</button>
         </div>
-        <button class="media-new quiet" data-new="video"><i class="rec-dot"></i><span>Record</span>${keyLabel('<kbd>⌥R</kbd>')}</button>
-        <button class="media-new" data-new="photo">${icon('camera', 17)}<span>New screenshot</span></button>
+        <button class="media-select" aria-pressed="false" aria-controls="media-selection" title="${keyLabel('Select media · ⌘A selects all')}">Select</button>
+        <button class="media-new quiet" data-new="video" aria-label="Record"><i class="rec-dot"></i><span>Record</span>${keyLabel('<kbd>⌥R</kbd>')}</button>
+        <button class="media-new" data-new="photo" aria-label="New screenshot">${icon('camera', 17)}<span>New screenshot</span></button>
       </div>
+    </div>
+    <div id="media-selection" class="media-selection" role="group" aria-label="Selection actions" hidden>
+      <button data-bulk="all" aria-keyshortcuts="Meta+A Control+A"><span>Select all</span>${keyLabel('<kbd>⌘A</kbd>')}</button>
+      <span class="media-selected" role="status" aria-live="polite"></span>
+      <div class="media-actions">
+        <button data-bulk="place">${icon('place', 16)} Put on board</button>
+        <button data-bulk="export">${icon('download', 16)} <span>Export</span></button>
+        <button data-bulk="delete" aria-keyshortcuts="Delete Backspace">${icon('trash', 16)} Delete</button>
+      </div>
+      <button data-bulk="cancel" hidden>Cancel</button>
     </div>
     <div class="media-grid" aria-live="polite"></div>
     <div class="media-detail" hidden></div>
@@ -318,16 +365,80 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
   const card = el.querySelector<HTMLElement>('.media-card')!;
   const grid = el.querySelector<HTMLElement>('.media-grid')!;
   const detail = el.querySelector<HTMLElement>('.media-detail')!;
-  if (!session.boardId) el.querySelector<HTMLElement>('.media-scope')!.hidden = true;
+  if (!boardId) el.querySelector<HTMLElement>('.media-scope')!.hidden = true;
   if (!onNew) el.querySelectorAll<HTMLElement>('[data-new]').forEach((b) => { b.hidden = true; });
 
-  const shown = () => (scope === 'board' && session.boardId ? items.filter((i) => i.board?.id === session.boardId) : items);
+  const shown = () => scope === 'board' ? items.filter(i => i.board?.id === boardId) : items;
+
+  const select = card.querySelector<HTMLButtonElement>('.media-select')!;
+  const bar = card.querySelector<HTMLElement>('.media-selection')!;
+  const status = bar.querySelector<HTMLElement>('.media-selected')!;
+  const bulk = (action: string) => bar.querySelector<HTMLButtonElement>(`[data-bulk="${action}"]`)!;
+  const chosen = (list = shown()) => list.filter(it => selected.has(it.id));
+
+  function syncSelection() {
+    const list = shown();
+    const picked = chosen(list);
+    if (!list.length) selecting = false;
+    card.classList.toggle('selecting', selecting);
+    select.hidden = !list.length;
+    select.textContent = selecting ? 'Done' : 'Select';
+    select.setAttribute('aria-pressed', String(selecting));
+    bar.hidden = !selecting || !!current;
+    const all = list.length > 0 && picked.length === list.length;
+    bulk('all').querySelector('span')!.textContent = all ? 'Deselect all' : 'Select all';
+    bulk('all').querySelector('kbd')!.hidden = all;
+    bulk('place').hidden = !canEdit() || (!session.boardId && !session.draft) || picked.some(isVideo);
+    bulk('export').querySelector('span')!.textContent = picked.length > 1 ? 'Export ZIP' : 'Export';
+    for (const button of bar.querySelectorAll<HTMLButtonElement>('.media-actions button')) button.disabled = !picked.length;
+    status.textContent = picked.length
+      ? `${picked.length} selected · ${size(picked.reduce((n, it) => n + it.bytes, 0))}`
+      : 'Select items';
+    for (const tile of grid.querySelectorAll<HTMLButtonElement>('.mtile')) {
+      const on = selected.has(tile.dataset.id!);
+      if (selecting) tile.setAttribute('aria-pressed', String(on));
+      else tile.removeAttribute('aria-pressed');
+      tile.nextElementSibling!.setAttribute('aria-checked', String(on));
+    }
+  }
+
+  function clearSelection(stay = false) {
+    selected.clear();
+    anchor = null;
+    selecting = stay;
+    selectOnLoad = false;
+  }
+
+  function selectAll() {
+    const list = shown();
+    clearSelection(true);
+    if (!list.length) { selecting = false; selectOnLoad = loading; return; }
+    for (const item of list) selected.add(item.id);
+    syncSelection();
+  }
+
+  function toggleItem(id: string, range: boolean) {
+    selecting = true;
+    const ids = shown().map(it => it.id);
+    const from = anchor ? ids.indexOf(anchor) : -1;
+    const to = ids.indexOf(id);
+    if (range && from >= 0) {
+      for (const key of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) selected.add(key);
+    } else {
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      anchor = id;
+    }
+    syncSelection();
+  }
 
   function renderGrid() {
     el.querySelectorAll<HTMLElement>('[data-scope]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.scope === scope)));
     const list = shown();
     el.querySelector('.media-count')!.textContent = items.length ? String(list.length) : '';
     if (!list.length) {
+      clearSelection();
+      syncSelection();
       grid.innerHTML = `<div class="media-empty">
         <div class="media-empty-art" aria-hidden="true"><i></i><i></i><i></i>${icon('camera', 30)}</div>
         <b>${items.length ? 'Nothing captured on this board yet' : 'Nothing captured yet'}</b>
@@ -340,12 +451,17 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
     for (const it of list) {
       const g = group(it.created);
       if (g !== last) { html += `${last ? '</div>' : ''}<h3 class="media-group">${esc(g)}</h3><div class="media-tiles">`; last = g; }
-      html += `<button class="mtile${isVideo(it) ? ' video' : ''}" data-id="${it.id}" style="--ar:${it.w}/${it.h}" aria-label="${esc(it.name)}${isVideo(it) ? ', recording' : ''}">
+      html += `<div class="media-tile"><button class="mtile${isVideo(it) ? ' video' : ''}" data-id="${it.id}" style="--ar:${it.w}/${it.h}" aria-label="${esc(it.name)}${isVideo(it) ? ', recording' : ''}">
         <span class="mtile-img"><img loading="lazy" decoding="async" alt="" src="${mediaUrl(it, { thumb: true })}">${isVideo(it) ? `<i class="mtile-play"></i><em class="mtile-len">${clock(it.duration ?? 0)}</em>` : ''}</span>
         <span class="mtile-meta"><b>${esc(it.name)}</b><em>${it.board && scope === 'all' ? `${esc(it.board.name)} · ` : ''}${time(it.created)}</em></span>
-      </button>`;
+      </button>
+      <button class="mtile-check" role="checkbox" aria-checked="false" aria-label="Select ${esc(it.name)}">${icon('check', 16)}</button></div>`;
     }
     grid.innerHTML = html + '</div>';
+    const ids = new Set(list.map(it => it.id));
+    for (const id of selected) if (!ids.has(id)) selected.delete(id);
+    if (selectOnLoad) selectAll();
+    else syncSelection();
     for (const img of grid.querySelectorAll('img')) {
       img.addEventListener('load', () => img.classList.add('in'), { once: true });
       // A recording whose still never arrived just shows its play button.
@@ -360,7 +476,7 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
     card.classList.toggle('detail', !!it);
     detail.hidden = !it;
     grid.hidden = !!it;
-    if (!it) { current = null; return; }
+    if (!it) { current = null; renderGrid(); return; }
     const prev = list[i - 1], next = list[i + 1];
     detail.innerHTML = `
       <div class="md-stage ${it.backdrop === 'none' ? 'plain' : ''}">
@@ -409,36 +525,167 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
     detail.querySelector<HTMLElement>('.md-save')!.focus({ preventScroll: true });
   }
 
-  const show = () => (current ? renderDetail() : (card.classList.remove('detail'), detail.hidden = true, grid.hidden = false, renderGrid()));
+  function show() {
+    detail.querySelector('video')?.pause();
+    if (current) return renderDetail();
+    card.classList.remove('detail');
+    detail.hidden = true;
+    detail.replaceChildren();
+    grid.hidden = false;
+    renderGrid();
+  }
 
+  let loading = false;
   async function refresh() {
-    try { items = await listMedia(); } catch { /* keep what we had */ }
-    if (sheet === el) show();
+    const ticket = ++revision;
+    loading = true;
+    try {
+      const fresh = await listMedia();
+      if (revision !== ticket || sheet !== el || busy) return;
+      items = fresh;
+    } catch { if (sheet === el && !items.length) toast('Couldn’t load media.'); }
+    finally { if (revision === ticket) loading = false; }
+    if (sheet === el && revision === ticket && !busy) show();
   }
 
   const close = () => {
-    if (sheet !== el) return;
+    if (sheet !== el || busy) return;
     sheet = null;
     clearTimeout(disarmTimer);
+    detail.querySelector('video')?.pause();
+    el.inert = true;
     el.classList.remove('in');
     mediaEvents.removeEventListener('added', onAdded);
     window.removeEventListener('keydown', onKey, true);
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     setTimeout(() => el.remove(), 200);
   };
-  const onAdded = () => void refresh();
+  const onAdded = (e: Event) => {
+    const it = (e as CustomEvent<MediaItem>).detail;
+    if (!items.some(x => x.id === it.id)) items = [it, ...items];
+    if (!current && !busy) renderGrid();
+  };
   mediaEvents.addEventListener('added', onAdded);
+  el.addEventListener('focus-item', (e) => {
+    if (busy) return;
+    clearSelection();
+    current = String((e as CustomEvent).detail);
+    void refresh();
+  });
+  for (const type of ['copy', 'cut', 'paste']) el.addEventListener(type, e => e.stopPropagation());
 
-  el.addEventListener('focus-item', (e) => { current = String((e as CustomEvent).detail); void refresh(); });
+  function setBusy(value: boolean) {
+    busy = value;
+    grid.inert = value;
+    card.querySelector<HTMLElement>('.media-head')!.inert = value;
+    card.querySelector<HTMLButtonElement>('[data-close]')!.disabled = value;
+    bar.classList.toggle('busy', value);
+    bulk('cancel').hidden = !cancel;
+    if (value) card.focus({ preventScroll: true });
+  }
+
+  async function runBatch(action: string) {
+    const picked = chosen();
+    if (!picked.length || busy) return;
+    if (action === 'delete' && !await confirmTrash(picked)) return;
+    if (sheet !== el) return;
+    const total = picked.length;
+    const controller = new AbortController();
+    if (action === 'place' || total > 1) cancel = controller;
+    bulk('cancel').textContent = action === 'delete' ? 'Stop' : 'Cancel';
+    setBusy(true);
+    let placed = false;
+    try {
+      if (action === 'delete') {
+        // Keep failed entries selected for retry. A new capture isn't part of this snapshot.
+        const removed = new Set<string>();
+        for (const [i, it] of picked.entries()) {
+          if (controller.signal.aborted) break;
+          status.textContent = `Deleting ${i + 1} of ${total}…`;
+          try {
+            await req('DELETE', `/api/media/${it.id}`);
+            removed.add(it.id);
+            selected.delete(it.id);
+          } catch { /* report the number of failures below */ }
+        }
+        cacheRevision++;
+        items = items.filter(it => !removed.has(it.id));
+        cache = cache?.filter(it => !removed.has(it.id)) ?? null;
+        const remaining = total - removed.size;
+        if (!remaining) clearSelection();
+        if (remaining && controller.signal.aborted) toast(`Stopped. ${removed.size} of ${total} moved to the trash.`);
+        else if (remaining) toast(`${remaining} of ${total} couldn’t be deleted. Try again.`);
+        else toast(`${total} item${total === 1 ? '' : 's'} moved to the trash`);
+      } else if (action === 'export') {
+        const progress = (n: number) => { status.textContent = `Exporting ${n} of ${total}…`; };
+        progress(0);
+        if (total === 1) await saveMedia(picked[0]);
+        else {
+          await exportMediaZip(picked.map(it => ({ name: fileName(it), url: mediaUrl(it), bytes: it.bytes })), controller.signal, progress);
+          toast(`Exported ${total} items as a ZIP`);
+        }
+      } else if (action === 'place') {
+        const files: File[] = [];
+        for (const it of picked) {
+          status.textContent = `Preparing ${files.length + 1} of ${total}…`;
+          files.push(new File([await fetchBlob(it, controller.signal)], fileName(it), { type: 'image/png' }));
+        }
+        controller.signal.throwIfAborted();
+        if (!canEdit() || boardId !== session.boardId) throw new Error('The board changed. Select the images again.');
+        cancel = null;
+        bulk('cancel').hidden = true;
+        status.textContent = 'Adding images…';
+        await addImages(files, viewCenter());
+        placed = true;
+      }
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') toast((err as Error).message);
+    } finally {
+      cancel = null;
+      setBusy(false);
+      if (placed) close();
+      else {
+        renderGrid();
+        if (!bar.hidden) bulk('all').focus({ preventScroll: true });
+        else card.focus({ preventScroll: true });
+      }
+    }
+  }
+
   el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
   el.addEventListener('click', async (e) => {
     const t = e.target as Element;
+    const action = t.closest<HTMLElement>('[data-bulk]')?.dataset.bulk;
+    if (busy) { if (action === 'cancel') cancel?.abort(); return; }
     if (t.closest('[data-close]')) return close();
+    if (t.closest('.media-select')) {
+      clearSelection(!selecting);
+      return syncSelection();
+    }
+    if (action === 'all') {
+      if (selected.size === shown().length) { clearSelection(true); return syncSelection(); }
+      return selectAll();
+    }
+    if (action) return runBatch(action);
     const fresh = t.closest<HTMLElement>('[data-new]');
     if (fresh) { close(); onNew?.(fresh.dataset.new === 'video' ? 'video' : 'photo'); return; }
     const scopeBtn = t.closest<HTMLElement>('[data-scope]');
-    if (scopeBtn) { scope = scopeBtn.dataset.scope as 'all' | 'board'; return renderGrid(); }
-    const tile = t.closest<HTMLElement>('.mtile');
-    if (tile) { current = tile.dataset.id!; return renderDetail(); }
+    if (scopeBtn) {
+      if (scope !== scopeBtn.dataset.scope) {
+        scope = scopeBtn.dataset.scope as 'all' | 'board';
+        clearSelection(selecting);
+        renderGrid();
+      }
+      return;
+    }
+    const tile = t.closest('.media-tile')?.querySelector<HTMLElement>('.mtile');
+    if (tile) {
+      if (selecting || t.closest('.mtile-check') || e.ctrlKey || e.metaKey || e.shiftKey) {
+        return toggleItem(tile.dataset.id!, e.shiftKey);
+      }
+      current = tile.dataset.id!;
+      return renderDetail();
+    }
     if (t.closest('[data-back]')) { current = null; return show(); }
     const go = t.closest<HTMLElement>('[data-go]');
     if (go?.dataset.go) { current = go.dataset.go; return renderDetail(); }
@@ -475,6 +722,7 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
         if (button.isConnected && current === it.id && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
           await detail.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(3px)' }], { duration: 160, easing: 'ease-out' }).finished.catch(() => {});
         }
+        cacheRevision++;
         items = items.filter((x) => x.id !== it.id);
         cache = cache?.filter((x) => x.id !== it.id) ?? null;
         const removedCurrent = current === it.id;
@@ -494,28 +742,57 @@ export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => 
 
   const onKey = (e: KeyboardEvent) => {
     if (sheet !== el) return;
-    const typing = e.target instanceof HTMLInputElement;
-    if (e.key === 'Escape') {
-      e.preventDefault();
+    if (document.querySelector('.media-confirm[open]')) return;
+    if (e.key === 'Tab') {
+      const controls = [...card.querySelectorAll<HTMLElement>('button:enabled, input, video[controls]')]
+        .filter(node => !node.closest('[inert]') && node.getClientRects().length);
+      const first = controls[0], last = controls.at(-1);
+      if (!first || (e.shiftKey ? e.target === first || e.target === card : e.target === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
       e.stopImmediatePropagation();
-      if (current) { current = null; show(); } else close();
       return;
     }
-    if (typing) return;
+    if (e.target instanceof HTMLInputElement || e.isComposing) return;
+    // Keep modified shortcuts (especially Select All) away from the board too.
+    e.stopImmediatePropagation();
+    const all = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a';
+    if (busy) {
+      if (all) e.preventDefault();
+      if (e.key === 'Escape') cancel?.abort();
+      return;
+    }
+    if (all) {
+      e.preventDefault();
+      if (current) { current = null; show(); card.focus({ preventScroll: true }); }
+      selectAll();
+      return;
+    }
+    if (!current && selected.size && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      if (!e.repeat) void runBatch('delete');
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (current) { current = null; show(); card.focus({ preventScroll: true }); }
+      else if (selecting) { clearSelection(); syncSelection(); select.focus({ preventScroll: true }); }
+      else close();
+      return;
+    }
     if (current && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const list = shown();
       const i = list.findIndex((x) => x.id === current);
       const to = list[i + (e.key === 'ArrowRight' ? 1 : -1)];
       e.preventDefault();
-      e.stopImmediatePropagation();
       if (to) { current = to.id; renderDetail(); }
       return;
     }
-    // The board underneath shouldn't react to keys while the gallery is open.
-    if (!e.metaKey && !e.ctrlKey) e.stopImmediatePropagation();
   };
   window.addEventListener('keydown', onKey, true);
 
+  card.focus({ preventScroll: true });
   show();
   void refresh();
 }
