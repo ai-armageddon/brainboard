@@ -20,8 +20,8 @@
   border-radius: var(--r);
   overflow: hidden;
 }
-.preview-caption { padding: 8px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.preview-caption span { display: block; font-weight: 400; color: var(--fg-2); }
+.share-preview .preview-caption { padding: 8px 10px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.share-preview .preview-caption > span { display: block; font-weight: 400; color: var(--fg-2); }
 .preview-hint { grid-column: 1 / -1; margin: 0; font-weight: 400; color: var(--fg-2); }
 .share-preview .preview-frame {
   display: grid;
