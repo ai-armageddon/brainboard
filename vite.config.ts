@@ -7,7 +7,6 @@ import { attachRealtime } from './server/realtime.ts';
 import { gcImages } from './server/store.ts';
 import { shareMeta } from './server/meta.ts';
 import { PUBLIC_URL } from './server/config.ts';
-import { packages } from './package-lock.json';
 
 const blogPages = {
   blog: 'blog/index.html',
@@ -52,12 +51,6 @@ function brainboardServer(): Plugin {
 }
 
 export default defineConfig({
-  // Only ship the two pinned dependency records needed by the downloadable browser helper.
-  define: {
-    __BROWSER_DEPS__: JSON.stringify({
-      'playwright-core': packages['node_modules/playwright-core'], ws: packages['node_modules/ws'],
-    }),
-  },
   plugins: [brainboardServer(), viteStaticCopy({
     targets: ['cmaps', 'standard_fonts', 'iccs', 'wasm'].map(dir => ({
       src: `node_modules/pdfjs-dist/${dir}`, dest: 'pdfjs',
@@ -65,7 +58,7 @@ export default defineConfig({
   })],
   build: {
     rollupOptions: {
-      input: { board: 'index.html', imageSearch: 'image-search.html', changelog: 'changelog/index.html', ...blogPages },
+      input: { board: 'index.html', browser: 'browser/index.html', imageSearch: 'image-search.html', changelog: 'changelog/index.html', ...blogPages },
     },
   },
   server: { port: 5317, host: '127.0.0.1' },

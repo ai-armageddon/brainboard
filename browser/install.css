@@ -1,0 +1,54 @@
+:root { color-scheme: light dark; --bg: #fafafa; --paper: white; --text: #121318; --muted: #595c66; --line: #dedfe4; --ink: #16171a; --on: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #101114; --paper: #191a20; --text: #f8f8fc; --muted: #babac7; --line: #33343b; --ink: #f2f3f7; --on: #101114; }
+  .brand img { filter: invert(1); }
+}
+* { box-sizing: border-box; }
+body { margin: auto; color: var(--text); background: var(--bg); font: 16px/1.55 "Geist Variable", system-ui, sans-serif; padding: 0 24px 52px; }
+a,button { color: inherit; font: inherit; cursor: pointer; text-decoration: none; }
+button { padding: 0; background: none; border: 0; }
+button:hover, .back:hover { text-decoration: underline; }
+header, .brand, .back { display: flex; align-items: center; gap: 8px; }
+header { max-width: 1100px; margin: auto; justify-content: space-between; height: 80px; }
+.brand { font-size: 22px; font-weight: 650; letter-spacing: -.06em; }
+.back { font-size: 14px; font-weight: 520; }
+main { margin: auto; max-width: 920px; }
+.hero { position: relative; text-align: center; padding: 38px 0 46px; }
+.hero::before { content:""; position:absolute; z-index:-1; top:0; left:50%; transform:translateX(-50%); width:min(100%,680px); height:220px; background:radial-gradient(circle,var(--line) 1px,transparent 1.1px) center / 20px 20px; mask-image:radial-gradient(ellipse,black 12%,transparent 70%); }
+.illustration { position:relative; width:156px; margin:0 auto 30px; }
+.window { color:#4e55ee; border-radius:16px; background:linear-gradient(145deg,#fff 25%,#dfddff 105%); border:2px solid white; padding:6px 10px; display:flex; height:110px; gap:4px; transform:rotate(-7deg); box-shadow:0 2px 0 #b9baff,0 7px 0 #7763ef,0 17px 38px #574bdb4a; }
+.window i { border-radius:50%; background:#acaff4; width:6px; height:6px; }
+.window svg { position:absolute; top:19px; left:38px; }
+.cursor { position:absolute; width:48px; bottom:-16px; right:-6px; filter:drop-shadow(0 4px 3px #484aa944); }
+h1,h2,p { margin:0; }
+h1 { font-size:clamp(34px,6vw,58px); line-height:1.1; letter-spacing:-.06em; font-weight:600; }
+p { color: var(--muted); }
+#intro { max-width: 475px; margin: 16px auto 26px; font-size: 17px; text-wrap:balance; }
+.primary { display:inline-flex; align-items:center; justify-content:center; gap:16px; color:var(--on); background:var(--ink); border-radius:12px; min-height:52px; padding:12px 25px; font-weight:560; box-shadow:0 4px 10px #0001; }
+.primary:hover { opacity:.85; }
+#requirements, #platforms, #chip, #connected button { color:var(--muted); font-size:13px; }
+#requirements { margin:10px 0 15px; }
+#preview { font-size:12px; margin:-9px auto 15px; max-width:340px; }
+#platforms button { padding:5px 12px; border-radius:16px; font-weight:550; }
+#platforms button[aria-pressed=true] { color:var(--text); background:var(--line); }
+#chip select { margin:10px; padding:5px; }
+#steps:not([hidden]) { display:grid; grid-template-columns:repeat(3,1fr); gap:30px; padding:30px; background:var(--paper); border:1px solid var(--line); border-radius:18px; }
+#steps b { display:grid; place-items:center; border-radius:50%; height:27px; width:27px; font:550 13px "Geist Variable"; border:1px solid var(--line); margin-bottom:13px; }
+h2 { font-size:17px; font-weight:600; letter-spacing:-.035em; margin-bottom:5px; }
+#steps p, details p { font-size:14px; }
+.info { max-width:660px; margin:32px auto; }
+details { border-bottom:1px solid var(--line); padding:15px 0; }
+summary { cursor:pointer; font-weight:550; letter-spacing:-.02em; list-style:none; }
+summary::after { content:"+"; float:right; }
+details[open] summary::after { content:"−"; }
+details p { margin:10px 0; }
+#connection { margin:0 auto 20px; max-width:420px; font-weight:550; font-size:14px; }
+#connected button { display:block; margin:16px auto; }
+@media (max-width:650px) {
+  header { height:64px; }
+  .brand { font-size:19px; }
+  #steps:not([hidden]) { grid-template-columns:1fr; gap:22px; padding:22px; }
+  #steps b { float:left; margin-right:12px; }
+  #steps p { margin-left:39px; }
+  .hero { padding:30px 0; }
+}

@@ -1,7 +1,7 @@
 // The driver browses inside the board and can share a live view from their device.
 // An explicitly configured relay can instead mirror a sandboxed page between viewers.
 import { createBoardBrowser, imageSearch, needsChrome } from './board-browser';
-import { initBrowserSetup, rememberBrowser } from './browser-setup';
+import { initBrowserSetup } from './browser-setup';
 import { initTabShare } from './tab-share';
 import { browseAddress, DEFAULT_BROWSER_SEARCH, httpUrl } from './browser-address';
 import { screenToWorld } from './actions';
@@ -10,7 +10,8 @@ import { S } from './state';
 import { goToView } from './views';
 import { icon } from './icons';
 import { account, browserDo, canEdit, events, sendBrowserEvent, session } from './net';
-import { cleanBrowserEvent, type BrowserEvent, type BrowserState } from './protocol';
+import { browserRest } from './browser-rest';
+import { cleanBrowserEvent, type BrowserEvent, type BrowserState, type LivePage } from './protocol';
 import { ensureBoard } from './boards';
 import { ensureScreenName } from './account';
 import { toast } from './ui';
@@ -65,6 +66,7 @@ el.innerHTML = `
     <span class="bw-mode"></span>
     <label class="bw-share-default"><input type="checkbox" /> Share as I browse</label>
     <button type="button" data-gallery hidden>Search Openverse</button>
+    <a data-manage href="/browser/" target="_blank" rel="noopener noreferrer" hidden>Manage app</a>
     <button type="button" data-chrome>Full browser</button>
   </footer>
   ${['e', 'w', 's', 'se', 'sw'].map((g) => `<i class="bw-grip" data-grip="${g}"></i>`).join('')}`;
@@ -105,7 +107,7 @@ takeover.innerHTML = `
     <h2>Take control</h2>
     <p>Open this address on your device and show your page to everyone on this board. Your browser starts a separate session.</p>
     <label class="auth-field">Address to open<input type="url" required maxlength="2000" autocomplete="off" /></label>
-    <label class="bw-use-chrome"><input type="checkbox"> Use full Chrome on this device</label>
+    <label class="bw-use-chrome"><input type="checkbox"> Use Full browser on this device</label>
     <button class="auth-passkey" type="submit">Load and share live</button>
     <button class="auth-submit" type="button">Cancel</button>
   </form>`;
@@ -254,14 +256,80 @@ function layout() {
   }
 }
 
+// Resume only a sanitized address, never a media permission or a live broadcast.
+// No cookies, form data or full navigation history are saved to the board.
+let sleeping: LivePage | undefined;
+const resumeKey = () => 'bb-browser-resume-' + session.boardId;
+
+function snapshotForSleep() {
+  if (!open || account.browserRelay || !inBoard.url || (session.browser && !amDriver())) return;
+  const state = inBoard.snapshot;
+  return state.url ? state : undefined;
+}
+function forgetResume() {
+  try { if (session.boardId) localStorage.removeItem(resumeKey()); } catch { /* memory only */ }
+}
+function saveResume(state?: LivePage) {
+  if (!session.boardId || !state?.chrome) return;
+  // Limit cross-tab restoration to the device that was driving, for this board only.
+  try {
+    localStorage.setItem(resumeKey(), JSON.stringify({ url: state.url, position: state.position, until: Date.now() + 8 * 3600_000 }));
+  } catch { /* memory only */ }
+}
+function restoreBrowser() {
+  if (open || !session.boardId || document.hidden || !canEdit() || !setup.paired ||
+      session.browser || session.scratch || !account.browser || account.browserRelay) return;
+  try {
+    const raw = localStorage.getItem(resumeKey());
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    forgetResume();
+    if (saved?.until > Date.now() && typeof saved.url === 'string' && httpUrl(saved.url)) {
+      sleeping = { url: saved.url, position: saved.position, chrome: true };
+      show();
+      resumeBrowser();
+    }
+  } catch { /* no stored page */ }
+}
+function resumeBrowser() {
+  const snapshot = sleeping;
+  sleeping = undefined;
+  forgetResume();
+  render();
+  if (!snapshot || !open || !canEdit() || session.browser || account.browserRelay) return;
+  const load = () => {
+    if (!open || rest.paused || !canEdit() || session.browser) return;
+    shareChoice = shareDefault.checked = false;
+    inBoard.visit(snapshot.url, snapshot);
+  };
+  if (snapshot.chrome) setup.connect(load, true);
+  else load();
+}
+
+const rest = browserRest(() => {
+  sleeping = snapshotForSleep();
+  saveResume(sleeping);
+  if (inBoard.connected || inBoard.url || starting) {
+    cancelPreparation();
+    inBoard.clear();
+  }
+  tabShare.sync(false);
+  render();
+}, resumeBrowser);
+document.addEventListener('visibilitychange', restoreBrowser);
+
 function show() {
   if (open) return;
   open = true;
+  if (!account.browserRelay) rest.start();
   el.hidden = false;
   layout();
 }
 function hide() {
   if (!open) return;
+  rest.stop();
+  sleeping = undefined;
+  forgetResume();
   open = false;
   tabShare.reset();
   tabShare.sync(false);
@@ -449,7 +517,8 @@ function searchImages() {
   void go(url.href);
 }
 
-const prefersChrome = () => inBoard.connected || (setup.paired && !inBoard.url);
+let preferBuiltIn = false;
+const prefersChrome = () => inBoard.connected || (!preferBuiltIn && setup.paired && !inBoard.url);
 
 function searchGallery() {
   let text = address.value.trim();
@@ -541,13 +610,15 @@ async function sharePanel(replace?: string) {
 function configureChrome() {
   if (!canEdit() || (session.browser && !amDriver())) return;
   if (inBoard.connected) {
-    rememberBrowser('');
+    preferBuiltIn = true;
+    forgetResume();
     inBoard.clear();
     render();
     return;
   }
   const url = inBoard.url;
   setup.connect(() => {
+    preferBuiltIn = false;
     if (url) inBoard.visit(url);
     else address.focus();
   });
@@ -560,7 +631,7 @@ function render() {
   const edit = canEdit();
   document.getElementById('browse-btn')?.classList.toggle('on', !!s);
 
-  tabShare.sync(open);
+  tabShare.sync(open && !rest.paused);
   const relay = account.browserRelay;
   const watching = !!s && !driving;
   const manual = !!s?.tabShare && driving && !tabShare.isPublishing();
@@ -573,7 +644,7 @@ function render() {
   }
   if (!open) return;
 
-  start.hidden = !!dest || !!s?.tabShare;
+  start.hidden = !rest.paused && (!!dest || !!s?.tabShare);
   const live = tabShare.isPublishing() && driving && !!s?.tabShare;
   submit.textContent = shareDefault.checked && !live ? 'Open live' : 'Open';
   submit.disabled = starting;
@@ -592,22 +663,23 @@ function render() {
   options.hidden = relay || !mayDrive;
   gallery.hidden = !inBoard.connected;
   gallery.disabled = starting;
+  q('[data-manage]').hidden = !setup.paired;
   chrome.hidden = !start.hidden && !inBoard.connected;
   chrome.disabled = starting || (inBoard.connected && tabShare.isPublishing());
-  chrome.textContent = inBoard.connected ? 'Disconnect Chrome' : 'Full browser';
+  chrome.textContent = inBoard.connected ? 'Disconnect' : 'Full browser';
   if (starting) mode.textContent = 'Preparing your live page…';
   else if (live) mode.textContent = 'Live · sharing this page and address from your device';
-  else mode.textContent = inBoard.connected ? 'Chrome on this device'
+  else mode.textContent = inBoard.connected ? 'Full browser · Private'
     : dest ? 'Page blocked? Try Full browser.' : 'Pages load on your device.';
-  quick.hidden = relay || !mayDrive;
+  quick.hidden = relay || !mayDrive || rest.paused;
   connect.hidden = inBoard.connected;
   connect.disabled = starting;
-  start.querySelector('b')!.textContent = watching ? 'Waiting for a live page' : 'Browse together';
-  start.querySelector('p')!.textContent = relay ? 'Enter a website or search to browse with the board.'
+  start.querySelector('b')!.textContent = rest.paused ? 'Browser asleep' : watching ? 'Waiting for a live page' : 'Browse together';
+  start.querySelector('p')!.textContent = rest.paused ? 'Return to the board to resume privately.' : relay ? 'Enter a website or search to browse with the board.'
     : watching ? 'An editor can take control and share a page.'
     : inBoard.connected ? 'Enter a site or search above. Use the picture button for Google Images.'
-      : setup.paired ? 'Your Chrome helper is paired. Start it on this device to browse the web here.'
-      : 'Enter a site or search Wikipedia above. For Google and sites that block embedding, connect Chrome on this device.';
+      : prefersChrome() ? 'Brainboard Browser is paired. Enter a website or search above.'
+      : 'Enter a site or search Wikipedia above. For Google and sites that block embedding, choose Full browser.';
   btn('back').disabled = !mayDrive || !(relay ? s?.back : inBoard.back);
   btn('fwd').disabled = !mayDrive || !(relay ? s?.fwd : inBoard.fwd);
   btn('reload').disabled = !mayDrive || !dest;
@@ -738,6 +810,8 @@ function sync() {
   const switched = !!was && was.tabShare !== s.tabShare;
   if (!account.browserRelay && !amDriver() && (!was || switched || was.driver !== s.driver)) {
     cancelPreparation();
+    sleeping = undefined;
+    forgetResume();
     inBoard.clear();
   }
   if (switched && amDriver()) shareDefault.checked = false;
@@ -889,10 +963,13 @@ export function initBrowse() {
 
   const previousCameraHook = hooks.afterCamera;
   hooks.afterCamera = () => { previousCameraHook(); placePin(); };
-  events.addEventListener('welcome', () => { restorePin(); layout(); render(); });
+  events.addEventListener('welcome', () => { restorePin(); layout(); render(); restoreBrowser(); });
   events.addEventListener('board-leaving', () => {
+    const resume = sleeping ?? snapshotForSleep();
     hide();
+    saveResume(resume);
     shareChoice = undefined;
+    preferBuiltIn = false;
     pin = null;
     pinBoard = null;
     geo = loadGeo();
@@ -908,7 +985,7 @@ export function initBrowse() {
   });
   events.addEventListener('peers', () => { render(); sendRole(); });
   events.addEventListener('role', () => {
-    if (!canEdit() && !account.browserRelay) { inBoard.clear(); cancelPreparation(); }
+    if (!canEdit() && !account.browserRelay) { sleeping = undefined; forgetResume(); inBoard.clear(); cancelPreparation(); }
     render();
   });
   events.addEventListener('bev', (ev) => {

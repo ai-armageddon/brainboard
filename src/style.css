@@ -2535,6 +2535,7 @@ body.viewer #modeline { bottom: calc(16px + var(--sa-b)); }
 .bw-tab-video[hidden], .bw-tab-status:has(span:empty) { display: none; }
 .bw-local { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 .bw-options { display: flex; align-items: center; gap: 10px; padding: 7px 10px; color: var(--fg-2); border-top: 1px solid var(--line); font: 12px/1.35 var(--font); }
+.bw-options [data-manage] { color: var(--fg-2); text-underline-offset: 3px; white-space: nowrap; }
 .bw-options[hidden], .bw-options button[hidden], .bw-quick[hidden], .bw-pair button[hidden] { display: none; }
 .bw-quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .bw-quick button { min-height: 34px; }
@@ -3276,3 +3277,12 @@ body.viewer #menu .edit-tool { display: none; }
 .search-preview-world { position: absolute; transform-origin: 0 0; --iz: 1; }
 .search-preview-world > svg { position: absolute; width: 1px; height: 1px; overflow: visible; }
 .search-preview-world .search-preview-target { outline: 4px solid var(--accent); outline-offset: 4px; }
+
+/* Desktop browser setup */
+.bw-install .auth-form { gap: 16px; }
+.bw-install.auth-card { border-radius: 16px; padding: 26px; }
+.bw-install .auth-passkey { text-decoration: none; border-radius: 9px; }
+.bw-install .auth-submit { border-radius: 9px; }
+.bw-install-symbol { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent-soft); }
+.bw-install details { padding-top: 14px; border-top: 1px solid var(--line); }
+.bw-install [role=status] { color: var(--fg); }

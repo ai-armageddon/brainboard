@@ -1,0 +1,54 @@
+// node --test tools/test-browser-rest.mjs
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { browserRest } from '../src/browser-rest.ts';
+
+test('sleep releases a session once and leaves no timer until real activity', t => {
+  const doc = new EventTarget();
+  const win = new EventTarget();
+  let clock = 0, action, due;
+  const original = { window: globalThis.window, document: globalThis.document };
+  const fire = name => doc.dispatchEvent(new Event(name));
+  globalThis.window = win;
+  globalThis.document = doc;
+  t.after(() => Object.assign(globalThis, original));
+  t.mock.method(performance, 'now', () => clock);
+  win.setTimeout = (fn, ms) => {
+    assert.equal(action, undefined);
+    action = fn;
+    due = clock + ms;
+    return 1;
+  };
+  t.mock.method(globalThis, 'clearTimeout', id => { if (id === 1) action = undefined; });
+  const history = [];
+  const rest = browserRest(() => history.push('sleep'), () => history.push('wake'));
+  rest.start();
+  assert.equal(due, 300000);
+  clock = 298000;
+  fire('pointerdown');
+  assert.equal(due, 598000);
+  clock = due;
+  action();
+  assert.equal(rest.paused, true);
+  assert.equal(action, undefined);
+  fire('wheel');
+  assert.equal(rest.paused, false);
+  doc.hidden = true;
+  fire('visibilitychange');
+  assert.equal(due, clock + 15000);
+  fire('keydown');
+  clock = due;
+  action();
+  fire('freeze');
+  assert.equal(action, undefined);
+  doc.hidden = false;
+  fire('visibilitychange');
+  win.dispatchEvent(new Event('pagehide'));
+  assert.equal(action, undefined);
+  win.dispatchEvent(new Event('pageshow'));
+  rest.stop();
+  fire('pointermove');
+  fire('visibilitychange');
+  assert.equal(action, undefined);
+  assert.deepEqual(history, ['sleep', 'wake', 'sleep', 'wake', 'sleep', 'wake']);
+});

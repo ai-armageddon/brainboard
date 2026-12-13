@@ -1,4 +1,6 @@
 // Only the local driver connects to the companion. The board can share the rendered canvas as video.
+import { localEndpoint } from './browser-install';
+
 interface BrowserCallbacks {
   ready: () => void;
   page: (url: string, title: string, back: boolean, fwd: boolean, scroll?: number) => void;
@@ -12,11 +14,11 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Local browser page. Press Escape to return to the board.');
   const ctx = canvas.getContext('2d', { alpha: false })!;
-  const socket = new WebSocket('ws://127.0.0.1:5318/');
+  const socket = new WebSocket(localEndpoint);
   const listeners = new AbortController();
   const opts = { signal: listeners.signal };
   let ready = false, closed = false;
-  let redraw = 0;
+  let heartbeat = 0;
   let latest: ImageBitmap | undefined;
   let queued: Blob | undefined;
   let decoding = false;
@@ -63,7 +65,7 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
     closed = true;
     code = '';
     clearTimeout(timeout);
-    clearInterval(redraw);
+    clearInterval(heartbeat);
     observer.disconnect();
     listeners.abort();
     queued = undefined;
@@ -77,7 +79,7 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
     callbacks.error(message);
     close();
   }
-  const timeout = window.setTimeout(() => fail('Local browser pairing timed out. Check the companion and try again.'), 15000);
+  const timeout = window.setTimeout(() => fail('Connection timed out. Open Brainboard Browser and try again.'), 15000);
   socket.onopen = () => {
     if (closed) return;
     socket.send(JSON.stringify({ a: 'pair', code: code.trim() }));
@@ -98,8 +100,8 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
     } else if (!ready && msg?.t === 'ready') {
       ready = true;
       clearTimeout(timeout);
-      // A static page still needs fresh frames when a watcher joins the WebRTC stream.
-      redraw = window.setInterval(paint, 1000);
+      // A suspended or crashed tab must not leave Chrome running on the device.
+      if (msg.native) heartbeat = window.setInterval(() => send({ a: 'awake' }), 20000);
       callbacks.ready();
       if (queued) void frame(queued);
       resize();
@@ -108,7 +110,7 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
       callbacks.page(msg.url, msg.title, msg.back === true, msg.fwd === true, scroll);
     }
   };
-  socket.onerror = () => fail('Couldn’t reach the local browser. Check that the companion is running.');
+  socket.onerror = () => fail('Open Brainboard Browser from your apps to reconnect.');
   socket.onclose = () => {
     if (ready) close();
     else fail('Local browser pairing ended. Check the code and try again.');
@@ -215,6 +217,16 @@ export function connectLocalBrowser(code: string, callbacks: BrowserCallbacks) {
 
   return {
     canvas,
+    capture() {
+      const stream = canvas.captureStream(15);
+      // Only a shared stream needs fresh frames for late joiners.
+      const timer = window.setInterval(() => {
+        if (closed || !stream.active) window.clearInterval(timer);
+        else paint();
+      }, 1000);
+      listeners.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+      return stream;
+    },
     navigate: (url: string) => send({ a: 'nav', url }),
     scrollTo: (value: number) => { if (Number.isFinite(value)) send({ a: 'scroll', fraction: fraction(value) }); },
     history: (action: 'back' | 'fwd' | 'reload') => send({ a: action }),

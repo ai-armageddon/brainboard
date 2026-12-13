@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+<key>CFBundleName</key><string>Brainboard Browser</string>
+<key>CFBundleIdentifier</key><string>ink.brainboard.browser</string>
+<key>CFBundleExecutable</key><string>brainboard-browser</string>
+<key>CFBundleIconFile</key><string>Browser.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>LSUIElement</key><true/>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+</dict></plist>

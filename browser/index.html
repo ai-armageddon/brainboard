@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Download Brainboard Browser</title>
+  <meta name="description" content="Open sites right on your board with Brainboard Browser for Mac, Windows and Linux. Viewers can watch without installing anything.">
+  <link rel="icon" href="/favicon.svg">
+</head>
+<body>
+  <header>
+    <a href="/" class="brand"><img src="/favicon.svg" width="28" height="28" alt="">brainboard</a>
+    <a href="/" class="back">Open board <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="illustration" aria-hidden="true">
+        <div class="window"><i></i><i></i><i></i>
+          <svg width="78" height="78" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="2.3">
+            <circle cx="40" cy="40" r="31"/><ellipse cx="40" cy="40" rx="14" ry="31"/>
+            <path d="M9 40h62M14 23q26 11 52 0M14 57q26-11 52 0"/>
+          </svg>
+        </div>
+        <svg class="cursor" viewBox="0 0 32 32"><path fill="#7451fd" stroke="white" stroke-width="2" stroke-linejoin="round" d="M3 3 29 13 17 17 13 29Z"/></svg>
+      </div>
+      <h1>Brainboard Browser</h1>
+      <p id="intro">Browse the web right on your board. Only the person driving needs the app. Everyone else can watch.</p>
+      <div id="connection" role="status" hidden></div>
+      <div id="connected" hidden>
+        <a class="primary" href="/">Open Brainboard <span aria-hidden="true">↗</span></a>
+        <button id="copy">Connect another browser</button>
+        <button id="quit">Quit app</button>
+      </div>
+      <div id="download">
+        <a class="primary" download id="get"><span></span>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+        </a>
+        <p id="requirements"></p>
+        <p id="preview" hidden></p>
+        <div id="platforms" role="group" aria-label="Choose your computer">
+          <button data-os="mac">Mac</button><button data-os="win">Windows</button><button data-os="linux">Linux</button>
+        </div>
+        <label id="chip" hidden>Processor <select><option value="amd64">Intel / AMD</option><option value="arm64">ARM64</option></select></label>
+      </div>
+    </section>
+    <section id="steps" aria-label="Installation steps">
+      <div><b>1</b><h2>Install the app</h2><p id="install"></p></div>
+      <div><b>2</b><h2>Open it once</h2><p>Launch Brainboard Browser and allow the connection. You’ll need Chrome, Edge or Chromium installed.</p></div>
+      <div><b>3</b><h2>Return to your board</h2><p>Choose <strong>Full browser</strong> under the globe. Enter an address to start browsing.</p></div>
+    </section>
+    <section class="info">
+      <details><summary>What runs on my computer?</summary>
+        <p>The app uses Chrome, Edge or Chromium installed on this computer. It opens a separate session when you visit a site. Your personal tabs and passwords stay separate.</p>
+        <p>After five minutes without board activity or 15 seconds in the background, the session closes. Returning reloads the page privately. Sign-ins and unsent forms may be lost. A small local connection waits for the board. You can quit it here.</p>
+      </details>
+      <details><summary>How do I reconnect?</summary><p>After restarting your computer, open Brainboard Browser from your apps. If your board is in another browser, choose <strong>Connect another browser</strong> on the connected page and paste the private code in the Full browser window. Never share the code with others.</p></details>
+      <details><summary>Can I use a phone or tablet?</summary><p>Yes, you can watch a shared page on your board. To drive Full browser, use a Mac, Windows or Linux computer.</p></details>
+    </section>
+  </main>
+  <script type="module" src="./install.ts"></script>
+</body>
+</html>

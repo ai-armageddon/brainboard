@@ -242,7 +242,7 @@ export function createBoardBrowser(surface: HTMLElement, update: () => void, sto
     cancelPair() { if (helper && !helper.canvas.isConnected) helper.close(); },
     async capture() {
       const before = revision;
-      const stream = helper?.canvas.isConnected ? helper.canvas.captureStream(15) : await capturePanel(surface);
+      const stream = helper?.canvas.isConnected ? helper.capture() : await capturePanel(surface);
       if (before !== revision) { stream.getTracks().forEach(track => track.stop()); return; }
       return stream;
     },

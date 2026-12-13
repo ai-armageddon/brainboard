@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "changelog", "blog"]
+  "include": ["src", "changelog", "blog", "browser"]
 }
