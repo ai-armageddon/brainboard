@@ -7,6 +7,7 @@ import { navigateToBoard, openedAt } from './boards';
 import { closePopovers, newBoard } from './ui';
 import { icon } from './icons';
 import { openScratch } from './scratch';
+import { showRecentRows } from './menu';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -130,10 +131,7 @@ function previewCard(e: Entry, theme: string) {
 
 export function renderRecentBoards() {
   const recent = recentBoards(entries(), 3);
-  if (!session.invite && !$('menu').hidden) {
-    $('board-list').innerHTML = recentRows(recent);
-    $('recent-menu').hidden = !recent.length;
-  }
+  if (!session.invite && !loading && !$('menu').hidden) showRecentRows(recentRows(recent));
   const welcome = $('welcome-boards');
   welcome.hidden = welcomeDismissed || session.scratch || !session.draft || !recent.length;
   if (!welcome.hidden) {
@@ -177,11 +175,12 @@ export function loadBoards(initialOwned?: BoardMeta[]) {
     initialOwned ?? api.boards().catch(() => owned),
     api.shared().catch(() => shared),
   ]).then(([mine, invited]) => {
+    loading = undefined;
     owned = mine;
     shared = invited;
     if (!$('home').hidden) render();
     renderRecentBoards();
-  }).finally(() => { loading = undefined; });
+  });
   return loading;
 }
 

@@ -16,6 +16,7 @@ import { clamp } from './geometry';
 import { account, api, events, saveProfile, session } from './net';
 import { ensureBoard, openBoard, openDraft, saveCamera, showBoardInUrl } from './boards';
 import { dismissWelcomeBoards, loadBoards, openHome, renderRecentBoards } from './home';
+import { hideMenu, initMenu, showMenu } from './menu';
 import { paintLogos } from './brand';
 import { introArt } from './intro';
 import { userMovedCamera } from './collab';
@@ -309,8 +310,7 @@ export function applyTheme(t: Theme) {
 }
 
 export function closePopovers() {
-  menu.hidden = true;
-  $('menu-btn').classList.remove('open');
+  hideMenu();
 }
 
 export function toggleShortcuts(force?: boolean) {
@@ -320,6 +320,7 @@ export function toggleShortcuts(force?: boolean) {
 // ---------------------------------------------------------------- build
 
 export function buildUI() {
+  initMenu();
   initDotPreferences();
   initReleaseNotes();
   // ⌘Z, ⌥N… read Ctrl+Z, Alt+N… on Windows and Linux.
@@ -445,9 +446,9 @@ export function buildUI() {
 
   $('menu-btn').addEventListener('click', (e) => {
     e.stopPropagation();
-    menu.hidden = !menu.hidden;
-    $('menu-btn').classList.toggle('open', !menu.hidden);
-    if (!menu.hidden && !session.invite) void loadBoards();
+    if (!menu.hidden) return closePopovers();
+    showMenu(!session.invite);
+    if (!session.invite) void loadBoards();
   });
   menu.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button');

@@ -1,0 +1,90 @@
+#menu {
+  scroll-padding-block: 54px 36px;
+  background: var(--panel-solid);
+}
+#menu [hidden], #menu [data-filtered] { display: none !important; }
+#menu-items { display: flex; flex-direction: column; flex: none; }
+.menu-filter {
+  position: sticky;
+  top: -5px;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 8px 5px 10px;
+  background: var(--panel-solid);
+  border-bottom: 1px solid var(--line);
+  margin: -5px 0 5px;
+  color: var(--fg-2);
+}
+.menu-filter > span { display: flex; }
+.menu-filter > span svg { width: 17px; }
+.menu-filter input {
+  min-width: 0;
+  flex: 1;
+  height: 35px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  font: 14px var(--font);
+  background: transparent;
+  color: var(--fg);
+}
+.menu-filter input::-webkit-search-cancel-button { display: none; }
+.menu-filter:focus-within { border-color: var(--line-strong); color: var(--fg); }
+#menu .menu-filter button { width: 30px; height: 30px; padding: 0; justify-content: center; border-radius: 50%; }
+.menu-empty { text-align: center; color: var(--fg-2); font-size: 13px; margin: 22px 0 26px; }
+#menu.filtering :is(hr, .menu-foot .wordmark, .production-credit) { display: none; }
+#menu.filtering .menu-foot { display: contents; }
+#menu.filtering .menu-foot button { padding: 0 10px; min-height: 34px; font: 14px var(--font); color: var(--fg); }
+#menu-items :is(button,a):focus-visible { outline: 2px solid var(--fg-2); outline-offset: -2px; }
+.menu-more {
+  position: sticky;
+  bottom: -5px;
+  height: 36px;
+  margin: -31px -5px -5px;
+  flex: none;
+  pointer-events: none;
+  display: grid;
+  place-items: end center;
+  background: linear-gradient(transparent, var(--panel-solid) 94%);
+  opacity: 0;
+  transition: opacity .15s;
+}
+.has-more .menu-more { opacity: 1; }
+.menu-more::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 60% 100% at 50% 115%, #8076ff80, #539bff30 55%, transparent 90%);
+}
+.menu-more svg { position: relative; width: 22px; height: 22px; }
+.has-more .menu-more::before { animation: menu-glow 2.1s ease-in-out infinite alternate; }
+@keyframes menu-glow { from { opacity: .45; transform: scaleX(.75); } to { opacity: 1; } }
+
+.menu-placeholder {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 10px;
+  background: linear-gradient(105deg, var(--line) 30%, var(--line-strong) 50%, var(--line) 70%) 100% 0 / 240% 100%;
+  animation: board-glow 1.25s ease-in-out infinite;
+  mask: radial-gradient(circle at 18px 50%, black 7px, transparent 8px),
+    linear-gradient(black 0 0) 36px center / var(--bar, 48%) 9px no-repeat,
+    linear-gradient(black 0 0) right 10px center / 42px 7px no-repeat;
+}
+.menu-placeholder:nth-child(2) { --bar: 36%; }
+.menu-placeholder:nth-child(3) { --bar: 55%; }
+@keyframes board-glow { to { background-position: -70% 0; } }
+#board-list .arriving { animation: board-arrive .25s ease-out backwards; }
+#board-list .arriving:nth-child(2) { animation-delay: .04s; }
+#board-list .arriving:nth-child(3) { animation-delay: .08s; }
+@keyframes board-arrive { from { opacity: 0; transform: translateY(4px); } }
+@media (pointer: coarse) {
+  .menu-filter input { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-more, .has-more .menu-more::before, .menu-placeholder, #board-list .arriving { animation: none; transition: none; }
+}
