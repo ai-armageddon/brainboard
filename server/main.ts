@@ -13,6 +13,7 @@ import { ownerSecret } from './auth.ts';
 import { HOSTED, PUBLIC_URL } from './config.ts';
 import { DATA_DIR, gcImages } from './store.ts';
 import { shareMeta } from './meta.ts';
+import { playRoute } from '../src/play-route.ts';
 import { sendVideo } from './video.ts';
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
@@ -35,7 +36,8 @@ function staticHeaders(file: string) {
 const server = http.createServer(async (req, res) => {
   if (await handleApi(req, res)) return;
   const url = new URL(req.url ?? '/', 'http://localhost');
-  let file = path.normalize(path.join(DIST, decodeURIComponent(url.pathname)));
+  const game = playRoute(url.pathname);
+  let file = path.normalize(path.join(DIST, game ? 'index.html' : decodeURIComponent(url.pathname)));
   if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
   try {
     const stat = await fs.stat(file);
@@ -57,7 +59,7 @@ const server = http.createServer(async (req, res) => {
     let body: Buffer | string = await fs.readFile(file);
     if (file === path.join(DIST, 'index.html')) {
       body = await shareMeta(body.toString('utf8'), req.url ?? '/', PUBLIC_URL ?? `http://${req.headers.host ?? `localhost:${PORT}`}`);
-      if (url.searchParams.has('invite')) res.setHeader('referrer-policy', 'no-referrer');
+      if (game || url.searchParams.has('invite')) res.setHeader('referrer-policy', 'no-referrer');
     }
     res.writeHead(200, staticHeaders(file));
     res.end(body);

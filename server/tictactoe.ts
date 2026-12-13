@@ -1,6 +1,7 @@
 // The public table and private invitations live in memory, separate from board access and accounts.
 import { randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
+import { PlayCanvas } from './play-canvas.ts';
 import { REACTIONS, type Action, type Event, type Game, type Identity, type Listing, type Mark } from '../src/tictactoe/room.ts';
 
 const marks: Mark[] = ['X', 'O'];
@@ -21,6 +22,7 @@ interface Peer {
 
 interface Table {
   game: Game;
+  canvas: PlayCanvas;
   peers: Set<Peer>;
   keys?: Record<Mark | 'watch', string>;
   resumes: Partial<Record<Mark, string>>;
@@ -61,6 +63,7 @@ export function ticTacToeTotals() {
 
 function openTable(isPrivate: boolean): Table {
   const table: Table = {
+    canvas: new PlayCanvas('Tic-Tac-Toe'),
     peers: new Set(), resumes: {}, starter: 'X',
     playBy: Date.now() + PLAY_BY, expires: 0, pingAt: Date.now() + 15_000,
     reactions: 0, resetAt: 0,
@@ -85,7 +88,7 @@ function openTable(isPrivate: boolean): Table {
 
 function send(peer: Peer, event: Event) {
   if (peer.ws.readyState !== WebSocket.OPEN) return;
-  if (peer.ws.bufferedAmount > 128 * 1024) return peer.ws.terminate();
+  if (peer.ws.bufferedAmount > 2 * 1024 * 1024) return peer.ws.terminate();
   peer.ws.send(JSON.stringify(event));
 }
 function broadcast(table: Table, event: Event, except?: Peer) {
@@ -133,6 +136,7 @@ function stand(table: Table, peer: Peer) {
   freeSeat(table, peer.seat);
   peer.seat = null;
   send(peer, { t: 'me', me: identity(table, peer) });
+  table.canvas.setEditor(peer.ws, false);
 }
 function sit(table: Table, peer: Peer, seat: Mark) {
   peer.seat = seat;
@@ -141,19 +145,29 @@ function sit(table: Table, peer: Peer, seat: Mark) {
   table.playBy = Date.now() + PLAY_BY;
 }
 
+// Check on departure and arrival as well as on the maintenance tick. The next
+// group must never inherit the previous group's public drawing in that gap.
+function retireIfEmpty(table: Table, now: number) {
+  if (table.peers.size) return false;
+  if (table.keys) {
+    if (now < table.expires) return false;
+    for (const key of Object.values(table.keys)) invites.delete(key);
+  } else {
+    if (marks.some(mark => (table.game.seats[mark]?.awayUntil ?? 0) > now)) return false;
+    publicTable = undefined;
+  }
+  tables.delete(table);
+  return true;
+}
+
 function maintain(table: Table, now: number) {
+  if (retireIfEmpty(table, now)) return;
   const { game } = table;
   const overdue = now >= table.playBy;
   let changed = false;
   for (const mark of marks) {
     const until = game.seats[mark]?.awayUntil;
     if (until && now >= until) { freeSeat(table, mark); changed = true; }
-  }
-  if (!table.peers.size && (table.keys ? now >= table.expires : !game.seats.X && !game.seats.O)) {
-    if (table.keys) for (const key of Object.values(table.keys)) invites.delete(key);
-    else publicTable = undefined;
-    tables.delete(table);
-    return;
   }
   if (!table.keys && overdue && !changed && !counts(table).reserved) {
     // Spectator activity and reactions must not extend an idle player's turn.
@@ -189,6 +203,7 @@ function add(ws: WebSocket, join: Extract<Action, { t: 'join' }>) {
     if (!invite || (invite.table.expires && now >= invite.table.expires)) return ws.close(4404, 'Invalid or expired table link');
     ({ table, right } = invite);
   } else if (join.mode === 'play' || join.mode === 'watch') {
+    if (publicTable) retireIfEmpty(publicTable, now);
     table = publicTable ?? openTable(false);
     right = join.mode === 'play' ? 'play' : null;
   } else return ws.close(4400, 'Invalid join mode');
@@ -223,16 +238,23 @@ function add(ws: WebSocket, join: Extract<Action, { t: 'join' }>) {
   table.peers.add(peer);
   state(table, peer);
   send(peer, { t: 'hello', now, me: identity(table, peer, join.mode === 'create'), game: table.game });
+  table.canvas.join(ws, peer.name, peer.seat === 'X' ? '#3076ee' : peer.seat === 'O' ? '#ec4576' : '#9b68e2', !!peer.seat);
   return { table, peer };
 }
 
 function depart(table: Table, peer: Peer, leave: boolean) {
   if (!table.peers.delete(peer)) return;
+  table.canvas.leave(peer.ws);
   if (peer.seat) {
     if (leave) freeSeat(table, peer.seat);
     else table.game.seats[peer.seat]!.awayUntil = Date.now() + GRACE;
   }
-  if (!table.peers.size) table.expires = Date.now() + PRIVATE_IDLE;
+  if (!table.peers.size) {
+    const now = Date.now();
+    table.expires = now + PRIVATE_IDLE;
+    retireIfEmpty(table, now);
+    return;
+  }
   state(table);
 }
 
@@ -257,6 +279,7 @@ function act(table: Table, peer: Peer, action: Action) {
       if (game.seats[action.seat]) return error('That seat is taken.');
       sit(table, peer, action.seat);
       send(peer, { t: 'me', me: identity(table, peer) });
+      table.canvas.setEditor(peer.ws, true);
       break;
     case 'stand':
       if (!seat) return;
@@ -296,22 +319,28 @@ export function joinTicTacToe(ws: WebSocket) {
   sockets++;
   pending++;
   let client: ReturnType<typeof add>;
-  let resetAt = 0, actions = 0;
+  let resetAt = 0, actions = 0, packets = 0;
   const timeout = setTimeout(() => ws.close(4408, 'Join timed out'), 8000).unref();
   ws.on('message', (data, binary) => {
     if (ws.readyState !== WebSocket.OPEN) return;
     const now = Date.now();
-    if (now >= resetAt) { actions = 0; resetAt = now + 1000; }
-    if (binary || ++actions > 40) return ws.close(1008, 'Invalid traffic');
+    if (now >= resetAt) { packets = actions = 0; resetAt = now + 1000; }
+    if (binary || ++packets > 160) return ws.close(1008, 'Invalid traffic');
+    const body = data.toString();
+    const bytes = Buffer.byteLength(body);
+    if (!client && bytes > 2048) return ws.close(1008, 'Invalid handshake');
     let action: Action;
-    try { action = JSON.parse(data.toString()); } catch { return ws.close(4400, 'Invalid message'); }
+    try { action = JSON.parse(body); } catch { return ws.close(4400, 'Invalid message'); }
     if (!action || typeof action.t !== 'string') return ws.close(4400, 'Invalid message');
     if (!client) {
       if (action.t !== 'join') return ws.close(4400, 'Join required');
       clearTimeout(timeout);
       client = add(ws, action);
       if (client) pending--;
-    } else act(client.table, client.peer, action);
+    } else if (action.t === 'board') {
+      client.table.canvas.handle(ws, action.data, bytes);
+    } else if (bytes > 2048 || ++actions > 40) ws.close(1008, 'Invalid traffic');
+    else act(client.table, client.peer, action);
   });
   ws.on('pong', () => { if (client) client.peer.alive = true; });
   ws.on('close', () => {

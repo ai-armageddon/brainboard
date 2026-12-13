@@ -94,6 +94,8 @@ function setBusy(on: boolean) {
 function onDown(e: PointerEvent) {
   if (e.pointerType !== 'touch' && (drag?.kind === 'brush-size' || (isBrushTool(S.tool) && !e.isPrimary))) return;
   const t = e.target as Element;
+  const gameButton = session.play && S.tool === 'select' && e.button === 0 && !S.space &&
+    !panModifier(e) && t.closest('#play-surface button:enabled');
   if (S.tool === 'select' && !S.space && !drag && !touches.size && t.closest('.txt:not(.editing) a[href]')) {
     if (!e.shiftKey) return; // Let the browser follow the link.
     e.preventDefault();
@@ -103,7 +105,7 @@ function onDown(e: PointerEvent) {
     // A hand resting on the screen while a stylus or mouse is at work is not a gesture.
     if (drag && !touches.has(dragPointer)) return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    try { viewport.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+    if (!gameButton) try { viewport.setPointerCapture(e.pointerId); } catch { /* already gone */ }
     if (touches.size > 1) {
       e.preventDefault();
       beginPinch(e);
@@ -118,6 +120,11 @@ function onDown(e: PointerEvent) {
   closePopovers();
   if (S.editing) stopEditing();
   stopCamAnim();
+  if (gameButton) {
+    S.selected.clear();
+    requestRender();
+    return;
+  }
   const p = screenToWorld(e.clientX, e.clientY);
 
   if (e.button === 1 || (e.button === 0 && (S.space || S.tool === 'hand' || panModifier(e)))) {
@@ -690,6 +697,19 @@ function armHold(d: DrawDrag) {
 
 /** A stroke item from world-space points, with an optional filled outline (also world space). */
 function strokeItem(id: string, pts: number[], size: number, color: StrokeItem['color'], outline?: number[][] | null): StrokeItem {
+  // Keep the full length of long gestures on the bounded public socket. For
+  // unusually dense ink retain the centreline instead of a very large outline.
+  if (session.play) {
+    if (outline && (outline.length > 128 || outline.reduce((n, ring) => n + ring.length, 0) > 12000)) outline = null;
+    if (pts.length > 8192) {
+      const reduced: number[] = [];
+      for (let i = 0; i < 4096; i++) {
+        const j = 2 * Math.round(i * (pts.length / 2 - 1) / 4095);
+        reduced.push(pts[j], pts[j + 1]);
+      }
+      pts = reduced;
+    }
+  }
   if (pts.length === 2) pts = [...pts, pts[0] + 0.01, pts[1]];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (xs: number[]) => {
@@ -790,7 +810,7 @@ function onKeyDown(e: KeyboardEvent) {
     return;
   }
   if (e.key === 'Tab' && (document.getElementById('hint')!.classList.contains('show') || (recordingActive() && !S.editing))) return;
-  if (target?.closest('#rec, #hint, #board-list, #penbar, #ctxbar, #choose-follow') && ['Tab', 'Enter', ' '].includes(e.key)) return;
+  if (target?.closest('#rec, #hint, #board-list, #penbar, #ctxbar, #choose-follow, #play-surface, #play-dock') && ['Tab', 'Enter', ' '].includes(e.key)) return;
   const formatKey = mod && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
   const sizeKey = mod && !e.altKey && (e.key === '+' || e.key === '=' || e.key === '-');
   if (sizeKey && (target?.closest('.txt.editing') || !isEditableTarget(e.target)) &&
@@ -991,7 +1011,7 @@ function pasteData(dt: DataTransfer, at: Pt) {
   if (S.editing) {
     const text = dt.getData('text/plain');
     const href = linkUrl(text.trim());
-    if (href) {
+    if (href && !session.play) {
       const anchor = textLink(href);
       anchor.textContent = text.trim();
       document.execCommand('insertHTML', false, anchor.outerHTML);
@@ -1016,7 +1036,7 @@ function pasteData(dt: DataTransfer, at: Pt) {
     : createNode('text', { x: at.x, y: at.y, w: 0, h: 0 });
   it.text = text.replace(/\r\n/g, '\n').trimEnd();
   const href = linkUrl(it.text.trim());
-  if (href) it.runs = [{ at: 0, href }];
+  if (href && !session.play) it.runs = [{ at: 0, href }];
   if (S.tool !== 'select') setTool('select');
   S.selected = new Set([it.id]);
   changed();
@@ -1047,6 +1067,27 @@ export async function pasteFromMenu(at: Pt) {
 // ------------------------------------------------------------------ setup
 
 export function initInput() {
+  events.addEventListener('play-reset', () => {
+    // The server replaced this canvas after a reconnect, seat change or rejected edit.
+    if (S.editing) stopEditing();
+    if (!drag) return;
+    if (drag.kind === 'draw') {
+      clearTimeout(drag.hold);
+      inkEnd('cancel');
+    }
+    if (drag.kind === 'resize') finishResize(drag);
+    if (drag.kind === 'connect' && drag.target) nodeElOf(drag.target)?.classList.remove('connect-target');
+    drag = null;
+    touches.clear();
+    pinch = null;
+    setBusy(false);
+    clearZoomEffects();
+    viewport.classList.remove('panning');
+    document.getElementById('selbox')!.classList.remove('rounding');
+    for (const path of Object.values(live)) path.setAttribute('d', '');
+    marquee.style.display = 'none';
+    if (viewport.hasPointerCapture(dragPointer)) viewport.releasePointerCapture(dragPointer);
+  });
   viewport.addEventListener('pointerdown', onDown);
   viewport.addEventListener('pointermove', onMove);
   viewport.addEventListener('pointerleave', () => { brushCursor.hidden = true; });
@@ -1162,6 +1203,7 @@ export function initInput() {
     e.preventDefault();
     viewport.classList.remove('dropping');
     if (!canEdit()) return;
+    if (session.play) return toast('File uploads are unavailable in game rooms.');
     const files = [...(e.dataTransfer?.files ?? [])];
     const board = files.find((f) => f.name.endsWith('.json'));
     if (board) { void importBoard(board); return; }

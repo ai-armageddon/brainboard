@@ -75,6 +75,7 @@ function choice(key: string, label: string, current: string, values: [string, st
 }
 
 export function openExport() {
+  if (session.play) return toast('Export is available on saved boards.');
   if (session.scratch) return toast('Save your scratch board to export it.');
   if (!session.boardId || document.querySelector('.export-card[open]')) return;
   const board = encodeURIComponent(session.boardId), invite = session.invite;

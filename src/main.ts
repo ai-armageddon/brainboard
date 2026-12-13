@@ -61,8 +61,10 @@ async function main() {
   initVim();
   initWriting();
   initAccount();
-  initVoice();
-  initBrowse();
+  if (!session.play) {
+    initVoice();
+    initBrowse();
+  }
   initInput();
   updateToolUI();
   applyCamera();
@@ -70,7 +72,7 @@ async function main() {
   document.body.classList.add('ready');
 
   events.addEventListener('welcome', () => {
-    if (session.scratch) return;
+    if (session.scratch || session.play) return;
     queueMicrotask(showReleaseOnUpgrade);
     // Empty boards offer the tour inline. Only auto-start on a direct visit to a populated board.
     if (S.items.length && !tourSeen()) setTimeout(startFirstTour, 900);
@@ -81,6 +83,12 @@ async function main() {
     requestRender();
   });
 
+  if (session.play) {
+    document.body.classList.add('guest', 'play-board');
+    const { initPlayBoard } = await import('./play');
+    await initPlayBoard(session.play);
+    return;
+  }
   const params = new URLSearchParams(location.search);
   if (params.has('scratch') && !params.has('invite')) {
     initScratch();

@@ -65,6 +65,9 @@ test('Kittens MAXX live room', { timeout: 45_000 }, async t => {
     return client;
   }
   const hello = c => c.wait(e => e.t === 'hello');
+  const board = async (c, match, timeout) => (await c.wait(e => e.t === 'board' && match(e.data), timeout)).data;
+  const welcome = c => board(c, data => data.t === 'welcome');
+  const edit = (c, data) => c.send({ t: 'board', data });
   assert.deepEqual(await list(), { count: 0, capacity: 25, bots: 2 });
   const invalid = new WebSocket(socketUrl, { origin: 'https://outside.invalid' });
   assert.match((await once(invalid, 'error'))[0].message, /403/);
@@ -81,24 +84,39 @@ test('Kittens MAXX live room', { timeout: 45_000 }, async t => {
   assert.notEqual(first, second);
   assert.equal((await list()).count, 2);
 
-  // The server owns identities and rejects malformed artwork and coordinates.
-  a.send({ t: 'cursor', x: -20, y: 1 });
-  a.send({ t: 'cursor', x: 150, y: 140, id: second, name: 'fake' });
-  assert.deepEqual(await b.wait(e => e.t === 'cursor' && e.id === first), { t: 'cursor', id: first, x: 150, y: 140 });
-  await delay(60);
-  a.send({ t: 'cursor', x: 153, y: 144, pen: 2 });
-  assert.equal((await b.wait(e => e.t === 'cursor' && e.id === first && e.x === 153)).pen, 2);
-  a.send({ t: 'stamp', stamp: 42, x: 0, y: 0 });
-  a.send({ t: 'ink', color: 0, points: [100, 200, 300] });
-  a.send({ t: 'ink', color: 0, points: Array(514).fill(20) });
-  a.send({ t: 'ink', color: 2, points: [100, 110, 120, 130], owner: second });
-  const { mark } = await b.wait(e => e.t === 'mark' && e.mark.owner === first);
-  assert.equal(mark.kind, 'ink');
-  assert.deepEqual(mark.points, [100, 110, 120, 130]);
-  b.send({ t: 'stamp', stamp: 13, x: 250, y: 500 });
-  const sticker = await a.wait(e => e.t === 'mark' && e.mark.owner === second);
-  a.send({ t: 'undo' });
-  assert.equal((await b.wait(e => e.t === 'remove')).id, mark.id);
+  const start = await welcome(a), other = await welcome(b);
+  assert.equal(a.events[1].data.t, 'welcome');
+  assert.equal(start.you.id, first);
+  assert.equal(start.you.role, 'editor');
+  assert.equal(start.board.name, 'Kittens MAXX');
+  assert.equal(start.board.id, other.board.id);
+  assert.equal(start.peers.filter(p => p.name.endsWith('(bot)')).length, 2);
+  assert.equal(other.peers.find(p => p.id === first).name, start.you.name);
+  assert.ok(!('marks' in game));
+  // Only the native channel carries edits. Never accept profile information or private blob references.
+  edit(a, { t: 'profile', name: 'Private account', picture: 'fox', color: '#001122' });
+  edit(a, { t: 'presence', p: { cursor: { x: -20, y: 1 }, name: 'Private account' }, id: second });
+  const presence = await board(b, data => data.t === 'presence' && data.id === first);
+  assert.deepEqual(presence.p, { cursor: { x: -20, y: 1 } });
+  const ink = { id: 'my-pen', color: 'blue', size: 4, add: [-20, 1, 80, 6] };
+  edit(a, { t: 'ink', ink });
+  assert.deepEqual(await board(b, d => d.t === 'ink'), { t: 'ink', ink, from: first });
+  const sticker = { type: 'image', id: 'my-sticker', x: 153, y: 144, w: 72, h: 72, blob: 'kitten-5' };
+  const stroke = { type: 'stroke', id: ink.id, color: ink.color, size: ink.size, points: [0, 0, 100, 0], x: -20, y: 1, w: 100, h: 0 };
+  const text = { type: 'text', id: 'caption', x: 40, y: 150, w: 0, h: 0, color: 'purple', fs: 20, text: 'Meow', runs: [{ at: 1, bold: true }] };
+  const shape = { ...text, type: 'shape', shape: 'ellipse', id: 'bubble', w: 100, h: 80 };
+  const edge = { type: 'edge', id: 'link', from: text.id, to: shape.id, label: '', color: 'ink', fs: 14, sw: 2 };
+  const ops = [stroke, sticker, text, shape, edge].map(item => ({ k: 'put', item }));
+  ops.push({ k: 'order', ids: [...start.board.items.map(i => i.id), ...ops.map(o => o.item.id)] });
+  edit(a, { t: 'ops', seq: 1, ops });
+  await board(a, d => d.t === 'ack' && d.seq === 1);
+  assert.deepEqual((await board(b, d => d.t === 'ops' && d.from === first)).ops, ops);
+  edit(b, { t: 'ops', seq: 2, ops: [{ k: 'del', id: stroke.id }, { k: 'put', item: { ...sticker, blob: 'private-image' } }] });
+  await board(b, d => d.t === 'error');
+  assert.ok(!b.events.some(e => e.data?.t === 'ack' && e.data.seq === 2));
+  assert.ok(!a.events.some(e => e.data?.t === 'ops' && e.data.from === second));
+  edit(a, { t: 'ops', seq: 3, ops: [{ k: 'del', id: edge.id }] });
+  await board(a, d => d.t === 'ack' && d.seq === 3);
 
   a.send({ t: 'vote', round: 99, side: 1 });
   a.send({ t: 'vote', round: 1, side: 0 });
@@ -133,8 +151,11 @@ test('Kittens MAXX live room', { timeout: 45_000 }, async t => {
   const joined = await Promise.all(crowd.map(hello));
   const latest = joined.find(e => e.game.players.length === CAPACITY).game;
   assert.equal(new Set(latest.players.map(p => p.name)).size, CAPACITY);
-  assert.equal(latest.marks.filter(m => !m.owner.startsWith('bot-')).length, 1);
-  assert.deepEqual(latest.marks.find(m => m.owner === second), sticker.mark);
+  const snapshot = await welcome(crowd[0]);
+  assert.deepEqual(snapshot.board.items.find(item => item.id === stroke.id), stroke);
+  assert.deepEqual(snapshot.board.items.find(item => item.id === sticker.id), sticker);
+  assert.ok(!snapshot.board.items.some(item => item.id === edge.id));
+  assert.ok(!JSON.stringify(snapshot).includes('Private account'));
   assert.deepEqual(latest.match.votes, [1, 0]);
   assert.equal(latest.players.find(p => p.id === first).score, 1);
   assert.equal(latest.players.find(p => p.id === second).score, 0);
@@ -148,8 +169,13 @@ test('Kittens MAXX live room', { timeout: 45_000 }, async t => {
   assert.equal((await list()).count, 3);
 
   // Observe actual timer-driven play rather than changing the client's clock.
-  await b.wait(e => e.t === 'cursor' && e.id.startsWith('bot-'), 5000);
-  await b.wait(e => e.t === 'mark' && e.mark.owner.startsWith('bot-'), 9000);
+  const bot = await board(b, d => d.t === 'presence' && d.id.startsWith('bot-'), 5000);
+  assert.ok(Math.abs(bot.p.cursor.x) >= 370 && Math.abs(bot.p.cursor.x) <= 490 && Math.abs(bot.p.cursor.y) <= 210);
+  const stamp = await board(b, d => d.t === 'ops' && d.from.startsWith('bot-'), 9000);
+  const emoji = stamp.ops.find(o => o.k === 'put').item;
+  assert.equal(emoji.type, 'text');
+  edit(b, { t: 'ops', seq: 3, ops: [{ k: 'put', item: { ...emoji, text: 'Edited' } }] });
+  await board(b, d => d.t === 'ack' && d.seq === 3);
   await b.wait(e => e.t === 'yarn' && !e.winner, 7000);
   const result = await b.wait(e => e.t === 'match' && e.match.result, 20000);
   assert.equal(result.match.result, 'left');
@@ -166,9 +192,12 @@ test('Kittens MAXX live room', { timeout: 45_000 }, async t => {
   b.ws.close();
   replacement.ws.close();
   await eventually(async () => (await list()).count === 0);
-  const fresh = (await hello(connect())).game;
+  const newPlayer = connect();
+  const fresh = (await hello(newPlayer)).game;
   assert.equal(fresh.match.round, 1);
-  assert.equal(fresh.marks.length, 0);
+  const reset = await welcome(newPlayer);
+  assert.notEqual(reset.board.id, start.board.id);
+  assert.ok(!reset.board.items.some(item => [sticker.id, stroke.id, emoji.id].includes(item.id)));
   assert.ok(fresh.wins.every(n => n === 0));
   assert.equal(fresh.music.dj, null);
   assert.equal(fresh.music.track, 0);

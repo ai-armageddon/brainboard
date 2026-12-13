@@ -1,4 +1,5 @@
 import { DEFAULT_BROWSER_SEARCH } from './browser-address';
+import { PLAY_MAX_PAYLOAD, playRoute, type PlayMessage } from './play-route';
 // Server connection: REST helpers + the live socket (item sync, presence, collaboration).
 import { S, getItem, noteLocalChange, pruneSelection, requestRender, resetHistory, setCollector, setSyncScheduler } from './state';
 import type { Item } from './types';
@@ -35,6 +36,8 @@ function loadProfile(): { name: string; color: string; picture: string } {
 }
 
 export const session = {
+  // Game rooms share the editor, but never acquire a personal board ID or a saved profile.
+  play: playRoute(location.pathname),
   /** invite token when visiting as a guest */
   invite: null as string | null,
   boardId: null as string | null,
@@ -79,13 +82,13 @@ export const account = {
   /** ICE servers for voice chat */
   ice: [] as RTCIceServer[],
   /** the server offers the shared browser */
-  browser: true,
+  browser: !session.play,
   browserRelay: false,
   browserSearch: DEFAULT_BROWSER_SEARCH,
 };
 
-export const canEdit = () => session.role !== 'viewer';
-export const isOwner = () => session.role === 'owner';
+export const canEdit = () => session.role !== 'viewer' && (!session.play || session.status === 'live');
+export const isOwner = () => !session.play && session.role === 'owner';
 
 function announceProfile() {
   const { name, color, picture } = session.profile;
@@ -210,6 +213,7 @@ export interface Invite {
 const localImages = new Map<string, { blob: Blob; url: string; uploaded?: string }>();
 
 export async function addBoardImage(blob: Blob, progress?: (fraction: number) => void): Promise<string> {
+  if (session.play) throw new Error('File uploads are unavailable in game rooms.');
   if (!session.scratch) return api.uploadImage(blob, undefined, progress);
   const id = 'scratch:' + crypto.getRandomValues(new Uint32Array(4)).join('-');
   localImages.set(id, { blob, url: URL.createObjectURL(blob) });
@@ -219,6 +223,7 @@ export async function addBoardImage(blob: Blob, progress?: (fraction: number) =>
 export const missingScratchImage = (id: string) => typeof id === 'string' && id.startsWith('scratch:') && !localImages.has(id);
 
 export function imageUrl(id: string) {
+  if (session.play) return /^kitten-[0-5]$/.test(id) ? '/meow/kittens.png' : '';
   const image = localImages.get(id);
   if (image) return image.url;
   return `/api/images/${encodeURIComponent(id)}${session.invite ? `?invite=${encodeURIComponent(session.invite)}` : ''}`;
@@ -280,9 +285,18 @@ const setKnown = (items: Item[]) => {
 export function collect() {
   clearTimeout(flushTimer);
   flushTimer = 0;
-  if (!session.boardId && !session.draft) return;
+  if (session.play ? !canEdit() : !session.boardId && !session.draft) return;
   const ops = diffItems(known, knownOrder, S.items, itemKey);
   if (!ops.length) return;
+  if (session.play) {
+    const size = new TextEncoder().encode(JSON.stringify(ops)).byteLength;
+    if (size > PLAY_MAX_PAYLOAD - 128 || ops.length > 601) {
+      playSend?.({ t: 'refresh' });
+      return;
+    }
+    // Coalesce large drag updates without slowing ordinary pen and text edits.
+    nextPlayFlush = performance.now() + size / 550;
+  }
   noteLocalChange(ops.flatMap((o) => (o.k === 'put' ? [o.item.id] : o.k === 'del' ? [o.id] : [])), ops.some((o) => o.k === 'order'));
   if (session.scratch) {
     // Advance the diff baseline for undo and redo without creating a board or sending ops.
@@ -290,7 +304,7 @@ export function collect() {
     return;
   }
   emit('local-change');
-  if (!ws || ws.readyState !== WebSocket.OPEN || !canEdit()) return; // kept pending until we reconnect
+  if (!canEdit() || (!playSend && ws?.readyState !== WebSocket.OPEN)) return;
   const s = ++seq;
   for (const o of ops) {
     if (o.k === 'put') {
@@ -306,7 +320,11 @@ export function collect() {
   sendMsg({ t: 'ops', ops, seq: s });
 }
 setCollector(collect);
-setSyncScheduler(() => { flushTimer ||= window.setTimeout(collect, 40); });
+let nextPlayFlush = 0;
+setSyncScheduler(() => {
+  const delay = session.play ? Math.max(40, nextPlayFlush - performance.now()) : 40;
+  flushTimer ||= window.setTimeout(collect, delay);
+});
 
 function applyRemoteOps(ops: Op[]) {
   collect(); // our unsent edits go out first, so they are pending and win where they should
@@ -329,7 +347,45 @@ function onAck(s: number) {
 
 // ---------------------------------------------------------------- socket
 
+// Public rooms carry the native board protocol over the game's own, role-checked socket.
+// The server owns the anonymous identity. Never forward profile or private board messages.
+let playSend: ((message: PlayMessage) => void) | undefined;
+export function connectPlayBoard(send: (message: PlayMessage) => void) {
+  if (!session.play) return;
+  playSend = send;
+  session.status = 'connecting';
+  session.role = 'viewer';
+  session.profile = { name: '', picture: '', color: '#4f6bff' };
+  emit('status');
+}
+export function receivePlayBoard(message: ServerMsg) {
+  if (!session.play || !playSend) return;
+  if (message.t === 'welcome') {
+    // A reconnect or rejected edit starts from the authoritative room snapshot.
+    emit('play-reset');
+    session.profile = { name: message.you.name, color: message.you.color, picture: '' };
+    S.selected.clear();
+    S.editing = null;
+    resetHistory();
+  }
+  if (message.t === 'role') resetHistory();
+  handle(message);
+}
+export function playBoardOffline() {
+  if (!session.play) return;
+  session.status = 'offline';
+  emit('play-reset');
+  session.peers.clear();
+  session.you = null;
+  emit('status');
+  emit('peers');
+}
+
 function sendMsg(m: ClientMsg) {
+  if (session.play) {
+    if (session.status === 'live' && (m.t === 'ops' || m.t === 'presence' || m.t === 'ink')) playSend?.(m);
+    return;
+  }
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
 }
 
@@ -391,7 +447,7 @@ function handle(m: ServerMsg) {
       session.browser = m.browser ?? null;
       pending.clear();
       pendingOrder = 0;
-      if (firstWelcome) {
+      if (firstWelcome || session.play) {
         S.items = m.board.items;
         setKnown(m.board.items);
       } else {
@@ -403,7 +459,7 @@ function handle(m: ServerMsg) {
       pruneSelection();
       const first = firstWelcome;
       firstWelcome = false;
-      if (session.profile.picture) announceProfile();
+      if (!session.play && session.profile.picture) announceProfile();
       emit('welcome', first);
       emit('status');
       emit('peers');

@@ -285,6 +285,7 @@ let sheet: HTMLDivElement | null = null;
 
 /** Open the Media gallery, optionally straight onto one item. `onNew` opens the camera, for a photo or a video. */
 export function openMedia(focus?: string, onNew?: (kind?: 'photo' | 'video') => void) {
+  if (session.play) return toast('Open a regular board to access your media.');
   if (sheet) { if (focus) sheet.dispatchEvent(new CustomEvent('focus-item', { detail: focus })); return; }
   let items: MediaItem[] = cache ?? [];
   let scope: 'all' | 'board' = 'all';

@@ -43,8 +43,16 @@ export function createConnection(onEvent: (e: RoomEvent, joining: Mode) => void,
   let socket: WebSocket | undefined;
   let attempts = 0,
     retry = 0;
-  const gate = document.querySelector<HTMLDialogElement>('#gate')!;
-  const retryBtn = gate.querySelector<HTMLButtonElement>('#retry')!;
+  const gate = document.createElement('dialog');
+  gate.className = 'ttt-dialog sheet';
+  gate.setAttribute('aria-labelledby', 'ttt-gate-title');
+  gate.innerHTML = `
+    <h2 id="ttt-gate-title">Joining Tic-Tac-Toe…</h2>
+    <p></p>
+    <div class="ttt-row"><button class="primary" hidden>Retry</button><a href="/?public-fun">Public fun</a></div>`;
+  document.body.append(gate);
+  const retryBtn = gate.querySelector('button')!;
+  gate.onkeydown = e => e.stopPropagation();
   const title = gate.querySelector('h2')!;
   const detail = gate.querySelector('p')!;
   gate.oncancel = e => e.preventDefault();
@@ -72,6 +80,7 @@ export function createConnection(onEvent: (e: RoomEvent, joining: Mode) => void,
   function connect() {
     clearTimeout(retry);
     retryBtn.hidden = true;
+    if (gate.open) detail.textContent = 'Connecting…';
     const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + SOCKET);
     socket = ws;
     const timer = window.setTimeout(() => ws.close(), 12000);

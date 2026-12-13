@@ -24,6 +24,7 @@
     "test:archive": "node --test tools/test-archive.mjs",
     "test:preview": "node --test tools/test-link-preview.mjs",
     "test:meow": "node --test tools/test-meow.mjs",
+    "test:play": "node --test tools/test-play-boards.mjs",
     "test:tictactoe": "node --test tools/test-tictactoe.mjs",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "vite build && node server/main.ts",

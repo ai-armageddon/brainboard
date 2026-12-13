@@ -24,7 +24,7 @@ function commands(query: string, contextAt: Pt | null, textSelected: boolean): R
   }
   function addButton(button: HTMLButtonElement, detail: string) {
     if (button.disabled || button.dataset.action === 'search' || button.closest('[hidden]:not(#menu)')) return;
-    if (session.invite && button.closest('.owner-only')) return;
+    if ((session.invite || session.play) && button.closest('.owner-only')) return;
     if (!canEdit() && button.classList.contains('edit-tool')) return;
     if (getComputedStyle(button).display === 'none') return;
     const label = button.cloneNode(true) as HTMLElement;
@@ -155,7 +155,7 @@ export function initSearch() {
     const actions = commands(query, pasteAt, !!editorRange && !editorRange.collapsed);
     if (anchor) { render(actions, actions.length ? '' : 'No matching commands'); return; }
     const initial = [...actions, ...elements];
-    if (session.scratch) { render(initial, initial.length ? '' : 'No matches on this scratch board'); return; }
+    if (session.scratch || session.play) { render(initial, initial.length ? '' : 'No matches on this board'); return; }
     render(initial, query ? 'Searching boards…' : '');
     if (!query) return;
     const controller = new AbortController();
@@ -193,7 +193,7 @@ export function initSearch() {
       if (local === findElements && !!anchor === !!point) { input.focus(); input.select(); return true; }
       dismiss();
     }
-    if (!session.boardId && !session.draft) return false;
+    if (!session.boardId && !session.draft && !session.play) return false;
     if (document.querySelector('dialog[open], .auth-backdrop, body.shooting, #overlay:not([hidden]), #share:not([hidden]), #shortcuts:not([hidden])')) return false;
     if (point && document.querySelector('#home:not([hidden])')) return false;
     if (findElements && S.editing) stopEditing();

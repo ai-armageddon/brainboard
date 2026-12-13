@@ -138,8 +138,9 @@ function myAvatar(): PeerInfo {
 }
 
 function avatar(p: PeerInfo, extra = '') {
-  const tip = extra === 'me' ? 'Edit your profile' : `${esc(p.name)} · ${ROLE_LABEL[p.role]}`;
-  return `<button class="avatar ${extra}" data-peer="${p.id}" style="--c:${p.color}" aria-label="${extra === 'me' ? tip : esc(p.name)}" data-tip="${tip}">${avatarFace(p.name, p.picture)}</button>`;
+  const tip = extra === 'me' ? session.play ? `You · ${esc(p.name)}` : 'Edit your profile' : `${esc(p.name)} · ${ROLE_LABEL[p.role]}`;
+  const bot = session.play && p.id.startsWith('bot-');
+  return `<button class="avatar ${extra}" data-peer="${p.id}" style="--c:${p.color}" aria-label="${extra === 'me' ? tip : esc(p.name)}" data-tip="${tip}">${avatarFace(bot ? p.name.split(' ')[0] : p.name, p.picture)}</button>`;
 }
 
 const compactAvatars = matchMedia('(max-width: 600px)');
@@ -186,6 +187,8 @@ function openPeerPop(anchor: HTMLElement, id: string) {
   const me = myAvatar().id === id;
   const p = me ? myAvatar() : session.peers.get(id);
   if (!p) return;
+  if (me && session.play) return toast(`You’re ${p.name} in this game. Your profile stays private.`);
+  if (session.play && id.startsWith('bot-')) return toast(`${p.name} adds stickers to the board.`);
   if (me) {
     pop.innerHTML = `
       <form class="me-form">

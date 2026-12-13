@@ -144,17 +144,21 @@ Open **Friends** in the board menu to search by screen name or account ID and ma
 
 Choose **All boards → Public fun** to see who’s playing. These games use random nicknames and keep your account details off the board. Each server process hosts its own rooms in memory.
 
+Each game sits on Brainboard’s infinite canvas. Use **Select** to play, or choose the pen, eraser, sticky notes, text, shapes and connectors to work around the game. Your edits and cursor are live. Pan and zoom anywhere, then use **Focus game** to get back. The eye button hides everyone's annotations just for you if they cover a game control. **Zoom to fit** includes both the game and your drawings.
+
+Rooms can hold up to 300 board items and 1 MiB of canvas data. File uploads, external links, personal media and saved-board exports stay on regular boards.
+
 **Tic-Tac-Toe** lives at `/play/tic-tac-toe/`. Two players get the X and O seats. Additional visitors watch and can take an open seat. Choose **Watch** for a spectator-only link. Spectators can send reactions. Players can use the marker or mascot stickers, and both must agree to a rematch. Public seats open up after three minutes of inactivity. A disconnected player has 12 seconds to reconnect.
 
 Choose **Private game** to start a separate match as X. In **Invite**, copy the player link for one opponent and the watch link for your audience. Keep the player link private. Private rooms stay out of the directory and expire after 30 minutes empty or when the server restarts. Run `npm run test:tictactoe` to check moves, invitations and spectator permissions.
 
 **Kittens MAXX** lives at `/play/kittens-maxx/`. The live count includes up to 25 connected players. Miso and Pixel, the two sticker bots, have separate labels and take no seats. When everyone leaves, the drawings and scores disappear.
 
-Vote for your favorite kitten each round, race to catch the moving yarn, or draw and stamp stickers together. The room keeps the latest 120 marks. You can undo your own marks or hide doodles locally.
+Vote for your favorite kitten each round, race to catch the moving yarn, or open **Kitten stickers** and add a picture. Anyone in the room can move, resize or duplicate it just like other board items.
 
 The first interaction starts the original soundtrack. Use **DJ booth** to pick a track for everyone or share a YouTube link during your two-minute turn. Viewers click **Watch DJ video** to opt in. The visible player starts at the room’s elapsed time and replaces the music for that viewer. Music volume and sound effects are personal settings.
 
-Run `npm run test:meow` to check the room and capacity limit with real WebSocket connections.
+Run `npm run test:meow` to check the room and capacity limit with real WebSocket connections. Run `npm run build && npm run test:play` with desktop Chrome installed to exercise both games in the editor.
 
 ## Vim keys
 

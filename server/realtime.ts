@@ -13,6 +13,7 @@ import { startSiteMonitor } from './site-controls.ts';
 import { inviteToken, isCrossSite, ownerKeyOf, owns, principal } from './auth.ts';
 import { SOCKET_PATH } from '../src/meow/room.ts';
 import { joinPlay, playListing } from './meow.ts';
+import { PLAY_MAX_PAYLOAD } from '../src/play-route.ts';
 import { SOCKET as TIC_TAC_TOE } from '../src/tictactoe/room.ts';
 import { joinTicTacToe, ticTacToeTotals } from './tictactoe.ts';
 
@@ -678,15 +679,13 @@ export function attachRealtime(server: Server) {
     const tables = ticTacToeTotals();
     return { connections: connections + playing + tables.connections, boards: boards + (playing ? 1 : 0) + tables.boards, voice };
   });
-  const play = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024, clientTracking: false });
-  const ticTacToe = new WebSocketServer({ noServer: true, maxPayload: 2048, clientTracking: false });
+  const play = new WebSocketServer({ noServer: true, maxPayload: PLAY_MAX_PAYLOAD, clientTracking: false });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     if (url.pathname === SOCKET_PATH || url.pathname === TIC_TAC_TOE) {
       if (!req.headers.origin || isCrossSite(req)) return reject(socket, 403, 'Forbidden');
-      if (url.pathname === TIC_TAC_TOE) return ticTacToe.handleUpgrade(req, socket, head, joinTicTacToe);
-      return play.handleUpgrade(req, socket, head, joinPlay);
+      return play.handleUpgrade(req, socket, head, url.pathname === TIC_TAC_TOE ? joinTicTacToe : joinPlay);
     }
     if (url.pathname !== '/ws') return; // leave other sockets (e.g. Vite HMR) alone
     void (async () => {

@@ -11,6 +11,7 @@ import { dismissWelcomeBoards } from './home';
 import { toast, updateToolUI } from './ui';
 import { keyLabel } from './keys';
 import { prepareEditor } from './writing';
+import { PLAY_AREA } from './play-route';
 
 export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 export const isNode = (it: Item | undefined): it is NodeItem => !!it && it.type !== 'edge';
@@ -121,6 +122,12 @@ export function duplicateSelection(offset: number) {
 
 export function pasteItems(items: Item[], at: { x: number; y: number }) {
   if (!canEdit()) return;
+  if (session.play && items.some(i => i.type === 'image' && !/^kitten-[0-5]$/.test(i.blob))) {
+    return toast('Use game stickers instead of uploaded pictures here.');
+  }
+  if (!session.play && items.some(i => i.type === 'image' && /^kitten-[0-5]$/.test(i.blob))) {
+    return toast('Kitten stickers are available on game boards only.');
+  }
   const nodes = items.filter(isNode);
   if (!nodes.length) return;
   if (nodes.some(it => it.type === 'image' && missingScratchImage(it.blob))) {
@@ -128,6 +135,9 @@ export function pasteItems(items: Item[], at: { x: number; y: number }) {
   }
   const b = unionBox(nodes);
   const out = cloneItems(items, at.x - (b.x + b.w / 2), at.y - (b.y + b.h / 2));
+  if (session.play) for (const item of out) {
+    if ('runs' in item) for (const run of item.runs ?? []) delete run.href;
+  }
   checkpoint();
   S.items.push(...out);
   S.selected = new Set(out.filter(isNode).map((i) => i.id));
@@ -486,6 +496,7 @@ function loadImage(url: string): Promise<{ w: number; h: number }> {
 }
 
 export async function addImages(files: File[], at: { x: number; y: number }) {
+  if (session.play) return toast('File uploads are unavailable in game rooms.');
   if (!canEdit()) return;
   const imgs = files.filter((f) => f.type.startsWith('image/'));
   if (!imgs.length) return;
@@ -579,13 +590,14 @@ export function setZoom(nz: number) {
 }
 
 export function zoomToFit() {
-  const ns = S.items.filter(isNode);
+  const ns: Box[] = S.items.filter(isNode);
+  if (session.play) ns.push(PLAY_AREA);
   if (!ns.length) {
     animateCam({ x: innerWidth / 2, y: innerHeight / 2, z: 1 });
     return;
   }
   const b = unionBox(ns);
-  const pad = 96;
+  const pad = session.play ? Math.min(64, innerWidth * .035) : 96;
   const z = clamp(Math.min((innerWidth - pad * 2) / (b.w || 1), (innerHeight - pad * 2) / (b.h || 1)), MIN_Z, 1.5);
   animateCam({ x: innerWidth / 2 - (b.x + b.w / 2) * z, y: innerHeight / 2 - (b.y + b.h / 2) * z, z });
 }
@@ -594,6 +606,7 @@ export function zoomToFit() {
 
 /** Import an exported .json as a new board (never overwrites the current one). */
 export async function importBoard(file: File) {
+  if (session.play) return toast('Import a board file from a regular board.');
   if (session.scratch) return toast('Import a board file from a regular board.');
   try {
     const data = JSON.parse(await file.text());

@@ -40,6 +40,10 @@ let creating: Promise<string | null> | null = null;
  * someone renames, shares, presents or talks on it). Resolves once connected, or after a few seconds.
  */
 export function ensureBoard(): Promise<string | null> {
+  if (session.play) {
+    events.dispatchEvent(new CustomEvent('notice', { detail: 'This feature needs a saved board.' }));
+    return Promise.resolve(null);
+  }
   if (session.scratch) {
     events.dispatchEvent(new CustomEvent('notice', { detail: 'Save your scratch board to use this feature.' }));
     return Promise.resolve(null);
@@ -103,6 +107,10 @@ events.addEventListener('fatal', hideLoading);
 
 /** Open a board you own or were invited to. `name`, when known, is shown while it loads. */
 export function openBoard(id: string, name?: string) {
+  if (session.play) {
+    location.assign('/#' + encodeURIComponent(id));
+    return;
+  }
   if (id === session.boardId) return;
   if (session.scratch) {
     window.open('/#' + encodeURIComponent(id), '_blank', 'noopener');

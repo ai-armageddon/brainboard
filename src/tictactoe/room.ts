@@ -1,5 +1,7 @@
 // Public games and private tables share the rules. Private keys only travel
 // in URL fragments and the first socket message, never in board listings.
+import type { ServerMsg } from '../protocol';
+import type { PlayMessage } from '../play-route';
 export const PATH = '/play/tic-tac-toe/';
 export const SOCKET = '/ws/tic-tac-toe';
 export const LISTING = '/api/play/tic-tac-toe';
@@ -31,12 +33,14 @@ export interface Identity {
   watchKey?: string; // private room spectator invite
 }
 export type Action =
+  | { t: 'board'; data: PlayMessage }
   | { t: 'join'; mode: Mode; key?: string; resume?: string }
   | { t: 'move'; round: number; cell: number; sticker?: boolean }
   | { t: 'sit'; seat: Mark }
   | { t: 'leave' | 'stand' | 'rematch' }
   | { t: 'react'; sticker: number };
 export type Event =
+  | { t: 'board'; data: ServerMsg }
   | { t: 'hello'; now: number; me: Identity; game: Game }
   | { t: 'me'; me: Identity }
   | { t: 'state'; game: Game }

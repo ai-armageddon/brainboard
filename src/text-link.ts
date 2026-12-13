@@ -1,11 +1,12 @@
 import { canEditText, liveText, startEditing } from './actions';
 import { textLink } from './format';
-import { canEdit, collect, events } from './net';
+import { canEdit, collect, events, session } from './net';
 import { textElOf } from './render';
 import { S, getItem, requestRender } from './state';
 import { linkUrl } from './text-runs';
 
 export function editTextLink() {
+  if (session.play) return;
   const dialog = document.querySelector<HTMLDialogElement>('#text-link-dialog')!;
   const id = S.editing ?? [...S.selected][0];
   if (dialog.open || !canEdit() || !canEditText(getItem(id))) return;
