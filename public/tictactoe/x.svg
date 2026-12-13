@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" fill="none" stroke="#181932" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="shoe">
+      <path fill="#fff9e9" d="M77 216L98 214Q107 214 106 224L104 239 79 248 73 226Q70 220 77 216Z"/>
+      <path stroke="#ff6145" stroke-width="4" d="M78 225L101 221"/>
+      <path fill="#f7b54b" d="M59 257L142 256Q148 263 145 275Q136 289 89 287L52 286Q42 285 47 270Z"/>
+      <path fill="#fff9e9" d="M48 265Q47 241 59 232Q67 225 80 237Q88 229 103 222Q109 219 117 229L125 241Q143 244 146 267Q138 279 91 277L52 275Q44 274 48 265Z"/>
+      <path fill="#ff6145" stroke-width="4" d="M51 263Q54 244 61 240Q71 247 81 244L104 232Q109 228 115 236L121 246Q109 252 109 266Z"/>
+      <path stroke-width="4" d="M109 266Q106 248 125 241M50 264Q123 272 142 263"/>
+      <path stroke="#fff9e9" stroke-width="5" d="M89 244L94 251M99 239L104 246"/>
+      <circle cx="65" cy="253" r="4" fill="#fff9e9" stroke="none"/>
+    </g>
+  </defs>
+  <!-- A leap, right foot first -->
+  <path stroke-width="15" d="M113 164Q68 201 91 233M165 167Q154 238 216 219"/>
+  <use href="#shoe" transform="rotate(9 84 251)"/>
+  <use href="#shoe" transform="translate(142 -9)rotate(-31 88 251)"/>
+  <!-- Swinging arms -->
+  <path stroke-width="14" d="M116 113Q45 93 33 143M187 115Q248 163 268 83"/>
+  <g fill="#fffdf4">
+    <path d="M17 145Q8 138 16 130Q25 122 52 132Q64 136 58 148L51 157Z"/>
+    <path d="M14 148Q22 133 45 143Q61 148 59 157Q74 164 64 177Q63 193 48 196Q36 203 24 195Q14 193 14 182Q1 175 9 161Q6 154 14 148Z"/>
+    <path fill="#c9c3e5" stroke="none" d="M12 167Q24 189 49 184Q58 182 63 174Q56 196 43 193Q26 199 17 181Q10 177 12 167Z"/>
+    <path stroke-width="4.5" d="M58 157Q51 149 40 157Q30 164 37 171Q44 177 53 166M36 171Q37 181 44 182M24 195L25 186M14 182L17 176"/>
+  </g>
+  <g fill="#fffdf4" transform="translate(26 13)rotate(12 260 79)scale(.895)">
+    <path d="M247 81Q240 92 255 98Q270 105 281 100Q289 95 283 85Z"/>
+    <path d="M244 86Q235 78 230 67Q223 51 230 48Q235 45 245 53L244 25Q241 9 253 8Q265 7 268 28L270 42Q287 38 287 54Q298 64 290 76Q292 89 276 91Q258 94 244 86Z"/>
+    <path fill="#c9c3e5" stroke="none" d="M232 65Q253 89 289 74Q286 86 275 88Q255 91 244 82Q237 76 232 65Z"/>
+    <path stroke-width="4.5" d="M270 42Q260 42 261 55Q268 66 278 59M287 54Q285 58 278 59Q267 63 272 72Q276 78 290 72M245 53Q250 57 253 61Q264 63 264 72M254 61Q259 57 262 57"/>
+  </g>
+
+  <!-- Dimensional red X -->
+  <g transform="rotate(-6 146 112)">
+    <path fill="#c92d47" transform="translate(-6 10)" d="M111 108L70 64Q60 53 71 42L91 23Q101 14 112 23L147 62 184 22Q193 13 204 22L225 42Q236 53 225 65L184 109 225 153Q236 165 225 175L203 195Q193 204 182 192L147 155 110 195Q100 205 89 195L68 175Q57 164 68 152Z"/>
+    <path fill="#ff6145" d="M111 108L70 64Q60 53 71 42L91 23Q101 14 112 23L147 62 184 22Q193 13 204 22L225 42Q236 53 225 65L184 109 225 153Q236 165 225 175L203 195Q193 204 182 192L147 155 110 195Q100 205 89 195L68 175Q57 164 68 152Z"/>
+    <path fill="#ef3d36" stroke="none" d="M69 161Q90 182 104 177L147 136 188 176Q197 183 226 160Q231 169 205 189Q194 201 185 191L147 151 108 193Q101 200 92 194L71 173Q65 168 69 161Z"/>
+    <path stroke="#ffb480" stroke-width="6" d="M82 45L98 30Q101 27 105 31L119 46M163 61L191 31Q195 27 199 31L208 39M81 154L106 128"/>
+    <path stroke="#ffb480" stroke-width="5" d="M216 47L218 49"/>
+    <path fill="#181932" stroke="none" d="M113 60Q127 49 143 63Q145 70 139 68Q126 57 113 65Q109 66 113 60M159 56Q177 36 191 51Q192 56 186 55Q177 50 164 60Q158 63 159 56"/>
+    <g fill="#fffdf4" stroke-width="5">
+      <ellipse cx="136" cy="99" rx="20" ry="29"/>
+      <ellipse cx="172" cy="96" rx="19" ry="31"/>
+    </g>
+    <g fill="#181932" stroke="none">
+      <ellipse cx="144" cy="101" rx="10" ry="17"/>
+      <ellipse cx="180" cy="97" rx="10" ry="18"/>
+    </g>
+    <g fill="white" stroke="none"><circle cx="146" cy="94" r="3.5"/><circle cx="182" cy="90" r="3.5"/></g>
+    <path fill="#181932" stroke-width="4.5" d="M122 133Q151 144 190 120Q183 157 159 159Q136 162 122 133Z"/>
+    <path fill="#fffdf4" stroke="none" d="M128 138Q155 145 185 125L180 136Q161 148 135 146Z"/>
+    <path fill="#ff8d8a" stroke="none" d="M145 153Q152 147 159 151Q168 144 173 151Q160 160 145 153Z"/>
+    <path stroke-width="4" d="M118 137Q118 131 125 129M184 118Q188 115 195 121"/>
+  </g>
+</svg>

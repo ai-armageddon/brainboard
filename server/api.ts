@@ -4,6 +4,8 @@ import { searchBoards } from './search.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import { DIRECTORY_URL } from '../src/meow/room.ts';
 import { playListing } from './meow.ts';
+import { LISTING as TIC_TAC_TOE } from '../src/tictactoe/room.ts';
+import { ticTacToeListing } from './tictactoe.ts';
 import { DEFAULT_PREVIEW } from '../src/link-preview.ts';
 import { boardCard, previewInput, sendCard, sendInviteImage } from './meta.ts';
 import os from 'node:os';
@@ -117,6 +119,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     if (parts[0] === 'browse' && method === 'GET') return await handleBrowse(req, res, url), true;
     if (isCrossSite(req)) return send(res, 403, { error: 'cross-site request refused' }), true;
     if (url.pathname === DIRECTORY_URL && method === 'GET') return send(res, 200, playListing()), true;
+    if (url.pathname === TIC_TAC_TOE && method === 'GET') return send(res, 200, ticTacToeListing()), true;
     const p = principal(req, res);
 
     // ---- session & accounts

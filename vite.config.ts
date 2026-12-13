@@ -16,7 +16,10 @@ const blogPages = {
   worksheetGuide: 'blog/mark-up-a-worksheet/index.html',
   contributorGuide: 'blog/choose-contributor-dots/index.html',
 };
-const playPages = { kittens: 'play/kittens-maxx/index.html' };
+const playPages = {
+  kittens: 'play/kittens-maxx/index.html',
+  ticTacToe: 'play/tic-tac-toe/index.html',
+};
 const blogRoutes = new Set(Object.values(blogPages).map(page => '/' + page.replace('/index.html', '')));
 
 /** Serve the board API + realtime socket from the same origin as the app (dev and preview). */

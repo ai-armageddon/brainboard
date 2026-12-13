@@ -142,7 +142,13 @@ Open **Friends** in the board menu to search by screen name or account ID and ma
 
 ### Public fun
 
-Choose **All boards → Public fun → Kittens MAXX** or visit `/play/kittens-maxx/`. This public play board gives each visitor a random nickname. The live count includes up to 25 connected players. Miso and Pixel, the two sticker bots, have separate labels and take no seats. Each server process hosts one room in memory. When everyone leaves, the drawings and scores disappear.
+Choose **All boards → Public fun** to see who’s playing. These games use random nicknames and keep your account details off the board. Each server process hosts its own rooms in memory.
+
+**Tic-Tac-Toe** lives at `/play/tic-tac-toe/`. Two players get the X and O seats. Additional visitors watch and can take an open seat. Choose **Watch** for a spectator-only link. Spectators can send reactions. Players can use the marker or mascot stickers, and both must agree to a rematch. Public seats open up after three minutes of inactivity. A disconnected player has 12 seconds to reconnect.
+
+Choose **Private game** to start a separate match as X. In **Invite**, copy the player link for one opponent and the watch link for your audience. Keep the player link private. Private rooms stay out of the directory and expire after 30 minutes empty or when the server restarts. Run `npm run test:tictactoe` to check moves, invitations and spectator permissions.
+
+**Kittens MAXX** lives at `/play/kittens-maxx/`. The live count includes up to 25 connected players. Miso and Pixel, the two sticker bots, have separate labels and take no seats. When everyone leaves, the drawings and scores disappear.
 
 Vote for your favorite kitten each round, race to catch the moving yarn, or draw and stamp stickers together. The room keeps the latest 120 marks. You can undo your own marks or hide doodles locally.
 
