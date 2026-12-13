@@ -3215,6 +3215,19 @@ body.recording.rec-nogrid #viewport { background-image: none !important; }
 .home-nav { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
 .home-nav button { background: none; border: 0; padding: 8px 12px; color: var(--fg-2); font: inherit; cursor: pointer; }
 .home-nav button[aria-current="page"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
+#public-boards-body .home-sections { flex: 1; }
+#public-boards-body [role=status]:empty { display: none; }
+#public-boards-body .hr-live { justify-content: end; min-width: 62px; font-variant-numeric: tabular-nums; }
+#public-boards-body > p { margin: 0; font-size: 13px; line-height: 1.5; }
+@media (max-width: 600px) {
+  #home .home-nav { font-size: 13px; overflow-x: auto; white-space: nowrap; flex: none; }
+  #home .home-nav button { padding-inline: 7px; }
+  #public-boards-body .home-row { gap: 6px; }
+}
+@media (max-width: 360px) {
+  #home .home-nav { font-size: 12px; gap: 2px; }
+  #home .home-nav button { padding-inline: 4px; }
+}
 .friend-row, .friend-profile { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .friend-row .avatar { --c: #596b82; flex: none; }
 .friend-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

@@ -51,7 +51,8 @@ async function refresh() {
       const boards = await api.friendBoards(person.id);
       const cards = (shared: boolean) => boards.filter(b => b.shared === shared).map(b =>
         `<button class="home-card" data-board="${esc(b.id)}" data-token="${esc(b.token)}">
-          <span class="hc-name">${esc(b.name)}</span><span class="hc-meta">${b.role === 'editor' ? 'Can edit' : 'Can view'}</span></button>`).join('');
+          <span class="hc-name">${esc(b.name)}</span><span class="hc-meta">${b.role === 'editor' ? 'Can edit' : 'Can view'}</span>
+          <span class="hc-live">${b.live ? '<i class="live-dot"></i>' : ''}${b.live} here</span></button>`).join('');
       const shared = cards(true), published = cards(false);
       html = `<div class="friend-profile" data-person="${esc(person.id)}">${button('back', '← Friends')}
         <h3>${esc(person.name)}</h3>${button('DELETE', 'Remove friend')}</div>` +

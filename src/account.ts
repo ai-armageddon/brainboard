@@ -231,7 +231,6 @@ export function openSaveWarning() {
 
 /** ⌘S and :w */
 export function saveCommand() {
-  if (session.play) return toast('Game boards are temporary. Your personal boards stay separate.');
   if (session.scratch) return showScratchDialog('save');
   if (atRisk() || (!account.user && !session.invite && isOwner() && !boardSaved)) return openAuth('save');
   if (account.user) toast(`Saved to ${account.user.name}’s account · changes save as you go`);

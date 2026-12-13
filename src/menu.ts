@@ -10,7 +10,7 @@ const recent = document.getElementById('recent-menu')!;
 const list = document.getElementById('board-list')!;
 
 const aliases: Record<string, string> = {
-  'public-fun': 'discover find a board games kittens cats meow land music DJ tic tac toe tictactoe noughts crosses spectator',
+  'public-boards': 'discover find a board live people',
   archives: 'archived deleted boards restore trash recover',
   'delete-board': 'archive remove',
   theme: 'appearance light dark auto settings',

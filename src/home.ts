@@ -1,9 +1,8 @@
 // The boards screen: what's live now, what you opened recently, what was shared with you, and all your boards.
-// Public fun uses a separate room directory. Personal board lists stay private.
-import { publicGames } from './meow/discover';
+// Keep the public directory separate from personal boards and invitations.
 import { initFriends, showFriends } from './friends';
 import { avatarFace } from './avatar';
-import { account, api, boardCallCount, events, session, type BoardMeta, type LivePerson, type SharedBoard } from './net';
+import { account, api, boardCallCount, events, session, type BoardMeta, type LivePerson, type PublicBoard, type SharedBoard } from './net';
 import { navigateToBoard, openedAt } from './boards';
 import { closePopovers, newBoard } from './ui';
 import { icon } from './icons';
@@ -206,30 +205,91 @@ function go(id: string, kind: string) {
   if (board) navigateToBoard(board.id, board.name, 'token' in board ? board.token : undefined);
 }
 
-export function openHome(page: 'boards' | 'friends' | 'archives' | 'public-fun' = 'boards') {
+let directory: AbortController | undefined;
+
+function showPublicBoards() {
+  const panel = $('public-boards-body');
+  const search = panel.querySelector<HTMLInputElement>('input')!;
+  const feedback = panel.querySelector<HTMLElement>('[role=status]')!;
+  const list = panel.querySelector<HTMLElement>('.home-list')!;
+  directory = new AbortController();
+  const { signal } = directory;
+  let boards: PublicBoard[] = [];
+  let previous = '';
+  let loading = false;
+  search.value = '';
+  list.replaceChildren();
+  feedback.textContent = 'Loading public boards…';
+
+  function display() {
+    const query = search.value.trim().toLowerCase();
+    const visible = boards.filter(b => b.name.toLowerCase().includes(query));
+    feedback.textContent = visible.length ? '' : query ? 'No matching public boards.' : 'No boards have been listed yet.';
+    const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.board : undefined;
+    list.innerHTML = visible.map(b => `
+      <button class="home-row${b.id === session.boardId ? ' current' : ''}" data-board="${esc(b.id)}">
+        <span class="hr-name">${esc(b.name)}</span>
+        <span class="hr-meta">${b.mine ? 'Your board' : 'View only'}</span>
+        <span class="hr-live">${b.live ? '<i class="live-dot"></i>' : ''}${b.live} here</span>
+        ${icon('chevronRight', 16)}
+      </button>`).join('');
+    if (focused) (list.querySelector<HTMLElement>(`[data-board="${CSS.escape(focused)}"]`) ?? search).focus({ preventScroll: true });
+  }
+  async function refresh() {
+    if (loading || document.hidden || signal.aborted) return;
+    loading = true;
+    try {
+      const next = await api.publicBoards(AbortSignal.any([signal, AbortSignal.timeout(10000)]));
+      if (signal.aborted) return;
+      const snapshot = JSON.stringify(next);
+      if (snapshot !== previous) {
+        previous = snapshot;
+        boards = next;
+        display();
+      }
+    } catch {
+      if (!signal.aborted) {
+        feedback.textContent = 'Couldn’t refresh public boards. Retrying…';
+        list.replaceChildren();
+        boards = [];
+        previous = '';
+      }
+    } finally { loading = false; }
+  }
+  list.addEventListener('click', e => {
+    const id = (e.target as Element).closest<HTMLElement>('[data-board]')?.dataset.board;
+    const b = boards.find(row => row.id === id);
+    if (!b) return;
+    closeHome();
+    navigateToBoard(b.id, b.name, b.mine ? undefined : b.token);
+  }, { signal });
+  search.addEventListener('input', display, { signal });
+  search.addEventListener('keydown', e => {
+    if (e.key === 'Enter') list.querySelector('button')?.click();
+  }, { signal });
+  document.addEventListener('visibilitychange', refresh, { signal });
+  if (!matchMedia('(pointer: coarse)').matches) search.focus();
+  void refresh();
+  refreshTimer = window.setInterval(refresh, 3000);
+}
+
+export function openHome(page: 'boards' | 'friends' | 'archives' | 'public-boards' = 'boards') {
   if (page === 'archives' && session.invite) return;
   closePopovers();
   const el = $('home');
   el.hidden = false;
   clearInterval(refreshTimer);
+  directory?.abort();
   el.querySelector<HTMLElement>('.home-body')!.hidden = page !== 'boards';
+  $('public-boards-body').hidden = page !== 'public-boards';
   $('friends-body').hidden = page !== 'friends';
-  $('public-fun-body').hidden = page !== 'public-fun';
   $('archives-body').hidden = page !== 'archives';
-  $('home-title').textContent = { boards: 'Boards', friends: 'Friends', archives: 'Archives', 'public-fun': 'Find a board' }[page];
+  $('home-title').textContent = { boards: 'Boards', friends: 'Friends', archives: 'Archives', 'public-boards': 'Public boards' }[page];
   for (const tab of el.querySelectorAll<HTMLElement>('[data-page]')) {
     tab.setAttribute('aria-current', tab.dataset.page === page ? 'page' : 'false');
   }
   if (page === 'friends') return showFriends();
-  if (page === 'public-fun') {
-    const refresh = publicGames($('public-fun-body'), session.scratch);
-    void refresh();
-    refreshTimer = window.setInterval(() => {
-      if (el.hidden) clearInterval(refreshTimer);
-      else if (!document.hidden) void refresh();
-    }, 3000);
-    return;
-  }
+  if (page === 'public-boards') return showPublicBoards();
   if (page === 'archives') return void showArchives();
   query = '';
   const input = el.querySelector<HTMLInputElement>('.home-search')!;
@@ -244,12 +304,20 @@ export function openHome(page: 'boards' | 'friends' | 'archives' | 'public-fun' 
 export function closeHome() {
   $('home').hidden = true;
   clearInterval(refreshTimer);
+  directory?.abort();
 }
 
 export function initHome() {
   const el = $('home');
   initFriends();
   initArchives();
+  $('public-boards-body').innerHTML = `
+    <div class="home-top"><input class="home-search" type="search" placeholder="Find a public board" aria-label="Find a public board" /></div>
+    <div class="home-sections">
+      <p class="muted small" role="status"></p>
+      <div class="home-list"></div>
+    </div>
+    <p class="muted small">Anyone can view these boards. To list yours, sign in and choose <b>Share → List in Public boards</b>.</p>`;
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (!document.documentElement.dataset.theme && !$('welcome-boards').hidden) renderRecentBoards();
   });
@@ -286,8 +354,8 @@ export function initHome() {
     const t = e.target as Element;
     if (t === el || t.closest('.close')) return closeHome();
     const tab = t.closest<HTMLElement>('[data-page]');
-    if (tab) return openHome(tab.dataset.page === 'friends' || tab.dataset.page === 'archives' || tab.dataset.page === 'public-fun' ? tab.dataset.page : 'boards');
-    if (t.closest('#friends-body, #archives-body, #public-fun-body')) return;
+    if (tab) return openHome(tab.dataset.page === 'friends' || tab.dataset.page === 'archives' || tab.dataset.page === 'public-boards' ? tab.dataset.page : 'boards');
+    if (t.closest('#friends-body, #archives-body, #public-boards-body')) return;
     if (t.closest('.home-scratch')) { closeHome(); openScratch(); return; }
     if (t.closest('.home-new')) { closeHome(); void newBoard(); return; }
     const b = t.closest<HTMLElement>('[data-id]');

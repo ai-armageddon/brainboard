@@ -118,7 +118,6 @@ function updateBrushSize() {
 }
 
 export function openImagePicker() {
-  if (session.play) return toast('File uploads are unavailable in game rooms.');
   dismissWelcomeBoards();
   fileImages.click();
 }
@@ -449,8 +448,8 @@ export function buildUI() {
   $('menu-btn').addEventListener('click', (e) => {
     e.stopPropagation();
     if (!menu.hidden) return closePopovers();
-    showMenu(!session.invite && !session.play);
-    if (!session.invite && !session.play) void loadBoards();
+    showMenu(!session.invite);
+    if (!session.invite) void loadBoards();
   });
   menu.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button');
@@ -484,7 +483,7 @@ export function buildUI() {
       case 'new-board': void newBoard(); break;
       case 'friends': openHome('friends'); break;
       case 'home': openHome(); break;
-      case 'public-fun': openHome('public-fun'); break;
+      case 'public-boards': openHome('public-boards'); break;
       case 'archives': openHome('archives'); break;
       case 'rename': startRename(); break;
       case 'delete-board': void archiveCurrentBoard(); break;
@@ -519,7 +518,7 @@ export function buildUI() {
 
   hooks.afterRender = () => {
     updateCtxBar();
-    const empty = !session.play && S.items.length === 0 && !uploadsPending();
+    const empty = S.items.length === 0 && !uploadsPending();
     hint.classList.toggle('show', empty && S.tool === 'select');
     if (!empty) dismissWelcomeBoards();
     ($('undo-btn') as HTMLButtonElement).disabled = !canUndo();
@@ -547,8 +546,7 @@ export function buildUI() {
     menu.querySelector<HTMLButtonElement>('[data-action="delete-board"]')!.hidden = !session.boardId || !!session.invite;
     const dot = $('status-dot');
     dot.dataset.status = session.status;
-    dot.title = session.play && session.status === 'live' ? 'Live game board · temporary'
-      : session.scratch ? 'Temporary · clears on close or reload'
+    dot.title = session.scratch ? 'Temporary · clears on close or reload'
       : session.status === 'live' ? 'Live · changes save automatically'
       : session.status === 'draft' ? 'Not saved yet · it saves once you add something'
       : session.status === 'connecting' ? 'Connecting…' : 'Offline · reconnecting';
@@ -568,7 +566,6 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 
 export async function newBoard() {
   closePopovers();
-  if (session.play) { location.assign('/'); return; }
   if (session.scratch) {
     window.open('/', '_blank', 'noopener');
     return;

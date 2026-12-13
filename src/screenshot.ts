@@ -364,7 +364,6 @@ function paintRoll() {
 
 /** Open the camera: for a screenshot, or (`video`) to record the board. */
 export function openScreenshot(want: Kind = 'photo') {
-  if (session.play) return toast('Camera tools are available on regular boards.');
   if (recordingActive()) return toast(keyLabel('Already recording: press ⌥R to stop'));
   if (active) { if (want !== kind) pickKind(want); return; }
   if (document.querySelector('.auth-backdrop')) return; // another dialog is open

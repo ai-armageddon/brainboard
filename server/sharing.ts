@@ -30,6 +30,8 @@ export interface Sharing {
   /** "user:<id>" or "anon:<id>"; missing for boards that belong to this machine (older boards, MCP-made boards) */
   owner?: string;
   publicInvite?: Invite;
+  /** Explicitly discoverable by everyone. A profile link alone is never listed. */
+  listed?: boolean;
   /** Owner-only settings. Never broadcast these or the photo through room settings. */
   preview?: LinkPreview;
   previewAuthor?: { name: string; picture?: string };
@@ -52,7 +54,8 @@ export async function getSharing(boardId: string): Promise<Sharing> {
   try {
     const raw = JSON.parse(await fs.readFile(file(boardId), 'utf8')) as Partial<Sharing>;
     s = {
-      owner: raw.owner, publicInvite: raw.publicInvite, preview: raw.preview, previewAuthor: raw.previewAuthor,
+      owner: raw.owner, publicInvite: raw.publicInvite, listed: raw.listed === true,
+      preview: raw.preview, previewAuthor: raw.previewAuthor,
       invites: raw.invites ?? [], settings: mergeSettings(DEFAULT_SETTINGS, raw.settings ?? {}),
     };
   } catch { /* none yet */ }
@@ -94,11 +97,15 @@ export async function setLinkPreview(boardId: string, preview: LinkPreview, auth
   await save(boardId, s);
 }
 
-export async function setBoardPublic(boardId: string, enabled: boolean) {
+export async function setBoardPublic(boardId: string, enabled: boolean, listed?: boolean) {
   const s = await getSharing(boardId);
   if (enabled) {
     s.publicInvite ??= { token: crypto.randomBytes(18).toString('base64url'), role: 'viewer', label: 'Public board', created: new Date().toISOString() };
-  } else delete s.publicInvite;
+    if (listed !== undefined) s.listed = listed;
+  } else {
+    delete s.publicInvite;
+    delete s.listed;
+  }
   await save(boardId, s);
   return s.publicInvite?.token ?? null;
 }
@@ -196,6 +203,19 @@ async function allSharing(): Promise<{ boardId: string; s: Sharing }[]> {
     try { out.push({ boardId, s: await getSharing(boardId) }); } catch { /* skip bad ids */ }
   }
   return out;
+}
+
+/** Expose only the existing view-only link, never an editor's personal invite. */
+export async function listedBoards() {
+  const rows = [];
+  for (const { boardId, s } of await allSharing()) {
+    if (!s.listed || !s.publicInvite || !s.owner?.startsWith('user:')) continue;
+    const board = await readBoard(boardId);
+    if (board && s.listed && s.publicInvite?.role === 'viewer') {
+      rows.push({ id: boardId, name: board.name, token: s.publicInvite.token, owner: s.owner });
+    }
+  }
+  return rows;
 }
 
 export async function friendBoards(owner: string, keys: string[], userId: string): Promise<FriendBoard[]> {

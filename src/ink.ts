@@ -46,7 +46,7 @@ export function inkEnd(end: 'done' | 'cancel') {
 // ---------------------------------------------------------------- incoming
 
 const SVG = 'http://www.w3.org/2000/svg';
-const remote = new Map<string, { id: string; from: string; path: SVGPathElement; pts: number[]; timer: number; done?: boolean }>();
+const remote = new Map<string, { id: string; from: string; path: SVGPathElement; pts: number[]; timer: number }>();
 
 function drop(key: string) {
   const r = remote.get(key);
@@ -60,7 +60,6 @@ function onInk(from: string, ink: Ink) {
   const key = `${from}:${ink.id}`;
   let r = remote.get(key);
   if (ink.end === 'cancel') return drop(key);
-  if (r?.done) return;
   if (!r) {
     if (getItem(ink.id)) return; // the finished stroke beat its last preview batch here
     const path = document.createElementNS(SVG, 'path');
@@ -71,8 +70,6 @@ function onInk(from: string, ink: Ink) {
     r = { id: ink.id, from, path, pts: [], timer: 0 };
     remote.set(key, r);
   }
-  if (session.play && r.pts.length + ink.add.length > 16384) return drop(key);
-  r.done = ink.end === 'done';
   for (const v of ink.add) r.pts.push(v);
   if (r.pts.length >= 2) r.path.setAttribute('d', pathOf(r.pts));
   // Safety net: if the finished stroke never shows up (they lost connection), let the preview go.

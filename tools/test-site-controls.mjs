@@ -77,6 +77,8 @@ test('controls gate new actions while preserving existing users, links, and revo
   assert.equal((await api(anon, link(token))).role, 'editor');
   assert.equal((await api(anon, link(publicToken))).role, 'viewer');
   assert.equal((await api(signed, visibility, 'PUT', { enabled: true })).publicToken, publicToken);
+  assert.equal((await request(signed, visibility, 'PUT', { enabled: true, listed: true })).status, 403);
+  assert.deepEqual(await api(anon, 'public-boards'), []);
   await api(signed, invite + '/' + token, 'DELETE');
   await api(signed, visibility, 'PUT', { enabled: false });
   assert.equal((await request(anon, link(token))).status, 403);

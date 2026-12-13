@@ -3,7 +3,7 @@ import { cornerRadius, type Box, type Item, type NodeItem } from './types';
 import { edgeGeom, shapePath, inkPath, unionBox } from './geometry';
 import { renderContributorDots } from './contributor-dots';
 import { drawText } from './format';
-import { imageUrl, itemKey, noteMeasurement, session } from './net';
+import { imageUrl, itemKey, noteMeasurement } from './net';
 
 const q = <T extends Element>(sel: string) => document.querySelector(sel) as T;
 export const viewport = q<HTMLDivElement>('#viewport');
@@ -55,11 +55,7 @@ function createNodeEl(it: NodeItem): NodeEl {
   el.className = `item ${it.type}`;
   el.dataset.id = it.id;
   el.dataset.type = it.type;
-  if (it.type === 'image' && session.play) {
-    const sprite = document.createElement('i');
-    sprite.className = 'km-cat';
-    el.append(sprite);
-  } else if (it.type === 'image') {
+  if (it.type === 'image') {
     const img = document.createElement('img');
     img.draggable = false;
     img.alt = '';
@@ -129,10 +125,6 @@ function updateNodeEl(el: NodeEl, it: NodeItem, z: number) {
       st.width = `${it.w}px`;
       st.height = `${it.h}px`;
       st.borderRadius = it.round ? `${cornerRadius(it)}px` : '';
-      if (session.play) {
-        el.dataset.cat = (el.firstElementChild as HTMLElement).dataset.cat = it.blob.slice(-1);
-        break;
-      }
       const img = el.firstElementChild as HTMLImageElement;
       const u = imageUrl(it.blob);
       if (img.getAttribute('src') !== u) img.src = u;

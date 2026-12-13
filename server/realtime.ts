@@ -11,14 +11,9 @@ import { BOARDS_DIR, ensureDirs, isValidId, newId, NotFoundError, readBoard, wri
 import { archiveBoardFile, startArchiveCleanup } from './archives.ts';
 import { startSiteMonitor } from './site-controls.ts';
 import { inviteToken, isCrossSite, ownerKeyOf, owns, principal } from './auth.ts';
-import { SOCKET_PATH } from '../src/meow/room.ts';
-import { joinPlay, playListing } from './meow.ts';
-import { PLAY_MAX_PAYLOAD } from '../src/play-route.ts';
-import { SOCKET as TIC_TAC_TOE } from '../src/tictactoe/room.ts';
-import { joinTicTacToe, ticTacToeTotals } from './tictactoe.ts';
 
 /** How a client got in: as the board's owner, or with an invite token. */
-type Identity = { owner: true; token: null } | { owner: false; token: string; key: string | null };
+type Identity = { key: string | null } & ({ owner: true; token: null } | { owner: false; token: string });
 import { getSharing, inviteRole, noteInviteUse, revokeInvite, setSettings } from './sharing.ts';
 import { applyOps, diffItems, validOp } from '../src/ops.ts';
 import {
@@ -424,6 +419,17 @@ export async function liveBoard(id: string): Promise<Board | null> {
   return room && !room.dead ? room.board : null;
 }
 
+/** Count a signed-in account or anonymous browser once, even with several tabs open. */
+export async function boardHeadcount(id: string) {
+  const room = await rooms.get(id);
+  if (!room || room.dead) return 0;
+  const people = new Set<string>();
+  for (const c of room.clients) {
+    if (c.ws.readyState === c.ws.OPEN) people.add(c.identity.key ?? c.id);
+  }
+  return people.size;
+}
+
 /** One snapshot of board visitors and voice participants for the board pickers. */
 export async function liveBoardPresence() {
   const presence = new Map<string, { people: LivePerson[]; inCall: number }>();
@@ -675,18 +681,11 @@ export function attachRealtime(server: Server) {
       }
       if (connections > before) boards++;
     }
-    const playing = playListing().count;
-    const tables = ticTacToeTotals();
-    return { connections: connections + playing + tables.connections, boards: boards + (playing ? 1 : 0) + tables.boards, voice };
+    return { connections, boards, voice };
   });
-  const play = new WebSocketServer({ noServer: true, maxPayload: PLAY_MAX_PAYLOAD, clientTracking: false });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (url.pathname === SOCKET_PATH || url.pathname === TIC_TAC_TOE) {
-      if (!req.headers.origin || isCrossSite(req)) return reject(socket, 403, 'Forbidden');
-      return play.handleUpgrade(req, socket, head, url.pathname === TIC_TAC_TOE ? joinTicTacToe : joinPlay);
-    }
     if (url.pathname !== '/ws') return; // leave other sockets (e.g. Vite HMR) alone
     void (async () => {
       if (isCrossSite(req)) return reject(socket, 403, 'Forbidden');
@@ -696,7 +695,7 @@ export function attachRealtime(server: Server) {
       let role: Role | null;
       const who = principal(req);
       if (await owns(who, boardId)) {
-        identity = { owner: true, token: null };
+        identity = { owner: true, token: null, key: ownerKeyOf(who) };
         role = 'owner';
       } else {
         const token = inviteToken(req, url);

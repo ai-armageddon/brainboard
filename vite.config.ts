@@ -7,7 +7,6 @@ import { attachRealtime } from './server/realtime.ts';
 import { gcImages } from './server/store.ts';
 import { shareMeta } from './server/meta.ts';
 import { PUBLIC_URL } from './server/config.ts';
-import { playRoute } from './src/play-route.ts';
 
 const blogPages = {
   blog: 'blog/index.html',
@@ -32,8 +31,7 @@ function brainboardServer(): Plugin {
       }
       handleApi(req, res).then(async handled => {
         if (handled) return;
-        const game = playRoute(url.pathname);
-        if ((!game && !['/', '/index.html'].includes(url.pathname)) || !['HEAD', 'GET'].includes(req.method ?? '')) return next();
+        if (!['/', '/index.html'].includes(url.pathname) || !['HEAD', 'GET'].includes(req.method ?? '')) return next();
         // Vite preview serves the built HTML without running transformIndexHtml.
         const dev = 'transformIndexHtml' in server;
         const path = resolve(server.config.root, dev ? '.' : server.config.build.outDir, 'index.html');
@@ -41,7 +39,7 @@ function brainboardServer(): Plugin {
         const page = dev ? await server.transformIndexHtml('/index.html', html) : html;
         const origin = PUBLIC_URL ?? `${server.config.server.https ? 'https' : 'http'}://${req.headers.host ?? 'localhost'}`;
         const body = await shareMeta(page, req.url ?? '/', origin);
-        if (game || url.searchParams.has('invite')) res.setHeader('referrer-policy', 'no-referrer');
+        if (url.searchParams.has('invite')) res.setHeader('referrer-policy', 'no-referrer');
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         res.end(body);
       }).catch(next);

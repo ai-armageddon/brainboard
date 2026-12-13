@@ -2,10 +2,6 @@
 import { acceptFriend, friendProfile, friendStatus, listFriends, removeFriend, requestFriend } from './friends.ts';
 import { searchBoards } from './search.ts';
 import { acceptsPicture } from './profile-picture.ts';
-import { DIRECTORY_URL } from '../src/meow/room.ts';
-import { playListing } from './meow.ts';
-import { LISTING as TIC_TAC_TOE } from '../src/tictactoe/room.ts';
-import { ticTacToeListing } from './tictactoe.ts';
 import { DEFAULT_PREVIEW } from '../src/link-preview.ts';
 import { boardCard, previewInput, sendCard, sendInviteImage } from './meta.ts';
 import os from 'node:os';
@@ -20,10 +16,10 @@ import {
   principal, sessionCookie, userKey, type Principal,
 } from './auth.ts';
 import {
-  createInvite, findInvite, friendBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, setLinkPreview, sharedWith, tokenBoards, transferMemberships,
+  createInvite, findInvite, friendBoards, listedBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, setLinkPreview, sharedWith, tokenBoards, transferMemberships,
   transferOwnership, updateInvite, type Invite, type InviteRole,
 } from './sharing.ts';
-import { archiveBoard, liveBoard, liveBoardPresence, onlineByInvite, refreshAccess, renameLiveBoard } from './realtime.ts';
+import { archiveBoard, boardHeadcount, liveBoard, liveBoardPresence, onlineByInvite, refreshAccess, renameLiveBoard } from './realtime.ts';
 import { changeArchive, listArchives } from './archives.ts';
 import { requireSiteAction, SiteControlError } from './site-controls.ts';
 import { EXPORT_TYPES, exportBoard, type ExportFormat } from './export.ts';
@@ -91,6 +87,12 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
   const url = new URL(req.url ?? '/', 'http://localhost');
   const method = req.method ?? 'GET';
 
+  // Old play links now land on the directory. Drop any private fragment from the old address.
+  if ((method === 'GET' || method === 'HEAD') && url.pathname.startsWith('/play/')) {
+    res.writeHead(302, { location: '/?public-boards#', 'cache-control': 'no-store' }).end();
+    return true;
+  }
+
   // Owner sign-in link for other devices: /?owner=<secret> sets a cookie and strips the secret.
   const ownerParam = url.searchParams.get('owner');
   if (ownerParam && !HOSTED && method === 'GET' && !url.pathname.startsWith('/api/')) {
@@ -118,8 +120,6 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     // has no origin, so it has no identity here (and is given none).
     if (parts[0] === 'browse' && method === 'GET') return await handleBrowse(req, res, url), true;
     if (isCrossSite(req)) return send(res, 403, { error: 'cross-site request refused' }), true;
-    if (url.pathname === DIRECTORY_URL && method === 'GET') return send(res, 200, playListing()), true;
-    if (url.pathname === TIC_TAC_TOE && method === 'GET') return send(res, 200, ticTacToeListing()), true;
     const p = principal(req, res);
 
     // ---- session & accounts
@@ -136,6 +136,14 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     }
     if (parts[0] === 'auth') return await handleAuth(req, res, parts.slice(1), method, p), true;
 
+    if (url.pathname === '/api/public-boards' && method === 'GET') {
+      const owner = ownerKeyOf(p);
+      const rows = await Promise.all((await listedBoards()).map(async b => ({
+        id: b.id, name: b.name, token: b.token, mine: b.owner === owner, live: await boardHeadcount(b.id),
+      })));
+      return send(res, 200, rows.sort((a, b) => b.live - a.live || a.name.localeCompare(b.name))), true;
+    }
+
     if (parts[0] === 'friends') {
       if (!p.user) return send(res, 401, { error: 'Sign in to use Friends.' }), true;
       const me = p.user.id;
@@ -150,7 +158,9 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         if (friendStatus(me, other.id) !== 'friends') return send(res, 403, { error: 'Accept the friend request first.' }), true;
         const keys = [userKey(me)];
         if (p.anonId) keys.push(anonKey(p.anonId));
-        return send(res, 200, await friendBoards(userKey(other.id), keys, me)), true;
+        const boards = await friendBoards(userKey(other.id), keys, me);
+        const rows = await Promise.all(boards.map(async b => ({ ...b, live: await boardHeadcount(b.id) })));
+        return send(res, 200, rows), true;
       }
       if (parts.length === 2 && method === 'POST') {
         if (friendStatus(me, other.id) === 'none' && limited(`friends:${me}`, 40)) {
@@ -434,16 +444,16 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       if (parts[2] && !await boardExists(id)) return send(res, 404, { error: 'Board not found.' }), true;
       if (parts[2] === 'visibility' && method === 'PUT') {
         if (!p.user || (await getOwner(id)) !== userKey(p.user.id)) return send(res, 403, { error: 'Sign in as the board owner.' }), true;
-        const body = await readJson<{ enabled?: boolean }>(req);
-        if (typeof body.enabled !== 'boolean') return send(res, 400, { error: 'Choose a board visibility.' }), true;
-        if (body.enabled) {
-          const existing = (await getSharing(id)).publicInvite;
-          if (existing) return send(res, 200, { publicToken: existing.token }), true;
+        const body = await readJson<{ enabled?: boolean; listed?: boolean }>(req);
+        if (typeof body.enabled !== 'boolean' || (body.listed !== undefined && typeof body.listed !== 'boolean') ||
+            (!body.enabled && body.listed)) return send(res, 400, { error: 'Choose a board visibility.' }), true;
+        const sharing = await getSharing(id);
+        if (body.enabled && (!sharing.publicInvite || (body.listed && !sharing.listed))) {
           await requireSiteAction('publishing');
         }
-        const publicToken = await setBoardPublic(id, body.enabled);
-        await refreshAccess(id);
-        return send(res, 200, { publicToken }), true;
+        const publicToken = await setBoardPublic(id, body.enabled, body.listed);
+        if (!publicToken) await refreshAccess(id);
+        return send(res, 200, { publicToken, listed: !!sharing.listed }), true;
       }
       if (parts[2] === 'share') {
         if (parts[3] === 'preview' && parts.length === 4 && (method === 'POST' || method === 'PUT')) {
@@ -463,7 +473,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
           const s = await getSharing(id);
           const online = await onlineByInvite(id);
           return send(res, 200, {
-            canPublish: !!p.user && s.owner === userKey(p.user.id), publicToken: s.publicInvite?.token ?? null,
+            canPublish: !!p.user && s.owner === userKey(p.user.id), publicToken: s.publicInvite?.token ?? null, listed: !!s.listed,
             invites: s.invites.map(i => ({ ...publicInvite(i), online: online[i.token] ?? [] })),
             settings: s.settings, preview: s.preview ?? DEFAULT_PREVIEW,
           }), true;

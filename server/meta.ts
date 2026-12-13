@@ -9,7 +9,6 @@ import { JPEG_PREFIX } from '../src/profile-picture.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import type { Card } from './preview-image.ts';
 import { PROD_URL } from './config.ts';
-import { playRoute } from '../src/play-route.ts';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -99,20 +98,10 @@ function setMeta(html: string, key: string, value: string) {
 }
 
 export async function shareMeta(html: string, requestUrl: string, origin: string): Promise<string> {
-  const url = new URL(requestUrl, origin);
-  const game = playRoute(url.pathname);
-  const token = url.searchParams.get('invite');
+  const token = new URL(requestUrl, origin).searchParams.get('invite');
   // Use the configured origin for self-hosted sites and local development as well.
   if (origin !== PROD_URL) {
     html = html.replace(/<head>[\s\S]*?<\/head>/, head => head.replaceAll(PROD_URL + '/', () => esc(origin) + '/'));
-  }
-  if (game) {
-    const kittens = game === 'kittens-maxx';
-    const title = (kittens ? 'Kittens MAXX' : 'Tic-Tac-Toe') + ' · Brainboard';
-    const desc = kittens ? 'Vote for kitten faces, catch yarn and draw together on a live Brainboard.'
-      : 'Take a seat, play three in a row or cheer from the sidelines on a shared Brainboard.';
-    const image = origin + (kittens ? '/meow/cover.png' : '/tictactoe/cover.png');
-    return metadata(html, title, desc, origin + '/play/' + game + '/', image, title);
   }
   if (!token || token.length > 200) return html;
   const [hit] = await tokenBoards(token);
@@ -128,10 +117,6 @@ export async function shareMeta(html: string, requestUrl: string, origin: string
   const link = `${origin}/?invite=${encodeURIComponent(token)}#${id}`;
   const image = `${origin}/api/og/${id}/${imageKey(id, token)}.${revision(card)}.png`;
   const alt = card.name ? `${title}, shared by ${card.name}` : title;
-  return metadata(html, title, desc, link, image, alt);
-}
-
-function metadata(html: string, title: string, desc: string, link: string, image: string, alt: string) {
   let out = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
   for (const [key, value] of [
     ['description', desc], ['og:title', title], ['og:description', desc], ['og:url', link],

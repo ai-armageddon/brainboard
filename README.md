@@ -118,6 +118,10 @@ Click **Share** to create an invite link for each person. Send that link, not th
 
 Open **Friends** in the board menu to search by screen name or account ID and manage requests. After joining a board invite from an account, **Board inviter** lets you send that owner a request. Open an accepted friend’s **View boards** to see boards they shared with you and boards they published. In **Share**, choose a friend and their permission to share directly. **List on my profile** creates a public link anyone can view. Turning it off retires that link and disconnects its viewers.
 
+**All boards → Public boards** lists boards their owners have chosen to make discoverable. The number beside each board counts people connected now, including the owner. Multiple tabs with the same account or anonymous browser count once. The directory shows counts without displaying visitor names or photos.
+
+Signed-in owners can turn on **Share → List in Public boards** for anyone to find and view a board. This also enables the public profile link. Turning off the directory listing keeps that link working. Turn off **List on my profile** to revoke the link and remove the listing. Boards previously shared on a profile stay out of the directory until their owner opts in.
+
 ![The share dialog with two invite links and live session controls](docs/screenshots/share.png)
 
 - **Presence.** Everyone's cursor, selection and "typing" marker appear in their colour. Choose **Follow** next to Views to see each person's name and current view. Click a name to follow their camera. Open the list again to switch people or stop following.
@@ -139,26 +143,6 @@ Open **Friends** in the board menu to search by screen name or account ID and ma
 - **Session controls.** *Pause editing* makes everyone else view-only. *Show viewers' cursors* can be turned off for big audiences. Each person has a **Remove** button.
 - **Reaching people.** On brainboard.ink, links just work. When you run it yourself, `npm run dev` and `npm start` listen only on your computer. For people on the same Wi-Fi, run `npm run share` and the Share dialog picks your network address. For anyone else, run `npm start` behind a tunnel, for example `cloudflared tunnel --url http://localhost:5317`, and paste the tunnel's address into **Link address**.
 - **Security.** Each board belongs to the account or browser that made it. Everyone else needs an invite link. Cross-site requests are refused, and roles are enforced on the server, not just in the UI. When you run it locally, your own computer also sees boards that have no owner, such as older boards and ones AI agents create over MCP.
-
-### Public fun
-
-Choose **All boards → Public fun** to see who’s playing. These games use random nicknames and keep your account details off the board. Each server process hosts its own rooms in memory.
-
-Each game sits on Brainboard’s infinite canvas. Use **Select** to play, or choose the pen, eraser, sticky notes, text, shapes and connectors to work around the game. Your edits and cursor are live. Pan and zoom anywhere, then use **Focus game** to get back. The eye button hides everyone's annotations just for you if they cover a game control. **Zoom to fit** includes both the game and your drawings.
-
-Rooms can hold up to 300 board items and 1 MiB of canvas data. File uploads, external links, personal media and saved-board exports stay on regular boards.
-
-**Tic-Tac-Toe** lives at `/play/tic-tac-toe/`. Two players get the X and O seats. Additional visitors watch and can take an open seat. Choose **Watch** for a spectator-only link. Spectators can send reactions. Players can use the marker or mascot stickers, and both must agree to a rematch. Public seats open up after three minutes of inactivity. A disconnected player has 12 seconds to reconnect.
-
-Choose **Private game** to start a separate match as X. In **Invite**, copy the player link for one opponent and the watch link for your audience. Keep the player link private. Private rooms stay out of the directory and expire after 30 minutes empty or when the server restarts. Run `npm run test:tictactoe` to check moves, invitations and spectator permissions.
-
-**Kittens MAXX** lives at `/play/kittens-maxx/`. The live count includes up to 25 connected players. Miso and Pixel, the two sticker bots, have separate labels and take no seats. When everyone leaves, the drawings and scores disappear.
-
-Vote for your favorite kitten each round, race to catch the moving yarn, or open **Kitten stickers** and add a picture. Anyone in the room can move, resize or duplicate it just like other board items.
-
-The first interaction starts the original soundtrack. Use **DJ booth** to pick a track for everyone or share a YouTube link during your two-minute turn. Viewers click **Watch DJ video** to opt in. The visible player starts at the room’s elapsed time and replaces the music for that viewer. Music volume and sound effects are personal settings.
-
-Run `npm run test:meow` to check the room and capacity limit with real WebSocket connections. Run `npm run build && npm run test:play` with desktop Chrome installed to exercise both games in the editor.
 
 ## Vim keys
 

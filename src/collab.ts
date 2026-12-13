@@ -138,9 +138,8 @@ function myAvatar(): PeerInfo {
 }
 
 function avatar(p: PeerInfo, extra = '') {
-  const tip = extra === 'me' ? session.play ? `You · ${esc(p.name)}` : 'Edit your profile' : `${esc(p.name)} · ${ROLE_LABEL[p.role]}`;
-  const bot = session.play && p.id.startsWith('bot-');
-  return `<button class="avatar ${extra}" data-peer="${p.id}" style="--c:${p.color}" aria-label="${extra === 'me' ? tip : esc(p.name)}" data-tip="${tip}">${avatarFace(bot ? p.name.split(' ')[0] : p.name, p.picture)}</button>`;
+  const tip = extra === 'me' ? 'Edit your profile' : `${esc(p.name)} · ${ROLE_LABEL[p.role]}`;
+  return `<button class="avatar ${extra}" data-peer="${p.id}" style="--c:${p.color}" aria-label="${extra === 'me' ? tip : esc(p.name)}" data-tip="${tip}">${avatarFace(p.name, p.picture)}</button>`;
 }
 
 const compactAvatars = matchMedia('(max-width: 600px)');
@@ -187,8 +186,6 @@ function openPeerPop(anchor: HTMLElement, id: string) {
   const me = myAvatar().id === id;
   const p = me ? myAvatar() : session.peers.get(id);
   if (!p) return;
-  if (me && session.play) return toast(`You’re ${p.name} in this game. Your profile stays private.`);
-  if (session.play && id.startsWith('bot-')) return toast(`${p.name} adds stickers to the board.`);
   if (me) {
     pop.innerHTML = `
       <form class="me-form">
@@ -355,6 +352,7 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
     </section>
     ${sharing.canPublish ? `<section><h3>Public board</h3>
       <label class="toggle"><input type="checkbox" data-public ${publicToken ? 'checked' : ''}><span><b>List on my profile</b><em>Friends can find this board. Anyone with its public link can view it.</em></span></label>
+      <label class="toggle"><input type="checkbox" data-listed ${sharing.listed ? 'checked' : ''}><span><b>List in Public boards</b><em>Anyone can find and view this board and see how many people are here. This also turns on the public link.</em></span></label>
       ${publicToken ? '<button class="link-btn" data-public-copy>Copy public link</button>' : ''}</section>` : ''}
     <section>
       <h3>People <span class="count">${invites.length + 1}</span></h3>
@@ -388,12 +386,23 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
     if (!$('share').hidden && boardId === session.boardId) renderShare(sharing, net, boardId);
   };
   const toggle = body.querySelector<HTMLInputElement>('[data-public]');
-  toggle?.addEventListener('change', async () => {
-    toggle.disabled = true;
-    try { await api.visibility(boardId, toggle.checked); await reload(); }
-    catch (err) { toggle.checked = !!publicToken; toast((err as Error).message); }
-    finally { toggle.disabled = false; }
-  });
+  const listing = body.querySelector<HTMLInputElement>('[data-listed]');
+  if (toggle && listing) {
+    const update = async (enabled: boolean, listed: boolean) => {
+      toggle.disabled = listing.disabled = true;
+      try {
+        await api.visibility(boardId, enabled, listed);
+        if (sharing.listed && enabled && !listed) toast('Removed from Public boards. The public link still works.');
+        await reload();
+      } catch (err) {
+        toggle.checked = !!publicToken;
+        listing.checked = sharing.listed;
+        toast((err as Error).message);
+      } finally { toggle.disabled = listing.disabled = false; }
+    };
+    toggle.onchange = () => update(toggle.checked, false);
+    listing.onchange = () => update(true, listing.checked);
+  }
   body.querySelector('[data-public-copy]')?.addEventListener('click', () => void copy(`${linkBase.replace(/\/+$/, '')}/?invite=${encodeURIComponent(publicToken!)}#${boardId}`));
   const form = body.querySelector<HTMLFormElement>('.friend-invite')!;
   if (account.user) void api.friends().then(people => {
