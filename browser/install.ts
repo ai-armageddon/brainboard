@@ -19,6 +19,9 @@ function choose(os: OS) {
   get.href = '/downloads/Brainboard-Browser' + (os === 'linux' && chip.value === 'arm64' ? '-arm64.deb' : suffix);
   get.querySelector('span')!.textContent = 'Download for ' + name;
   $('requirements').textContent = requirements;
+  $('brew').hidden = os !== 'mac' || release?.origin !== 'https://brainboard.ink';
+  $('curl').textContent = `${os === 'win' ? 'curl.exe' : 'curl'} -fLO "${get.href}"`;
+  $('copy-status').textContent = '';
   $('install').textContent = step;
   const preview = $('preview');
   preview.hidden = os === 'linux' || !!release?.[os];
@@ -33,6 +36,22 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-o
   button.onclick = () => choose(button.dataset.os as OS);
 }
 chip.onchange = () => choose('linux');
+for (const button of document.querySelectorAll<HTMLButtonElement>('.command button')) {
+  button.onclick = async () => {
+    const code = button.previousElementSibling!;
+    try {
+      await navigator.clipboard.writeText(code.textContent!);
+      $('copy-status').textContent = 'Command copied.';
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      $('copy-status').textContent = 'Command selected. Use your usual copy shortcut.';
+    }
+  };
+}
 choose(/Win/i.test(navigator.platform) ? 'win' : /Linux/i.test(navigator.platform) ? 'linux' : 'mac');
 if (/Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
   $('intro').textContent = 'You can watch on this device without installing anything. To drive the browser, open this page on your computer.';
@@ -45,13 +64,13 @@ void fetch('/downloads/release.json').then(r => r.json()).then(info => {
 
 const status = $('connection');
 const fragment = location.hash.slice(1);
+const fromBoard = fragment === 'from-board';
 if (fragment) history.replaceState(null, '', location.pathname);
 function report(message: string) {
   status.hidden = false;
   status.textContent = message;
 }
-async function connect() {
-  const ticket = new URLSearchParams(fragment).get('connect');
+async function connect(ticket: string | null = null) {
   let code = storedKey();
   if (!ticket && !code && fragment !== 'running') return;
   try {
@@ -68,7 +87,7 @@ async function connect() {
       report('Allow local connections and try again. If another browser connected first, use its private code.');
       const retry = document.createElement('button');
       retry.textContent = 'Try again';
-      retry.onclick = () => void connect();
+      retry.onclick = () => void connect(ticket);
       status.append(' ', retry);
     }
     else if (code) report('Already installed? Open Brainboard Browser from your apps to reconnect.');
@@ -76,7 +95,12 @@ async function connect() {
   }
   $('steps').hidden = $('download').hidden = true;
   $('connected').hidden = false;
-  $('intro').textContent = 'Return to your board and choose Full browser. You can close this tab.';
+  $('intro').textContent = 'Your board will connect when you return. You can close this tab.';
+  if (fromBoard) {
+    document.querySelector<HTMLAnchorElement>('#connected a')!.hidden = true;
+    $('return').hidden = false;
+    $('return').onclick = () => window.close();
+  }
   report('Connected on this computer');
   $('copy').onclick = async () => {
     try {
@@ -92,4 +116,11 @@ async function connect() {
     $('intro').textContent = '';
   };
 }
-void connect();
+// The desktop app redeems its ticket in a separate tab. Update the original download
+// page once, without polling the desktop app while the visitor reads the instructions.
+window.addEventListener('storage', e => {
+  if (e.key !== pairingKey) return;
+  if (e.newValue) void connect();
+  else location.reload();
+});
+void connect(new URLSearchParams(fragment).get('connect'));

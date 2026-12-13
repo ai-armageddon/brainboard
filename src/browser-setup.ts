@@ -42,6 +42,17 @@ export function initBrowserSetup(browser: Browser, refresh: () => void) {
   const forget = form.querySelector<HTMLButtonElement>('[data-forget]')!;
   const status = form.querySelector<HTMLElement>('[role=status]')!;
   const details = form.querySelector('details')!;
+  // Only a deliberate first click on Full browser should take someone off the board.
+  // Keep the dialog as a fallback for popup blockers and manual pairing.
+  const shownKey = 'bb-browser-install-shown';
+  let shown = false;
+  try { shown = sessionStorage.getItem(shownKey) === '1'; } catch { /* memory only */ }
+  function offerDownload() {
+    if (remembered || shown || connecting) return;
+    shown = true;
+    try { sessionStorage.setItem(shownKey, '1'); } catch { /* memory only */ }
+    window.open('/browser/#from-board', '_blank', 'noopener,noreferrer');
+  }
   let next: (() => void) | undefined;
   let connecting = false;
   let attempt = 0;
@@ -105,7 +116,7 @@ export function initBrowserSetup(browser: Browser, refresh: () => void) {
   });
   document.addEventListener('visibilitychange', installed);
   return {
-    cancel,
+    cancel, offerDownload,
     get paired() { return !!remembered; },
     connect(done: () => void, quiet = false) {
       if (browser.connected) { done(); return; }

@@ -104,7 +104,9 @@ async function run() {
       pages.push(page);
       page.setDefaultTimeout(25000);
       page.on('pageerror', error => unexpected.push(error.message));
-      page.on('popup', () => unexpected.push('Unexpected browser tab'));
+      page.on('popup', popup => {
+        if (new URL(popup.url()).pathname !== '/browser/') unexpected.push('Unexpected browser tab');
+      });
       page.on('request', request => {
         if (request.url().startsWith(site) || new URL(request.url()).pathname === '/api/browse') {
           unexpected.push('Board loaded the fixture directly or used the relay');
@@ -150,7 +152,24 @@ async function run() {
     const viewer = await joinGuest('viewer');
     await owner.bringToFront();
     await button(owner, 'Browse a site together').click();
+    const setupPage = owner.context().waitForEvent('page', { timeout: 8000 });
     await button(owner, 'Full browser').click();
+    const downloads = await setupPage;
+    await downloads.waitForURL(origin + '/browser/');
+    assert.equal(await downloads.evaluate(() => document.referrer), '');
+    assert.ok(await downloads.getByRole('link', { name: /Download for/ }).isVisible());
+    await downloads.locator('#terminal summary').click();
+    for (const [os, file] of [['Mac', '.dmg'], ['Windows', '-Setup.exe'], ['Linux', '-amd64.deb']]) {
+      await button(downloads, os).click();
+      const target = origin + '/downloads/Brainboard-Browser' + file;
+      assert.equal(await downloads.locator('#get').evaluate(a => a.href), target);
+      assert.ok((await downloads.locator('#curl').textContent()).includes(target));
+    }
+    await downloads.close();
+    await owner.bringToFront();
+    await button(owner.getByRole('dialog', { name: 'Full browser' }), 'Cancel').click();
+    await button(owner, 'Full browser').click();
+    assert.equal(owner.context().pages().length, 1);
     await pair(owner, first.code);
     const address = owner.getByRole('textbox', { name: 'Address' });
     await address.fill(site + '/start');

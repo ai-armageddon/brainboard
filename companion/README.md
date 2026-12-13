@@ -8,6 +8,8 @@ Only a paired driver can navigate. The first navigation launches an isolated tem
 
 From a Mac with Go 1.24.2 or later, ImageMagick and makensis, run `companion/packaging/build.sh` from the repository. It packages the universal Mac app, the Windows x64 installer and the Linux amd64 and arm64 Debian packages. The files under `public/downloads/` ship with the website. Nothing is downloaded by a board until someone clicks a download link. Verify with `(cd public/downloads && shasum -a 256 -c SHA256SUMS)`.
 
+The download page offers curl for each package. On Mac, the optional Homebrew command uses this repository as a tap and installs the cask in `Casks/brainboard-browser.rb`. Bump the bundle version in `packaging/Info.plist` when making a new release. Public builds refresh the cask version and checksum after packaging. Commit the cask alongside the matching disk image and deploy both together.
+
 For release builds, set `MAC_IDENTITY` to a Developer ID Application identity, `MAC_NOTARY_PROFILE` to the notarytool profile and `WINDOWS_SIGNER` to an executable that signs and timestamps its file argument. Without these, the packages are local previews with an ad-hoc Mac signature and an unsigned Windows installer. Test signed packages on clean machines before public distribution. Keep the release domain and the site serving the download identical.
 
 ## Testing and self-hosting

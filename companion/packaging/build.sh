@@ -63,3 +63,6 @@ release = {
 (Path(sys.argv[1]) / "release.json").write_text(json.dumps(release) + "\n")
 PYTHON
 (cd "$out" && shasum -a 256 Brainboard-Browser* > SHA256SUMS)
+if [[ "$origin" == https://brainboard.ink && -z "${OUTPUT:-}" ]]; then
+  python3 packaging/update-cask.py
+fi

@@ -617,6 +617,7 @@ function configureChrome() {
     return;
   }
   const url = inBoard.url;
+  setup.offerDownload();
   setup.connect(() => {
     preferBuiltIn = false;
     if (url) inBoard.visit(url);

@@ -28,6 +28,7 @@
       <p id="intro">Browse the web right on your board. Only the person driving needs the app. Everyone else can watch.</p>
       <div id="connection" role="status" hidden></div>
       <div id="connected" hidden>
+        <button id="return" class="primary" hidden>Return to board</button>
         <a class="primary" href="/">Open Brainboard <span aria-hidden="true">↗</span></a>
         <button id="copy">Connect another browser</button>
         <button id="quit">Quit app</button>
@@ -42,12 +43,34 @@
           <button data-os="mac">Mac</button><button data-os="win">Windows</button><button data-os="linux">Linux</button>
         </div>
         <label id="chip" hidden>Processor <select><option value="amd64">Intel / AMD</option><option value="arm64">ARM64</option></select></label>
+        <details id="terminal">
+          <summary>Use the terminal</summary>
+          <div class="commands">
+            <div id="brew">
+              <strong>Install with Homebrew</strong>
+              <div class="command">
+                <code>brew tap ai-armageddon/brainboard https://github.com/ai-armageddon/brainboard.git &amp;&amp; brew install --cask ai-armageddon/brainboard/brainboard-browser</code>
+                <button type="button" aria-label="Copy Homebrew command">Copy</button>
+              </div>
+              <p>Open Brainboard Browser from Applications to connect.</p>
+            </div>
+            <div>
+              <strong>Download with curl</strong>
+              <div class="command">
+                <code id="curl"></code>
+                <button type="button" aria-label="Copy curl command">Copy</button>
+              </div>
+              <p>Open the installer in the current folder. <a href="/downloads/SHA256SUMS" download>SHA-256 checksums</a></p>
+            </div>
+            <span id="copy-status" role="status"></span>
+          </div>
+        </details>
       </div>
     </section>
     <section id="steps" aria-label="Installation steps">
       <div><b>1</b><h2>Install the app</h2><p id="install"></p></div>
       <div><b>2</b><h2>Open it once</h2><p>Launch Brainboard Browser and allow the connection. You’ll need Chrome, Edge or Chromium installed.</p></div>
-      <div><b>3</b><h2>Return to your board</h2><p>Choose <strong>Full browser</strong> under the globe. Enter an address to start browsing.</p></div>
+      <div><b>3</b><h2>Return to your board</h2><p>Switch back to your board. If the panel is closed, choose <strong>Full browser</strong> under the globe.</p></div>
     </section>
     <section class="info">
       <details><summary>What runs on my computer?</summary>
