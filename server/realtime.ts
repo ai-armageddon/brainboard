@@ -235,7 +235,8 @@ async function onFileChange(id: string) {
   const b = await readBoard(id).catch(() => null);
   if (room.dead) return;
   if (!b) return retireRoom(room);
-  if (b.rev === room.writtenRev) return; // our own write
+  // A notification can still read the previous file while our newer revision is being renamed.
+  if (b.rev <= room.writtenRev) return;
   const ops = diffItems(room.known, room.knownOrder, b.items);
   const s = snapshot(b.items);
   room.known = s.known;
