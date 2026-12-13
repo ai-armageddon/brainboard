@@ -16,6 +16,7 @@ const blogPages = {
   worksheetGuide: 'blog/mark-up-a-worksheet/index.html',
   contributorGuide: 'blog/choose-contributor-dots/index.html',
 };
+const playPages = { kittens: 'play/kittens-maxx/index.html' };
 const blogRoutes = new Set(Object.values(blogPages).map(page => '/' + page.replace('/index.html', '')));
 
 /** Serve the board API + realtime socket from the same origin as the app (dev and preview). */
@@ -58,7 +59,7 @@ export default defineConfig({
   })],
   build: {
     rollupOptions: {
-      input: { board: 'index.html', browser: 'browser/index.html', imageSearch: 'image-search.html', changelog: 'changelog/index.html', ...blogPages },
+      input: { board: 'index.html', browser: 'browser/index.html', imageSearch: 'image-search.html', changelog: 'changelog/index.html', ...blogPages, ...playPages },
     },
   },
   server: { port: 5317, host: '127.0.0.1' },

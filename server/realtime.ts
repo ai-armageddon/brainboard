@@ -11,6 +11,8 @@ import { BOARDS_DIR, ensureDirs, isValidId, newId, NotFoundError, readBoard, wri
 import { archiveBoardFile, startArchiveCleanup } from './archives.ts';
 import { startSiteMonitor } from './site-controls.ts';
 import { inviteToken, isCrossSite, ownerKeyOf, owns, principal } from './auth.ts';
+import { SOCKET_PATH } from '../src/meow/room.ts';
+import { joinPlay, playListing } from './meow.ts';
 
 /** How a client got in: as the board's owner, or with an invite token. */
 type Identity = { owner: true; token: null } | { owner: false; token: string; key: string | null };
@@ -670,11 +672,17 @@ export function attachRealtime(server: Server) {
       }
       if (connections > before) boards++;
     }
-    return { connections, boards, voice };
+    const playing = playListing().count;
+    return { connections: connections + playing, boards: boards + (playing ? 1 : 0), voice };
   });
+  const play = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024, clientTracking: false });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    if (url.pathname === SOCKET_PATH) {
+      if (!req.headers.origin || isCrossSite(req)) return reject(socket, 403, 'Forbidden');
+      return play.handleUpgrade(req, socket, head, joinPlay);
+    }
     if (url.pathname !== '/ws') return; // leave other sockets (e.g. Vite HMR) alone
     void (async () => {
       if (isCrossSite(req)) return reject(socket, 403, 'Forbidden');

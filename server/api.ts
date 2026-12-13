@@ -2,6 +2,8 @@
 import { acceptFriend, friendProfile, friendStatus, listFriends, removeFriend, requestFriend } from './friends.ts';
 import { searchBoards } from './search.ts';
 import { acceptsPicture } from './profile-picture.ts';
+import { DIRECTORY_URL } from '../src/meow/room.ts';
+import { playListing } from './meow.ts';
 import { DEFAULT_PREVIEW } from '../src/link-preview.ts';
 import { boardCard, previewInput, sendCard, sendInviteImage } from './meta.ts';
 import os from 'node:os';
@@ -114,6 +116,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     // has no origin, so it has no identity here (and is given none).
     if (parts[0] === 'browse' && method === 'GET') return await handleBrowse(req, res, url), true;
     if (isCrossSite(req)) return send(res, 403, { error: 'cross-site request refused' }), true;
+    if (url.pathname === DIRECTORY_URL && method === 'GET') return send(res, 200, playListing()), true;
     const p = principal(req, res);
 
     // ---- session & accounts

@@ -140,6 +140,16 @@ Open **Friends** in the board menu to search by screen name or account ID and ma
 - **Reaching people.** On brainboard.ink, links just work. When you run it yourself, `npm run dev` and `npm start` listen only on your computer. For people on the same Wi-Fi, run `npm run share` and the Share dialog picks your network address. For anyone else, run `npm start` behind a tunnel, for example `cloudflared tunnel --url http://localhost:5317`, and paste the tunnel's address into **Link address**.
 - **Security.** Each board belongs to the account or browser that made it. Everyone else needs an invite link. Cross-site requests are refused, and roles are enforced on the server, not just in the UI. When you run it locally, your own computer also sees boards that have no owner, such as older boards and ones AI agents create over MCP.
 
+### Public fun
+
+Choose **All boards → Public fun → Kittens MAXX** or visit `/play/kittens-maxx/`. This public play board gives each visitor a random nickname. The live count includes up to 25 connected players. Miso and Pixel, the two sticker bots, have separate labels and take no seats. Each server process hosts one room in memory. When everyone leaves, the drawings and scores disappear.
+
+Vote for your favorite kitten each round, race to catch the moving yarn, or draw and stamp stickers together. The room keeps the latest 120 marks. You can undo your own marks or hide doodles locally.
+
+The first interaction starts the original soundtrack. Use **DJ booth** to pick a track for everyone or share a YouTube link during your two-minute turn. Viewers click **Watch DJ video** to opt in. The visible player starts at the room’s elapsed time and replaces the music for that viewer. Music volume and sound effects are personal settings.
+
+Run `npm run test:meow` to check the room and capacity limit with real WebSocket connections.
+
 ## Vim keys
 
 ![The command line, completing commands that start with f](docs/screenshots/vim.png)

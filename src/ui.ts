@@ -483,6 +483,7 @@ export function buildUI() {
       case 'new-board': void newBoard(); break;
       case 'friends': openHome('friends'); break;
       case 'home': openHome(); break;
+      case 'public-fun': openHome('public-fun'); break;
       case 'archives': openHome('archives'); break;
       case 'rename': startRename(); break;
       case 'delete-board': void archiveCurrentBoard(); break;

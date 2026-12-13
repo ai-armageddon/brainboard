@@ -1,5 +1,6 @@
 // The boards screen: what's live now, what you opened recently, what was shared with you, and all your boards.
-// It only ever lists boards you own or that were shared with you (a link you opened, or an invite to your account).
+// Public fun uses a separate room directory. Personal board lists stay private.
+import { publicGames } from './meow/discover';
 import { initFriends, showFriends } from './friends';
 import { avatarFace } from './avatar';
 import { account, api, boardCallCount, events, session, type BoardMeta, type LivePerson, type SharedBoard } from './net';
@@ -205,7 +206,7 @@ function go(id: string, kind: string) {
   if (board) navigateToBoard(board.id, board.name, 'token' in board ? board.token : undefined);
 }
 
-export function openHome(page: 'boards' | 'friends' | 'archives' = 'boards') {
+export function openHome(page: 'boards' | 'friends' | 'archives' | 'public-fun' = 'boards') {
   if (page === 'archives' && session.invite) return;
   closePopovers();
   const el = $('home');
@@ -213,12 +214,22 @@ export function openHome(page: 'boards' | 'friends' | 'archives' = 'boards') {
   clearInterval(refreshTimer);
   el.querySelector<HTMLElement>('.home-body')!.hidden = page !== 'boards';
   $('friends-body').hidden = page !== 'friends';
+  $('public-fun-body').hidden = page !== 'public-fun';
   $('archives-body').hidden = page !== 'archives';
-  $('home-title').textContent = { boards: 'Boards', friends: 'Friends', archives: 'Archives' }[page];
+  $('home-title').textContent = { boards: 'Boards', friends: 'Friends', archives: 'Archives', 'public-fun': 'Find a board' }[page];
   for (const tab of el.querySelectorAll<HTMLElement>('[data-page]')) {
     tab.setAttribute('aria-current', tab.dataset.page === page ? 'page' : 'false');
   }
   if (page === 'friends') return showFriends();
+  if (page === 'public-fun') {
+    const refresh = publicGames($('public-fun-body'), session.scratch);
+    void refresh();
+    refreshTimer = window.setInterval(() => {
+      if (el.hidden) clearInterval(refreshTimer);
+      else if (!document.hidden) void refresh();
+    }, 3000);
+    return;
+  }
   if (page === 'archives') return void showArchives();
   query = '';
   const input = el.querySelector<HTMLInputElement>('.home-search')!;
@@ -275,8 +286,8 @@ export function initHome() {
     const t = e.target as Element;
     if (t === el || t.closest('.close')) return closeHome();
     const tab = t.closest<HTMLElement>('[data-page]');
-    if (tab) return openHome(tab.dataset.page === 'friends' || tab.dataset.page === 'archives' ? tab.dataset.page : 'boards');
-    if (t.closest('#friends-body, #archives-body')) return;
+    if (tab) return openHome(tab.dataset.page === 'friends' || tab.dataset.page === 'archives' || tab.dataset.page === 'public-fun' ? tab.dataset.page : 'boards');
+    if (t.closest('#friends-body, #archives-body, #public-fun-body')) return;
     if (t.closest('.home-scratch')) { closeHome(); openScratch(); return; }
     if (t.closest('.home-new')) { closeHome(); void newBoard(); return; }
     const b = t.closest<HTMLElement>('[data-id]');

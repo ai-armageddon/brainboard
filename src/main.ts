@@ -133,6 +133,10 @@ async function main() {
   else {
     openDraft();
     void loadBoards(boards);
+    if (params.has('public-fun')) {
+      history.replaceState(null, '', location.pathname);
+      openHome('public-fun');
+    }
   }
 
   window.addEventListener('hashchange', () => {
