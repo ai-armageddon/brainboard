@@ -6,6 +6,7 @@ import {
   type AuthenticationResponseJSON, type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import { PUBLIC_URL } from './config.ts';
+import { requireSiteAction } from './site-controls.ts';
 import { createUser, newUserId, updateUser, userByPasskey, type Passkey, type User } from './accounts.ts';
 
 const RP_NAME = 'brainboard';
@@ -73,6 +74,7 @@ export async function registrationVerify(req: IncomingMessage, flowId: unknown, 
   const rp = relyingParty(req);
   const flow = take(flowId);
   if (!rp || !flow || flow.kind === 'login') throw new Error('That took too long. Please try again.');
+  if (flow.kind === 'signup') await requireSiteAction('signups');
   const v = await verifyRegistrationResponse({
     response, expectedChallenge: flow.challenge, expectedOrigin: rp.origin, expectedRPID: rp.rpID, requireUserVerification: false,
   });

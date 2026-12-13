@@ -9,6 +9,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { BOARDS_DIR, ensureDirs, isValidId, newId, NotFoundError, readBoard, writeBoard, type Board } from './store.ts';
 import { archiveBoardFile, startArchiveCleanup } from './archives.ts';
+import { startSiteMonitor } from './site-controls.ts';
 import { inviteToken, isCrossSite, ownerKeyOf, owns, principal } from './auth.ts';
 
 /** How a client got in: as the board's owner, or with an invite token. */
@@ -656,6 +657,21 @@ function reject(socket: Duplex, status: number, msg: string) {
 
 export function attachRealtime(server: Server) {
   startArchiveCleanup(server);
+  startSiteMonitor(server, async () => {
+    let connections = 0, boards = 0, voice = 0;
+    for (const pending of rooms.values()) {
+      const room = await pending;
+      if (!room || room.dead) continue;
+      const before = connections;
+      for (const client of room.clients) {
+        if (client.ws.readyState !== client.ws.OPEN) continue;
+        connections++;
+        if (client.voice) voice++;
+      }
+      if (connections > before) boards++;
+    }
+    return { connections, boards, voice };
+  });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://localhost');

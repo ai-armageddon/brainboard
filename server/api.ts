@@ -21,6 +21,7 @@ import {
 } from './sharing.ts';
 import { archiveBoard, liveBoard, liveBoardPresence, onlineByInvite, refreshAccess, renameLiveBoard } from './realtime.ts';
 import { changeArchive, listArchives } from './archives.ts';
+import { requireSiteAction, SiteControlError } from './site-controls.ts';
 import { EXPORT_TYPES, exportBoard, type ExportFormat } from './export.ts';
 import {
   BACKDROPS, MediaUploadError, VIDEO_TYPES, addCapture, addShot, cleanMediaName, getMedia, itemFile, listMedia, mediaFile, publicMedia,
@@ -429,6 +430,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         if (!p.user || (await getOwner(id)) !== userKey(p.user.id)) return send(res, 403, { error: 'Sign in as the board owner.' }), true;
         const body = await readJson<{ enabled?: boolean }>(req);
         if (typeof body.enabled !== 'boolean') return send(res, 400, { error: 'Choose a board visibility.' }), true;
+        if (body.enabled) {
+          const existing = (await getSharing(id)).publicInvite;
+          if (existing) return send(res, 200, { publicToken: existing.token }), true;
+          await requireSiteAction('publishing');
+        }
         const publicToken = await setBoardPublic(id, body.enabled);
         await refreshAccess(id);
         return send(res, 200, { publicToken }), true;
@@ -460,6 +466,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         const token = parts[3];
         if (!token && method === 'POST') {
           const body = await readJson<{ role?: InviteRole; label?: string; from?: string; email?: string; friendId?: string }>(req);
+          await requireSiteAction('invites');
           const inviter = p.user?.name ?? String(body.from ?? '');
           const email = cleanEmail(body.email);
           if (email && !validEmail(email)) return send(res, 400, { error: 'That email doesn’t look right' }), true;
@@ -504,7 +511,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
 
     send(res, 404, { error: 'unknown endpoint' });
   } catch (err) {
-    if (err instanceof NotFoundError) send(res, 404, { error: err.message });
+    if (err instanceof SiteControlError) send(res, err.status, { error: err.message });
+    else if (err instanceof NotFoundError) send(res, 404, { error: err.message });
     else {
       console.error('[brainboard api]', err);
       send(res, 500, { error: (err as Error).message });
@@ -545,6 +553,7 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, parts: stri
     switch (route) {
       case 'POST signup': {
         const b = await readJson<{ name?: string; email?: string; password?: string; picture?: string }>(req);
+        await requireSiteAction('signups');
         const name = cleanName(b.name), email = cleanEmail(b.email), password = String(b.password ?? '');
         if (!name) throw new AuthError(400, 'Choose a screen name.');
         if (!validEmail(email)) throw new AuthError(400, 'That email doesn’t look right.');
@@ -564,6 +573,7 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, parts: stri
       }
       case 'POST passkey/register/options': {
         const b = await readJson<{ name?: string }>(req);
+        if (!p.user) await requireSiteAction('signups');
         const name = cleanName(b.name);
         if (!p.user && !name) throw new AuthError(400, 'Choose a screen name.');
         return send(res, 200, await registrationOptions(req, { name, user: p.user }));
@@ -600,7 +610,7 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, parts: stri
     }
     send(res, 404, { error: 'unknown endpoint' });
   } catch (err) {
-    if (err instanceof AuthError) return send(res, err.status, { error: err.message });
+    if (err instanceof AuthError || err instanceof SiteControlError) return send(res, err.status, { error: err.message });
     console.warn('[brainboard auth]', (err as Error).message);
     send(res, 400, { error: (err as Error).message || 'Something went wrong.' });
   }
