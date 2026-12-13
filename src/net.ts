@@ -19,7 +19,7 @@ export interface ArchivedBoard extends BoardMeta { archivedAt: string; expiresAt
 export interface PublicBoard { id: string; name: string; token: string; mine: boolean; live: number }
 /** A board someone else owns that was shared with you (a link you opened, or an invite to your account). */
 export interface SharedBoard {
-  id: string; name: string; role: 'editor' | 'viewer'; from: string | null; token: string;
+  id: string; name: string; rev: number; role: 'editor' | 'viewer'; from: string | null; token: string;
   updated: string; lastHere: string | null; itemCount: number; inCall?: number; people: LivePerson[];
 }
 
@@ -223,10 +223,13 @@ export async function addBoardImage(blob: Blob, progress?: (fraction: number) =>
 
 export const missingScratchImage = (id: string) => typeof id === 'string' && id.startsWith('scratch:') && !localImages.has(id);
 
-export function imageUrl(id: string) {
+export function imageUrl(id: string, size?: 256 | 1024) {
   const image = localImages.get(id);
   if (image) return image.url;
-  return `/api/images/${encodeURIComponent(id)}${session.invite ? `?invite=${encodeURIComponent(session.invite)}` : ''}`;
+  const q = new URLSearchParams();
+  if (session.invite) q.set('invite', session.invite);
+  if (size) q.set('size', String(size));
+  return `/api/images/${encodeURIComponent(id)}${q.size ? '?' + q : ''}`;
 }
 
 export async function saveScratchBoard(name: string) {

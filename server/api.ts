@@ -20,12 +20,13 @@ import {
   transferOwnership, updateInvite, type Invite, type InviteRole,
 } from './sharing.ts';
 import {
-  archiveBoard, boardHeadcount, keepBoard, listedBoard, liveBoard, liveBoardPresence, onlineByInvite,
+  archiveBoard, boardHeadcount, flushBoard, keepBoard, listedBoard, liveBoard, liveBoardPresence, onlineByInvite,
   refreshAccess, renameLiveBoard, scheduleDraftCleanup,
 } from './realtime.ts';
 import { changeArchive, listArchives } from './archives.ts';
 import { requireSiteAction, SiteControlError } from './site-controls.ts';
-import { EXPORT_TYPES, exportBoard, type ExportFormat } from './export.ts';
+import { boardPreview, imageCopy, prepareImage, previewKey, PreviewBusy } from './previews.ts';
+import { EXPORT_TYPES, exportBoard, type ExportFormat, type ExportOpts } from './export.ts';
 import {
   BACKDROPS, MediaUploadError, VIDEO_TYPES, addCapture, addShot, cleanMediaName, getMedia, itemFile, listMedia, mediaFile, publicMedia,
   recordingBytes, renameMedia, renderShot, setPoster, transferMedia, trashMedia, type Backdrop, type VideoExt,
@@ -194,7 +195,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         const owner = await getOwner(boardId);
         const ownerName = owner?.startsWith('user:') ? getUser(owner.slice(5))?.name : undefined;
         out.push({
-          id: boardId, name: b.name, role: invite.role, from: ownerName ?? invite.from ?? null, token: invite.token,
+          id: boardId, name: b.name, rev: b.rev, role: invite.role, from: ownerName ?? invite.from ?? null, token: invite.token,
           updated: b.updated, lastHere, itemCount: b.items.length, ...(presence.get(boardId) ?? { people: [], inCall: 0 }),
         });
       }
@@ -211,14 +212,22 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         const want = url.searchParams.get('id');
         const buf = await readBody(req);
         const saved = await putImage(buf, req.headers['content-type'] ?? null, p.local && want && isValidId(want) ? want : undefined);
+        void prepareImage(saved).catch(() => {}); // retried on first use
         return send(res, 201, { id: saved }), true;
       }
       if (id && method === 'GET') {
         if (!p.user && !p.anonId && !p.local && !(token && (await tokenBoards(token)).length)) return send(res, 403, { error: 'forbidden' }), true;
         const f = await findImage(id);
         if (!f) return send(res, 404, { error: 'not found' }), true;
-        res.writeHead(200, { 'content-type': f.mime, 'cache-control': 'private, max-age=31536000, immutable' });
-        res.end(await fs.readFile(f.file));
+        const size = Number(url.searchParams.get('size'));
+        const scaled = size === 256 || size === 1024;
+        const copy = scaled ? await imageCopy(id, size) : null;
+        const bytes = copy ?? await fs.readFile(f.file);
+        res.writeHead(200, {
+          'content-type': copy ? 'image/png' : f.mime,
+          'cache-control': scaled && !copy ? 'no-store' : 'private, max-age=31536000, immutable',
+        });
+        res.end(bytes);
         return true;
       }
     }
@@ -255,12 +264,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       const id = parts[1];
       const token = inviteToken(req, url);
       if (!isValidId(id) || !((await owns(p, id)) || (token && (await findInvite(id, token))))) return send(res, 403, { error: 'forbidden' }), true;
-      const b = (await liveBoard(id)) ?? (await readBoard(id));
-      if (!b) return send(res, 404, { error: 'not found' }), true;
-      const format = url.searchParams.get('format') as ExportFormat;
-      if (!(format in EXPORT_TYPES)) return send(res, 400, { error: 'unknown format' }), true;
       const q = url.searchParams;
-      const out = await exportBoard(b, format, {
+      const format = q.get('format') as ExportFormat;
+      if (!Object.hasOwn(EXPORT_TYPES, format)) return send(res, 400, { error: 'unknown format' }), true;
+      const opts: ExportOpts = {
         ids: q.get('ids')?.split(',').filter(isValidId),
         theme: q.get('theme') === 'dark' ? 'dark' : 'light',
         background: q.get('bg') !== '0',
@@ -268,7 +275,32 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         max: Number(q.get('max')) || undefined,
         onePage: q.get('layout') === 'canvas',
         previewPage: format === 'png' ? Number(q.get('pdfPage')) || undefined : undefined,
-      });
+      };
+      // max is for the 360 px home and 900 px dialog previews. Downloads use scale.
+      if (format === 'png' && q.has('max')) {
+        if (!opts.max || !Number.isInteger(opts.max) || opts.max < 1 || opts.max > 1024 ||
+            (q.has('pdfPage') && (!opts.previewPage || !Number.isSafeInteger(opts.previewPage) || opts.previewPage < 1))) {
+          return send(res, 400, { error: 'Invalid preview size or page' }), true;
+        }
+        // Welcome cards name a saved revision. The export dialog also needs recent live edits.
+        if (!q.has('rev')) await flushBoard(id);
+        const saved = await readBoard(id);
+        if (!saved) return send(res, 404, { error: 'not found' }), true;
+        const etag = '"' + previewKey(saved, opts) + '"';
+        const headers = { etag, 'cache-control': 'private, no-cache' };
+        if (req.headers['if-none-match']?.split(',').some(t => t.trim().replace(/^W\//, '') === etag)) {
+          res.writeHead(304, headers).end();
+          return true;
+        }
+        const { png, incomplete } = await boardPreview(saved, opts);
+        if (!png) return send(res, 422, { error: 'Nothing to export yet' }), true;
+        res.writeHead(200, { 'content-type': 'image/png', ...(incomplete ? { 'cache-control': 'no-store' } : headers) });
+        res.end(png);
+        return true;
+      }
+      const b = (await liveBoard(id)) ?? (await readBoard(id));
+      if (!b) return send(res, 404, { error: 'not found' }), true;
+      const out = await exportBoard(b, format, opts);
       if (out === null) return send(res, 422, { error: 'Nothing to export yet' }), true;
       const name = `${(b.name || 'brainboard').replace(/[\\/:*?"<>|]+/g, '').trim() || 'brainboard'}.${EXPORT_TYPES[format].ext}`;
       res.writeHead(200, {
@@ -539,7 +571,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     send(res, 404, { error: 'unknown endpoint' });
   } catch (err) {
     if (err instanceof SiteControlError) send(res, err.status, { error: err.message });
-    else if (err instanceof NotFoundError) send(res, 404, { error: err.message });
+    else if (err instanceof PreviewBusy) {
+      res.setHeader('retry-after', '2');
+      send(res, 503, { error: 'Preview temporarily unavailable' });
+    } else if (err instanceof NotFoundError) send(res, 404, { error: err.message });
     else {
       console.error('[brainboard api]', err);
       send(res, 500, { error: (err as Error).message });

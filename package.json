@@ -22,7 +22,7 @@
     "browser": "node tools/local-browser.ts",
     "test:browser": "node tools/test-browser.mjs",
     "test:archive": "node --test tools/test-archive.mjs",
-    "test:preview": "node --test tools/test-link-preview.mjs",
+    "test:preview": "node --test tools/test-link-preview.mjs tools/test-board-preview.mjs tools/test-image-display.mjs tools/test-room-lifecycle.mjs",
     "test:public-boards": "node --test tools/test-public-boards.mjs",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "vite build && node server/main.ts",

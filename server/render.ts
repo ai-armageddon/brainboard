@@ -1,5 +1,6 @@
 // Render a board (or part of it) to PNG so multimodal agents can see what the user sees.
 import { createCanvas, type SKRSContext2D } from '@napi-rs/canvas';
+import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { linkUrl, textSpans } from '../src/text-runs.ts';
 import { FONTS, TEXT_HIGHLIGHT, cornerRadius, type Box, type ColorKey, type Item, type NodeItem, type TextualItem, type EdgeItem } from '../src/types.ts';
@@ -87,7 +88,7 @@ function textBlock(lines: string[], x: number, y: number, fs: number, lh: number
   return backgrounds.join('') + `<text x="${n(x)}" y="${n(y)}" font-family="${esc(FONT)}" font-size="${n(fs)}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" xml:space="preserve">${spans}</text>`;
 }
 
-async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme]): Promise<string> {
+async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme], image: typeof readImage): Promise<string> {
   switch (it.type) {
     case 'note': {
       const fs = it.fs, padX = fs * 1.05, padY = fs * 0.95, lh = fs * 1.38;
@@ -110,7 +111,7 @@ async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme]): Promise<string
         textBlock(lines, it.x + it.w / 2, top, it.fs, lh, P.text, 'middle', 500, it, P);
     }
     case 'image': {
-      const img = await readImage(it.blob);
+      const img = await image(it.blob);
       const r = cornerRadius(it);
       const box = `x="${n(it.x)}" y="${n(it.y)}" width="${n(it.w)}" height="${n(it.h)}"`;
       const ph = `<rect ${box} rx="${n(r || 2)}" fill="${P.placeholder}"/>`;
@@ -125,6 +126,8 @@ async function nodeSvg(it: NodeItem, P: (typeof PALETTE)[Theme]): Promise<string
 }
 
 export interface SvgOpts {
+  /** Only a preview may substitute smaller sources. The fraction is the item's share of the long side. */
+  previewImage?: (blob: string, fraction: number) => ReturnType<typeof readImage>;
   ids?: string[];
   showIds?: boolean;
   theme?: Theme;
@@ -176,7 +179,11 @@ export async function boardSvg(b: Board, opts: SvgOpts = {}): Promise<{ svg: str
     const g = edgeGeom(a, c, e.sw);
     parts.push(`<path d="${g.d}" fill="none" stroke="${P.ink[e.color]}" stroke-width="${n(e.sw)}" stroke-linecap="round"/><path d="${g.arrow}" fill="${P.ink[e.color]}"/>`);
   }
-  for (const it of nodes) parts.push(await nodeSvg(it, P));
+  for (const it of nodes) {
+    const preview = opts.previewImage;
+    const image = preview ? (blob: string) => preview(blob, Math.max(it.w, it.h) / Math.max(box.w, box.h)) : readImage;
+    parts.push(await nodeSvg(it, P, image));
+  }
   for (const e of edges) {
     if (!e.label) continue;
     const g = edgeGeom(byId.get(e.from) as NodeItem, byId.get(e.to) as NodeItem, e.sw);
@@ -212,11 +219,19 @@ export async function boardSvg(b: Board, opts: SvgOpts = {}): Promise<{ svg: str
   return { svg, box };
 }
 
-/** Rasterise an SVG from boardSvg at `scale` pixels per board unit. */
-export function rasterize(svg: string, width: number) {
+// Reuse the PDF viewer's bundled faces for plain previews. Scanning every system
+// font for a tiny PNG can cost more memory than all the resized images together.
+const previewFonts = ['Regular', 'Bold'].map(face =>
+  fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts/LiberationSans-' + face + '.ttf', import.meta.url)));
+
+export function rasterize(svg: string, width: number, previewHeight?: number) {
+  const tall = previewHeight !== undefined && previewHeight > width;
+  const plain = previewHeight !== undefined && !/[^\x00-\x7f]|<tspan[^>]*font-family=/.test(svg);
   return new Resvg(svg, {
-    fitTo: { mode: 'width', value: Math.max(1, Math.round(width)) },
-    font: { loadSystemFonts: true, defaultFontFamily: 'Helvetica' },
+    fitTo: { mode: tall ? 'height' : 'width', value: Math.max(1, Math.round(tall ? previewHeight : width)) },
+    font: plain
+      ? { loadSystemFonts: false, fontFiles: previewFonts, defaultFontFamily: 'Liberation Sans', sansSerifFamily: 'Liberation Sans' }
+      : { loadSystemFonts: true, defaultFontFamily: 'Helvetica' },
   }).render();
 }
 

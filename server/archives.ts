@@ -6,7 +6,7 @@ import { ARCHIVE_DAYS } from '../src/protocol.ts';
 import { owns, type Principal } from './auth.ts';
 import { removeSharing } from './sharing.ts';
 import {
-  ARCHIVES_DIR, boardExists, boardPath, ensureDirs, isValidId, metaOf, moveBoardFile, NotFoundError, withBoardWrite, type Board,
+  ARCHIVES_DIR, boardExists, boardPath, ensureDirs, isValidId, metaOf, moveBoardFile, NotFoundError, removePreviews, withBoardWrite, type Board,
 } from './store.ts';
 
 const retention = ARCHIVE_DAYS * 86_400_000;
@@ -48,6 +48,7 @@ export async function archiveBoardFile(id: string) {
     ensureDirs();
     if (!await boardExists(id)) throw new NotFoundError('Board not found.');
     await moveBoardFile(boardPath(id), path.join(ARCHIVES_DIR, `${id}-${Date.now()}.json`));
+    await removePreviews(id);
   });
 }
 

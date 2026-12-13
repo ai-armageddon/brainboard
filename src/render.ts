@@ -1,5 +1,6 @@
 import { S, setRenderer, scheduleSave } from './state';
-import { cornerRadius, type Box, type Item, type NodeItem } from './types';
+import { cornerRadius, type Box, type ImageItem, type Item, type NodeItem } from './types';
+import { displaySize } from './image-display';
 import { edgeGeom, shapePath, inkPath, unionBox } from './geometry';
 import { renderContributorDots } from './contributor-dots';
 import { drawText } from './format';
@@ -38,6 +39,25 @@ const els = new Map<string, NodeEl>();
 interface EdgeEls { g: SVGGElement; hit: SVGPathElement; line: SVGPathElement; arrow: SVGPathElement; label: HTMLDivElement; txt: HTMLDivElement }
 const edgeEls = new Map<string, EdgeEls>();
 
+const images = new Map<HTMLImageElement, ImageItem>();
+let cameraTimer = 0, imageFrame = 0;
+function refreshImages() {
+  if (!images.size) return;
+  const { innerWidth, innerHeight, devicePixelRatio } = window;
+  for (const [img, it] of images) {
+    const size = displaySize(it, S.cam, innerWidth, innerHeight, devicePixelRatio);
+    const current = img.getAttribute('src');
+    if (size === null) {
+      if (current) img.removeAttribute('src');
+      continue;
+    }
+    // Avoid loading originals as the initial zoom-to-fit animation passes through 100%.
+    if (cameraTimer && current) continue;
+    const src = imageUrl(it.blob, cameraTimer ? 256 : size);
+    if (current !== src) img.src = src;
+  }
+}
+
 export const textElOf = (id: string): HTMLDivElement | null =>
   els.get(id)?._txt ?? edgeEls.get(id)?.txt ?? null;
 export const edgeElsOf = (id: string) => edgeEls.get(id);
@@ -58,6 +78,17 @@ function createNodeEl(it: NodeItem): NodeEl {
   if (it.type === 'image') {
     const img = document.createElement('img');
     img.draggable = false;
+    img.decoding = 'async';
+    // A full resize queue can briefly return 503. Retry only while this source is still visible.
+    let retries = 0;
+    img.onload = () => { retries = 0; };
+    img.onerror = () => {
+      const src = img.getAttribute('src');
+      if (!src?.includes('size=') || retries >= 2) return;
+      window.setTimeout(() => {
+        if (images.has(img) && img.getAttribute('src') === src && !img.naturalWidth) img.src = src;
+      }, 2000 * ++retries);
+    };
     img.alt = '';
     el.append(img);
   } else if (it.type === 'stroke') {
@@ -125,9 +156,7 @@ function updateNodeEl(el: NodeEl, it: NodeItem, z: number) {
       st.width = `${it.w}px`;
       st.height = `${it.h}px`;
       st.borderRadius = it.round ? `${cornerRadius(it)}px` : '';
-      const img = el.firstElementChild as HTMLImageElement;
-      const u = imageUrl(it.blob);
-      if (img.getAttribute('src') !== u) img.src = u;
+      images.set(el.firstElementChild as HTMLImageElement, it);
       break;
     }
     case 'stroke': {
@@ -250,6 +279,7 @@ function renderSelection(map: Map<string, Item>) {
 }
 
 export function render() {
+  images.clear();
   const map = new Map<string, Item>();
   for (const it of S.items) map.set(it.id, it);
 
@@ -267,6 +297,7 @@ export function render() {
     updateNodeEl(el, it, i + 1);
   });
   for (const [id, el] of els) if (!seen.has(id)) { el.remove(); els.delete(id); }
+  refreshImages();
 
   // Notes grow with their content; text items size to their content.
   let resized = false;
@@ -303,5 +334,9 @@ export function applyCamera() {
   while (g > 56) g /= 4;
   viewport.style.backgroundSize = `${g}px ${g}px`;
   viewport.style.backgroundPosition = `${x}px ${y}px`;
+  // Panning/zooming transforms the world without running render().
+  clearTimeout(cameraTimer);
+  cameraTimer = window.setTimeout(() => { cameraTimer = 0; refreshImages(); }, 100);
+  if (images.size && !imageFrame) imageFrame = requestAnimationFrame(() => { imageFrame = 0; refreshImages(); });
   hooks.afterCamera();
 }

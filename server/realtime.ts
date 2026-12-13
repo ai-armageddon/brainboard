@@ -9,7 +9,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import {
   BOARDS_DIR, boardPath, emptyDraft, ensureDirs, isValidId, listBoardIds, newId, NotFoundError,
-  readBoard, withBoardWrite, writeBoard, type Board,
+  readBoard, removePreviews, withBoardWrite, writeBoard, type Board,
 } from './store.ts';
 import { archiveBoardFile, startArchiveCleanup } from './archives.ts';
 import { startSiteMonitor } from './site-controls.ts';
@@ -47,11 +47,15 @@ interface Room {
   /** item json + order as last written to / read from disk */
   known: Map<string, string>;
   knownOrder: string[];
+  knownViews: string;
+  knownName: string;
   writtenRev: number;
   removedCredits: Map<string, ItemCredit>;
   dirty: boolean;
-  saving?: Promise<void>;
+  archiving?: boolean;
   timer: NodeJS.Timeout | null;
+  writing?: Promise<boolean>;
+  idle?: NodeJS.Timeout;
   clients: Set<Client>;
   presenter: string | null;
   settings: BoardSettings;
@@ -75,10 +79,13 @@ function getRoom(id: string): Promise<Room | null> {
       if (!board) { rooms.delete(id); return null; }
       const s = snapshot(board.items);
       const sharing = await getSharing(id);
-      return {
-        id, board, removedCredits: new Map(), known: s.known, knownOrder: s.order, writtenRev: board.rev, dirty: false, timer: null,
+      const room: Room = {
+        id, board, removedCredits: new Map(), known: s.known, knownOrder: s.order, knownViews: JSON.stringify(board.views ?? []),
+        knownName: board.name, writtenRev: board.rev, dirty: false, timer: null,
         clients: new Set(), presenter: null, settings: { ...sharing.settings }, browser: null, dead: false,
       };
+      releaseWhenIdle(room); // HTTP-only operations, e.g. renaming a closed board.
+      return room;
     })();
     rooms.set(id, p);
   }
@@ -108,8 +115,8 @@ export function scheduleDraftCleanup(id: string) {
 async function discardEmptyDraft(id: string) {
   // Load the same room that joins and explicit saves use, including after a restart.
   const room = await getRoom(id);
-  if (!room || room.dead || room.clients.size || !emptyDraft(room.board)) return;
-  await room.saving;
+  if (!room || room.dead || room.archiving || room.clients.size || !emptyDraft(room.board)) return;
+  await room.writing;
   if (room.dirty) return;
   await withBoardWrite(id, async () => {
     const saved = await readBoard(id);
@@ -117,7 +124,7 @@ async function discardEmptyDraft(id: string) {
     const sharing = await getSharing(id);
     if (sharing.invites.length || sharing.publicInvite || sharing.preview) return;
     // A new connection or a newer close event invalidates this attempt.
-    if (room.dead || room.clients.size || room.dirty || !emptyDraft(room.board) || draftTimers.has(id)) return;
+    if (room.dead || room.archiving || room.clients.size || room.dirty || room.writing || !emptyDraft(room.board) || draftTimers.has(id)) return;
     room.dead = true;
     try {
       await fs.unlink(boardPath(id));
@@ -125,7 +132,9 @@ async function discardEmptyDraft(id: string) {
       room.dead = false;
       throw error;
     }
+    clearTimeout(room.idle);
     rooms.delete(id);
+    await removePreviews(id);
     await removeSharing(id);
   });
 }
@@ -148,24 +157,27 @@ export async function listedBoard(id: string) {
 /** User intent to keep an otherwise empty board survives future clears and disconnects. */
 export async function keepBoard(id: string) {
   const room = await getRoom(id);
-  if (!room || room.dead) throw new NotFoundError('Board not found.');
+  if (!room || room.dead || room.archiving) throw new NotFoundError('Board not found.');
   if (room.board.automatic) {
     delete room.board.automatic;
     cancelDraftCleanup(id);
-    await persist(room);
+    room.dirty = true;
+    await flushBoard(id);
   }
   return room.board;
 }
 
 // ------------------------------------------------------------------ persistence
 
-function schedulePersist(room: Room) {
+function schedulePersist(room: Room, retry = false) {
   room.dirty = true;
-  room.timer ??= setTimeout(() => { void persist(room); }, 250);
+  room.timer ??= setTimeout(() => void persist(room, retry), retry ? 5000 : 250);
 }
 
 function retireRoom(room: Room) {
   room.dead = true;
+  clearTimeout(room.idle);
+  cancelDraftCleanup(room.id);
   if (room.timer) clearTimeout(room.timer);
   broadcast(room, { t: 'deleted' });
   closeBrowser(room);
@@ -176,11 +188,12 @@ function retireRoom(room: Room) {
 /** Use the live state so renaming doesn't replace pending edits or views with an older file. */
 export async function renameLiveBoard(id: string, name: string) {
   const room = await getRoom(id);
-  if (!room || room.dead) throw new NotFoundError('Board not found.');
+  if (!room || room.dead || room.archiving) throw new NotFoundError('Board not found.');
   room.board.name = name.trim() || room.board.name;
   delete room.board.automatic;
   cancelDraftCleanup(id);
-  await persist(room);
+  room.dirty = true;
+  await flushBoard(id);
   broadcast(room, { t: 'meta', name: room.board.name });
   return room.board;
 }
@@ -188,42 +201,71 @@ export async function renameLiveBoard(id: string, name: string) {
 /** Freeze incoming edits, flush the last acknowledged ones, then move the file. */
 export async function archiveBoard(id: string) {
   const room = await getRoom(id);
-  if (!room || room.dead) throw new NotFoundError('Board not found.');
-  room.dead = true;
-  if (room.timer) clearTimeout(room.timer);
-  room.timer = null;
+  if (!room || room.dead || room.archiving) throw new NotFoundError('Board not found.');
+  room.archiving = true;
   try {
-    await room.saving;
     if (room.board.automatic) {
       delete room.board.automatic;
       room.dirty = true;
     }
-    if (room.dirty) await persist(room);
+    await flushBoard(id);
     await archiveBoardFile(id);
   } catch (err) {
-    room.dead = false;
-    if (room.dirty) schedulePersist(room);
+    room.archiving = false;
+    releaseWhenIdle(room);
     throw err;
   }
-  cancelDraftCleanup(id);
   retireRoom(room);
 }
 
-function persist(room: Room) {
+async function persist(room: Room, force = false) {
+  // Edits can arrive during a write. Never let a slower old rename win.
+  while (room.writing) await room.writing;
   if (room.timer) clearTimeout(room.timer);
   room.timer = null;
+  if (room.dead || !room.dirty) return true;
+  room.writing = save(room, force || fileTimers.has(room.id)).catch(err => {
+    console.error('[brainboard] failed to save board', room.id, err);
+    if (!room.dead) schedulePersist(room, true);
+    return false;
+  }).finally(() => { room.writing = undefined; });
+  return room.writing;
+}
+
+async function save(room: Room, checkDisk: boolean) {
+  // A forced flush may run before the watcher receives a rename or deletion.
+  if (checkDisk) mergeSaved(room, await readBoard(room.id));
+  if (room.dead) return true;
   room.dirty = false;
-  room.board.rev = Math.max(room.board.rev, room.writtenRev) + 1;
-  room.writtenRev = room.board.rev;
+  const rev = Math.max(room.board.rev, room.writtenRev) + 1;
+  room.board.rev = rev;
   const s = snapshot(room.board.items);
+  const views = JSON.stringify(room.board.views ?? []);
+  const name = room.board.name;
+  await writeBoard(room.board);
+  room.writtenRev = rev;
   room.known = s.known;
   room.knownOrder = s.order;
-  const save = writeBoard(room.board);
-  room.saving = save.catch(err => {
-    console.error('[brainboard] failed to save board', room.id, err);
-    room.dirty = true;
-  });
-  return save;
+  room.knownViews = views;
+  room.knownName = name;
+  return true;
+}
+
+/** Make acknowledged edits available to readers of the saved file. */
+export async function flushBoard(id: string) {
+  const room = await rooms.get(id);
+  if (room && !await persist(room, true)) throw new Error('Unsaved board ' + id);
+}
+
+function releaseWhenIdle(room: Room) {
+  if (room.clients.size || room.dead || room.idle) return;
+  room.idle = setTimeout(() => {
+    room.idle = undefined;
+    if (room.clients.size || room.dead) return;
+    if (room.dirty || room.writing || room.archiving) return releaseWhenIdle(room);
+    room.dead = true;
+    rooms.delete(room.id);
+  }, 15_000).unref();
 }
 
 /** Board files changed on disk: merge outside edits (e.g. from an AI agent) into the live room. */
@@ -231,24 +273,37 @@ async function onFileChange(id: string) {
   const p = rooms.get(id);
   if (!p) return;
   const room = await p;
-  if (!room || room.dead) return;
-  const b = await readBoard(id).catch(() => null);
-  if (room.dead) return;
+  if (!room || room.dead || room.archiving) return;
+  while (room.writing) await room.writing;
+  const rev = room.writtenRev;
+  let b: Board | null;
+  try { b = await readBoard(id); }
+  catch (err) { console.error('[brainboard] failed to reload board', id, err); return; }
+  if (room.dead || room.archiving || room.writing || room.writtenRev !== rev) return;
+  mergeSaved(room, b);
+}
+
+function mergeSaved(room: Room, b: Board | null) {
   if (!b) return retireRoom(room);
-  // A notification can still read the previous file while our newer revision is being renamed.
+  // Ignore our writes and stale notifications that started before a live rename.
   if (b.rev <= room.writtenRev) return;
+  if (!b.automatic) delete room.board.automatic;
   const ops = diffItems(room.known, room.knownOrder, b.items);
   const s = snapshot(b.items);
   room.known = s.known;
   room.knownOrder = s.order;
   room.writtenRev = b.rev;
   room.board.rev = Math.max(room.board.rev, b.rev);
-  if (b.name !== room.board.name) {
+  if (b.name !== room.knownName && room.board.name === room.knownName) {
     room.board.name = b.name;
     broadcast(room, { t: 'meta', name: b.name });
   }
-  const views = (b.views ?? []).map(cleanView).filter((v) => v !== null);
-  if (JSON.stringify(views) !== JSON.stringify(room.board.views ?? [])) {
+  room.knownName = b.name;
+  // A disk-only rename must not clear newer, unsaved views.
+  const diskViews = JSON.stringify(b.views ?? []);
+  if (diskViews !== room.knownViews) {
+    room.knownViews = diskViews;
+    const views = (b.views ?? []).map(cleanView).filter((v) => v !== null);
     room.board.views = views;
     broadcast(room, { t: 'views', views });
   }
@@ -265,7 +320,6 @@ async function onFileChange(id: string) {
     broadcast(room, { t: 'ops', ops, from: 'agent' });
     if (changes.length && room.settings.contributorDots !== 'disabled') broadcast(room, { t: 'itemCredits', changes, collaborative: !!room.board.collaborative });
   }
-  if (room.dirty) schedulePersist(room);
 }
 
 let watcher: FSWatcher | null = null;
@@ -531,7 +585,7 @@ export async function liveBoardPresence() {
 }
 
 async function handle(room: Room, c: Client, raw: string) {
-  if (room.dead) return;
+  if (room.dead || room.archiving) return;
   let m: ClientMsg;
   try { m = JSON.parse(raw); } catch { return; }
   switch (m.t) {
@@ -702,7 +756,10 @@ async function handle(room: Room, c: Client, raw: string) {
 
 async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, boardId: string, url: URL) {
   const room = await getRoom(boardId);
-  if (!room || room.dead) { ws.close(4404, 'board not found'); return; }
+  if (!room || room.dead || room.archiving) { ws.close(4404, 'board not found'); return; }
+  if (ws.readyState !== 1) return releaseWhenIdle(room);
+  clearTimeout(room.idle);
+  room.idle = undefined;
   const used = new Set([...room.clients].map((c) => c.color));
   const c: Client = {
     ws,
@@ -730,7 +787,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
   });
   broadcast(room, { t: 'join', peer: info(room, c, false) }, c);
 
-  ws.on('message', (data) => { void handle(room, c, String(data)); });
+  ws.on('message', (data) => { if (ws.readyState === 1) void handle(room, c, String(data)); });
   ws.on('pong', () => { c.alive = true; });
   ws.on('close', () => {
     room.clients.delete(c);
@@ -743,6 +800,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
     }
     if (!room.clients.size) {
       closeBrowser(room);
+      releaseWhenIdle(room);
       if (emptyDraft(room.board)) scheduleDraftCleanup(boardId);
     } else checkBrowserDriver(room);
   });
@@ -813,4 +871,15 @@ export function attachRealtime(server: Server) {
   }, 30_000);
   ping.unref();
   server.on('close', () => clearInterval(ping));
+
+  return async () => {
+    wss.close();
+    for (const ws of wss.clients) ws.terminate();
+    watcher?.close();
+    watcher = null;
+    for (const timer of fileTimers.values()) clearTimeout(timer);
+    fileTimers.clear();
+    const saves = await Promise.allSettled([...rooms.keys()].map(flushBoard));
+    return saves.every(s => s.status === 'fulfilled');
+  };
 }
