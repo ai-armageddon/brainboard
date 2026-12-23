@@ -2237,19 +2237,33 @@ body.viewer #modeline { bottom: calc(16px + var(--sa-b)); }
 }
 .auth-passkey:hover::after { transform: translateX(100%); transition: transform 0.7s ease; }
 .auth-passkey:active { transform: scale(0.99); }
-.auth-passkey:disabled, .auth-submit:disabled { opacity: 0.55; cursor: progress; }
-.auth-passkey:focus-visible, .auth-submit:focus-visible, .auth-or:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
-.auth-or {
-  display: flex; align-items: center; gap: 12px; width: 100%;
-  margin: 2px 0; padding: 4px 0; border: 0; background: transparent; cursor: pointer;
-  font: 500 10.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-3);
+.auth-passkey:disabled, .auth-submit:disabled, .auth-email-toggle:disabled { opacity: 0.55; cursor: progress; }
+.auth-passkey:focus-visible, .auth-submit:focus-visible, .auth-email-toggle:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.auth-email-toggle {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; min-height: 48px; padding: 6px 26px; border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--fg) 40%, transparent); background: var(--panel-solid); color: var(--fg);
+  font: 600 14.5px/1.2 var(--font); letter-spacing: -0.01em; cursor: pointer;
 }
-.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
-.auth-or:hover { color: var(--fg); }
+.auth-email-toggle svg { flex: none; }
+.auth-email-toggle svg:last-child { position: absolute; right: 10px; }
+.auth-email-toggle:hover, .auth-email-toggle[aria-expanded="true"] { background: var(--hover); border-color: var(--fg); }
+.auth-email-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.auth-email .auth-submit { background: var(--accent); color: var(--on-accent); }
+.auth-email .auth-submit:hover { opacity: 0.9; }
+.auth-reminder { font-size: 12.5px; line-height: 1.4; color: var(--fg-2); }
+.auth-backdrop:has(.auth-email-toggle[aria-expanded="true"]) .auth-passkey {
+  background: var(--hover); color: var(--fg); border: 1px solid var(--line-strong); box-shadow: none;
+}
+.auth-backdrop:has(.auth-email) { overflow: auto; align-content: safe center; overscroll-behavior: contain; }
+.auth-card:has(.auth-email) { min-width: 0; }
+.auth-card:has(.auth-email) .auth-field input { min-width: 0; }
 .auth-email { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.25s ease, opacity 0.2s; }
 .auth-email.open { grid-template-rows: 1fr; opacity: 1; }
 .auth-email-inner { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 3px; margin: -3px; }
 .auth-email:not(.open) .auth-email-inner { visibility: hidden; }
+.auth-email:not(.open) { margin-top: -12px; }
+@media (prefers-reduced-motion: reduce) { .auth-email { transition: none; } }
 .auth-submit {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   height: 44px; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
@@ -2286,6 +2300,21 @@ body.viewer #modeline { bottom: calc(16px + var(--sa-b)); }
 #menu .account-row:has([data-filtered]) { display: none; }
 @media (prefers-reduced-motion: reduce) { .auth-aura, .save-btn.pulse::after { animation: none; } }
 @media (max-width: 480px) { .auth-card { padding: 28px 22px 18px; } .auth-fine { margin: 14px -22px -18px; padding: 12px 22px; } }
+@media (max-width: 480px) {
+  .auth-card:has(.auth-email) .auth-field input { font-size: 16px; }
+  .auth-card:has(.auth-email) :is(.auth-passkey, .auth-email-toggle) { font-size: 14px; gap: 7px; }
+}
+@media (max-height: 730px) {
+  .auth-card:has(.auth-email.open) .auth-head .logo,
+  .auth-card:has(.auth-email.open) .auth-fine { display: none; }
+  .auth-card:has(.auth-email.open) .auth-head { margin-bottom: 14px; }
+}
+@media (max-height: 630px) {
+  .auth-card:has(.auth-email.open) .auth-head p,
+  .auth-card:has(.auth-email.open) .auth-eyebrow { display: none; }
+  .auth-card:has(.auth-email.open) .auth-switch { margin-top: 12px; }
+  .auth-card:has(.auth-email.open) { padding-top: 22px; }
+}
 
 /* ---------------------------------------------------------------- voice chat */
 .voice { display: inline-flex; align-items: center; gap: 1px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; }

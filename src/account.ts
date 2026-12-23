@@ -112,20 +112,32 @@ export function openAuth(mode: Mode = 'signin', keepCurrent = mode === 'save') {
     <form class="auth-form" novalidate>
       ${signup ? `<label class="auth-field"><span>Screen name</span><input name="name" maxlength="40" autocomplete="nickname" placeholder="How collaborators see you" value="${esc(name)}" required /></label>` : ''}
       ${pk ? `<button type="button" class="auth-passkey" data-act="passkey">${icon('passkey', 19)}<span>${signup ? 'Create account with a passkey' : 'Sign in with a passkey'}</span></button>` : ''}
-      ${pk ? `<button type="button" class="auth-or" data-act="email" aria-expanded="false"><span>or use email</span></button>` : ''}
-      <div class="auth-email ${pk ? '' : 'open'}"><div class="auth-email-inner">
+      ${pk ? `<button type="button" class="auth-email-toggle" data-act="email" aria-expanded="false" aria-controls="email-fields-${mode}">${icon('mail', 19)}<span>${signup ? 'Create account with email' : 'Sign in with email'}</span>${icon('chevron', 16)}</button>` : ''}
+      <div id="email-fields-${mode}" class="auth-email ${pk ? '' : 'open'}" ${pk ? 'inert' : ''}><div class="auth-email-inner">
         <label class="auth-field"><span>Email</span><input name="email" type="email" autocomplete="email" placeholder="you@example.com" /></label>
         <label class="auth-field"><span>Password</span><input name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="${signup ? 'At least 8 characters' : ''}" minlength="${signup ? 8 : 1}" /></label>
-        <button type="submit" class="auth-submit">${icon('mail', 17)}<span>${signup ? 'Create account' : 'Sign in'}</span></button>
+        ${signup ? '<small class="auth-reminder">Save your password. Brainboard can’t email a reset link.</small>' : ''}
+        <button type="submit" class="auth-submit">${signup ? 'Create account' : 'Sign in'}</button>
       </div></div>
       <p class="auth-error" role="alert"></p>
     </form>
     <p class="auth-switch">${signup
       ? 'Already have an account? <button type="button" data-act="signin">Sign in</button>'
       : 'New to brainboard? <button type="button" data-act="signup">Create an account</button>'}</p>
-    ${pk ? '<p class="auth-fine">Passkeys use Face ID, Touch ID or your device PIN. Nothing to remember, nothing to leak.</p>' : ''}`, `mode-${mode}`);
+    ${pk ? '<p class="auth-fine">Passkeys use Face ID, Touch ID or your device PIN.</p>' : ''}`, `mode-${mode}`);
 
+  el.querySelector('[role="dialog"]')!.setAttribute('aria-label', c.title);
   const form = el.querySelector<HTMLFormElement>('form')!;
+  const emailFields = form.querySelector<HTMLElement>('.auth-email')!;
+  const toggle = form.querySelector<HTMLButtonElement>('[data-act="email"]');
+  function showEmail(expanded: boolean) {
+    toggle?.setAttribute('aria-expanded', String(expanded));
+    emailFields.inert = !expanded;
+    emailFields.classList.toggle('open', expanded);
+    err.classList.remove('show');
+    if (expanded) field('email')?.focus();
+    else toggle?.focus();
+  }
   const err = el.querySelector<HTMLElement>('.auth-error')!;
   const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | null;
   const fail = (msg: string) => { err.textContent = msg; err.classList.add('show'); };
@@ -143,13 +155,7 @@ export function openAuth(mode: Mode = 'signin', keepCurrent = mode === 'save') {
   el.addEventListener('click', async (e) => {
     const act = (e.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'signin' || act === 'signup') return openAuth(act, keepCurrent);
-    if (act === 'email') {
-      const box = el.querySelector('.auth-email')!;
-      box.classList.toggle('open');
-      el.querySelector('[data-act="email"]')!.setAttribute('aria-expanded', String(box.classList.contains('open')));
-      if (box.classList.contains('open')) field('email')?.focus();
-      return;
-    }
+    if (act === 'email') return showEmail(emailFields.inert);
     if (act !== 'passkey') return;
     err.classList.remove('show');
     const nm = field('name')?.value.trim() ?? '';
@@ -182,6 +188,7 @@ export function openAuth(mode: Mode = 'signin', keepCurrent = mode === 'save') {
     const password = field('password')!.value;
     const nm = field('name')?.value.trim() ?? '';
     if (signup && !nm) { field('name')?.focus(); return fail('Choose a screen name first.'); }
+    if (emailFields.inert) return showEmail(true);
     if (!email) { field('email')!.focus(); return fail('Enter your email.'); }
     if (!password) { field('password')!.focus(); return fail('Enter a password.'); }
     busy(true);
@@ -305,7 +312,10 @@ export function initAccount() {
   $('save-btn').insertAdjacentHTML('afterbegin', icon('save', 17));
   $('save-btn').addEventListener('click', () => openAuth('save'));
 
-  events.addEventListener('account', render);
+  events.addEventListener('account', () => {
+    if (account.user && sheet?.querySelector('.auth-form')) closeSheet();
+    render();
+  });
   events.addEventListener('profile', render);
   events.addEventListener('account', () => {
     window.addEventListener('focus', () => {
