@@ -10,6 +10,9 @@ import { SHAPE_TEXT_W, isEdge, isNode, wrapLines } from './agent.ts';
 
 export type Theme = 'light' | 'dark';
 
+// Concentric strokes (width multiplier, opacity) keep the halo vector-based in both SVG and PDF.
+export const ARROW_GLOW = [[6, .03], [5, .05], [4, .07], [3, .11], [2, .16]] as const;
+
 /** Colours match the app's light and dark themes. */
 export const PALETTE: Record<Theme, { fill: Record<ColorKey, string>; ink: Record<ColorKey, string>; bg: string; text: string; label: string; placeholder: string; noteEdge: string; dot: string }> = {
   light: {
@@ -144,13 +147,20 @@ export interface SvgOpts {
 
 const touches = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
+/** Short connectors can place their labels outside the two nodes. Fit them into uncropped exports. */
+export function exportBounds(content: Box[]): Box {
+  const raw = unionBox(content);
+  const pad = Math.max(40, Math.max(raw.w, raw.h) * .03);
+  return { x: raw.x - pad, y: raw.y - pad, w: raw.w + pad * 2, h: raw.h + pad * 2 };
+}
+
 /** The board (or some of its items) as a standalone SVG document, or null when there's nothing to draw. */
 export async function boardSvg(b: Board, opts: SvgOpts = {}): Promise<{ svg: string; box: Box } | null> {
   const P = PALETTE[opts.theme ?? 'light'];
   const want = opts.ids?.length ? new Set(opts.ids) : null;
   const frame = opts.frame;
   const byId = new Map<string, Item>(b.items.map((i) => [i.id, i]));
-  let nodes: NodeItem[], edges: EdgeItem[], box: Box;
+  let nodes: NodeItem[], edges: EdgeItem[];
   if (frame) {
     // Everything that reaches into the frame (a little slack for ink width and text overflow); the viewBox crops it.
     const slack = { x: frame.x - 40, y: frame.y - 40, w: frame.w + 80, h: frame.h + 80 };
@@ -163,43 +173,48 @@ export async function boardSvg(b: Board, opts: SvgOpts = {}): Promise<{ svg: str
     // Arrows need both ends drawn under them; shapes outside the frame are cropped away anyway.
     for (const e of edges) { near.add(e.from); near.add(e.to); }
     nodes = all.filter((i) => near.has(i.id));
-    box = frame;
   } else {
     nodes = b.items.filter((i): i is NodeItem => isNode(i) && (!want || want.has(i.id)));
     if (!nodes.length) return null;
     const ids = new Set(nodes.map((x) => x.id));
     edges = b.items.filter(isEdge).filter((e) => ids.has(e.from) && ids.has(e.to));
-    const raw = unionBox(nodes);
-    const pad = Math.max(40, Math.max(raw.w, raw.h) * 0.03);
-    box = { x: raw.x - pad, y: raw.y - pad, w: raw.w + pad * 2, h: raw.h + pad * 2 };
   }
 
   const parts: string[] = [];
+  const labels = new Map<EdgeItem, Box>();
   for (const e of edges) {
     const a = byId.get(e.from) as NodeItem, c = byId.get(e.to) as NodeItem;
-    const g = edgeGeom(a, c, e.sw);
-    parts.push(`<path d="${g.d}" fill="none" stroke="${P.ink[e.color]}" stroke-width="${n(e.sw)}" stroke-linecap="round"/><path d="${g.arrow}" fill="${P.ink[e.color]}"/>`);
+    const g = edgeGeom(a, c, e);
+    if (g.labelBox.w || opts.showIds) labels.set(e, g.labelBox);
+    if (!g.width) continue;
+    const ink = P.ink[e.color];
+    if (e.glow === true) {
+      parts.push(`<g fill="none" stroke="${ink}" stroke-linecap="round" stroke-linejoin="round">`);
+      for (const [scale, alpha] of ARROW_GLOW) {
+        parts.push(`<path d="${g.d}${g.arrow}" stroke-width="${n(g.width * scale)}" stroke-opacity="${alpha}"/>`);
+      }
+      parts.push('</g>');
+    }
+    parts.push(`<path d="${g.d}" fill="none" stroke="${ink}" stroke-width="${n(g.width)}" stroke-linecap="round"/><path d="${g.arrow}" fill="${ink}"/>`);
   }
+  const box = frame ?? exportBounds([...nodes, ...labels.values()]);
   for (const it of nodes) {
     const preview = opts.previewImage;
     const image = preview ? (blob: string) => preview(blob, Math.max(it.w, it.h) / Math.max(box.w, box.h)) : readImage;
     parts.push(await nodeSvg(it, P, image));
   }
-  for (const e of edges) {
-    if (!e.label) continue;
-    const g = edgeGeom(byId.get(e.from) as NodeItem, byId.get(e.to) as NodeItem, e.sw);
-    const lines = e.label.split('\n');
-    const w = Math.max(...lines.map((l) => l.length)) * e.fs * 0.56 + e.fs * 1.1;
-    const h = lines.length * e.fs * 1.3 + e.fs * 0.36;
-    parts.push(`<rect x="${n(g.mid.x - w / 2)}" y="${n(g.mid.y - h / 2)}" width="${n(w)}" height="${n(h)}" rx="${n(e.fs * 0.25)}" fill="${P.bg}"/>` +
-      textBlock(lines, g.mid.x, g.mid.y - h / 2 + e.fs * 1.12, e.fs, e.fs * 1.3, P.label, 'middle', 500, e, P));
+  for (const [e, { x, y, w, h }] of labels) {
+    if (!w) continue;
+    parts.push(`<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${n(e.fs * 0.25)}" fill="${P.bg}"/>` +
+      textBlock(e.label.split('\n'), x + w / 2, y + e.fs * 1.12, e.fs, e.fs * 1.3, P.label, 'middle', 500, e, P));
   }
   if (opts.showIds) {
     const fs = 11 / (opts.idScale ?? (opts.previewSize ? opts.previewSize / Math.max(box.w, box.h) : 1));
     for (const it of [...nodes, ...edges]) {
+      const bounds = isEdge(it) ? labels.get(it)! : it;
       const at = isEdge(it)
-        ? (({ x, y }) => ({ x: x - it.id.length * fs * 0.31, y: y + it.fs * 0.9 }))(edgeGeom(byId.get(it.from) as NodeItem, byId.get(it.to) as NodeItem, it.sw).mid)
-        : { x: it.x, y: it.y - fs * 1.6 };
+        ? { x: bounds.x + bounds.w / 2 - it.id.length * fs * 0.31, y: bounds.y + bounds.h / 2 + it.fs * 0.9 }
+        : { x: bounds.x, y: bounds.y - fs * 1.6 };
       const w = it.id.length * fs * 0.62 + fs;
       parts.push(`<rect x="${n(at.x)}" y="${n(at.y)}" width="${n(w)}" height="${n(fs * 1.45)}" rx="${n(fs * 0.3)}" fill="#4f6bff"/>` +
         textBlock([it.id], at.x + fs * 0.5, at.y + fs * 1.08, fs, fs, '#ffffff', 'start', 600));

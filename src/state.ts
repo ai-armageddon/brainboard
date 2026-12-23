@@ -1,4 +1,4 @@
-import type { Camera, ColorKey, Item, Tool } from './types';
+import { ARROW_SIZES, type ArrowSize, type Camera, type ColorKey, type Item, type Tool } from './types';
 
 export const S = {
   items: [] as Item[],
@@ -10,7 +10,8 @@ export const S = {
   contributorDots: true,
   pen: { color: 'ink' as ColorKey, size: 3, beauty: true },
   eraser: { size: 16, mode: 'partial' as 'partial' | 'whole' },
-  last: { note: 'yellow', shape: 'ink', edge: 'gray' } as Record<'note' | 'shape' | 'edge', ColorKey>,
+  last: { note: 'yellow', shape: 'ink', edge: 'red' } as Record<'note' | 'shape' | 'edge', ColorKey>,
+  arrow: { size: 'medium' as ArrowSize, glow: false },
 };
 
 export const isBrushTool = (tool: Tool): tool is 'pen' | 'eraser' => tool === 'pen' || tool === 'eraser';
@@ -160,12 +161,16 @@ export function loadPrefs() {
     if (Number.isFinite(p.eraser?.size)) S.eraser.size = Math.max(1, Math.round(p.eraser.size));
     S.eraser.mode = p.eraser?.mode === 'whole' ? 'whole' : 'partial';
     if (p.last) S.last = { ...S.last, ...p.last };
+    // Older brush preferences included the grey connector default even if no arrow was drawn.
+    if (!p.arrow && S.last.edge === 'gray') S.last.edge = 'red';
+    if (ARROW_SIZES.includes(p.arrow?.size)) S.arrow.size = p.arrow.size;
+    S.arrow.glow = p.arrow?.glow === true;
   } catch { /* ignore */ }
 }
 let prefTimer = 0;
 export function savePrefs() {
   clearTimeout(prefTimer);
   prefTimer = window.setTimeout(() => {
-    try { localStorage.setItem(prefKey, JSON.stringify({ contributorDots: S.contributorDots, pen: S.pen, eraser: S.eraser, last: S.last })); } catch { /* ignore */ }
+    try { localStorage.setItem(prefKey, JSON.stringify({ contributorDots: S.contributorDots, pen: S.pen, eraser: S.eraser, last: S.last, arrow: S.arrow })); } catch { /* ignore */ }
   }, 300);
 }

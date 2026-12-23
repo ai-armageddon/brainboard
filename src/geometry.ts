@@ -1,4 +1,4 @@
-import type { Box, Pt, ShapeKind, StrokeItem } from './types';
+import type { Box, EdgeItem, Pt, ShapeKind, StrokeItem } from './types';
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -71,43 +71,62 @@ export function shapePath(kind: ShapeKind, w: number, h: number, inset: number):
   }
 }
 
-const bez = (a: number, b: number, c: number, d: number, t: number) => {
-  const u = 1 - t;
-  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
-};
-
-/** A soft S-curve between the facing sides of two boxes, plus an arrowhead. */
-export function edgeGeom(a: Box, b: Box, sw: number) {
+/** Both heads and the shaft use the same tangent at the facing sides of the nodes. */
+export function edgeGeom(a: Box, b: Box, edge: EdgeItem) {
   const ac = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
   const bc = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   const dx = bc.x - ac.x, dy = bc.y - ac.y;
   const horiz = Math.abs(dx) / ((a.w + b.w) / 2 || 1) >= Math.abs(dy) / ((a.h + b.h) / 2 || 1);
-  let p0: Pt, p3: Pt, c1: Pt, c2: Pt, u: Pt;
-  if (horiz) {
-    const s = dx >= 0 ? 1 : -1;
-    p0 = { x: ac.x + (s * a.w) / 2, y: ac.y };
-    p3 = { x: bc.x - (s * b.w) / 2, y: bc.y };
-    const k = Math.max(Math.abs(p3.x - p0.x) / 2, sw * 12);
-    c1 = { x: p0.x + s * k, y: p0.y };
-    c2 = { x: p3.x - s * k, y: p3.y };
-    u = { x: s, y: 0 };
-  } else {
-    const s = dy >= 0 ? 1 : -1;
-    p0 = { x: ac.x, y: ac.y + (s * a.h) / 2 };
-    p3 = { x: bc.x, y: bc.y - (s * b.h) / 2 };
-    const k = Math.max(Math.abs(p3.y - p0.y) / 2, sw * 12);
-    c1 = { x: p0.x, y: p0.y + s * k };
-    c2 = { x: p3.x, y: p3.y - s * k };
-    u = { x: 0, y: s };
+  const ux = horiz ? Math.sign(dx) || 1 : 0;
+  const uy = horiz ? 0 : Math.sign(dy) || 1;
+  const offset = (p: Pt, along: number, across = 0) => ({
+    x: p.x + ux * along - uy * across, y: p.y + uy * along + ux * across,
+  });
+  const point = (p: Pt) => `${r2(p.x)} ${r2(p.y)}`;
+  const start = offset(ac, (horiz ? a.w : a.h) / 2);
+  const end = offset(bc, -(horiz ? b.w : b.h) / 2);
+  const span = (end.x - start.x) * ux + (end.y - start.y) * uy;
+
+  // Keep the existing board-space stroke as a scale reference, independent of label formatting.
+  const sw = Number.isFinite(edge.sw) && edge.sw > 0 ? edge.sw : 2;
+  const scale = edge.arrowSize === 'small' ? 0.65 : edge.arrowSize === 'large' ? 1.45 : 1;
+  const both = edge.bothEnds === true;
+  // In a short gap leave room for a visible shaft, even with two large arrowheads.
+  const unit = Math.min(sw * scale, Math.max(0, span) / (both ? 28 : 15));
+  const width = Math.min(sw * scale * 1.6, unit * 2.4);
+  const gap = unit * 1.8, length = unit * 9.5, wing = unit * 5;
+  function head(at: Pt, sign: number) {
+    const tip = offset(at, -sign * gap);
+    const corner = (side: number) => point(offset(tip, -sign * length, side * wing));
+    const notch = point(offset(tip, -sign * length * 0.76));
+    return `M${point(tip)}L${corner(1)}L${notch}L${corner(-1)}Z`;
   }
-  const gap = sw * 1.5, L = sw * 5, W = sw * 3.2;
-  const tip = { x: p3.x - u.x * gap, y: p3.y - u.y * gap };
-  const base = { x: tip.x - u.x * L, y: tip.y - u.y * L };
-  const nx = -u.y, ny = u.x;
-  const arrow = `M${r2(tip.x)} ${r2(tip.y)}L${r2(base.x + nx * W)} ${r2(base.y + ny * W)}L${r2(base.x - nx * W)} ${r2(base.y - ny * W)}Z`;
-  const end = { x: base.x + u.x * L * 0.3, y: base.y + u.y * L * 0.3 };
-  const c2b = { x: c2.x - u.x * (gap + L * 0.7), y: c2.y - u.y * (gap + L * 0.7) };
-  const d = `M${r2(p0.x)} ${r2(p0.y)}C${r2(c1.x)} ${r2(c1.y)} ${r2(c2b.x)} ${r2(c2b.y)} ${r2(end.x)} ${r2(end.y)}`;
-  const mid = { x: bez(p0.x, c1.x, c2.x, p3.x, 0.5), y: bez(p0.y, c1.y, c2.y, p3.y, 0.5) };
-  return { d, arrow, mid };
+  const arrow = head(end, 1) + (both ? head(start, -1) : '');
+  const inset = gap + length * 0.7;
+  const p0 = both ? offset(start, inset) : start;
+  const p3 = offset(end, -inset);
+  const bend = Math.max(0, span - inset * (both ? 2 : 1)) / 2;
+  const d = `M${point(p0)}C${point(offset(p0, bend))} ${point(offset(p3, -bend))} ${point(p3)}`;
+  const mid = { x: (p0.x + p3.x) / 2, y: (p0.y + p3.y) / 2 };
+
+  // A label on a short connection can otherwise hide the entire arrowhead.
+  let w = 0, h = 0;
+  if (edge.label && typeof edge.label === 'string' && Number.isFinite(edge.fs) && edge.fs > 0) {
+    const lines = edge.label.split('\n');
+    w = edge.fs * (lines.reduce((max, line) => Math.max(max, line.length), 0) * 0.56 + 1.1);
+    h = edge.fs * (lines.length * 1.3 + 0.36);
+    const room = span - (gap + length) - (both ? gap + length : 0);
+    if (horiz && w > room && Math.abs(dy) < h + 2 * wing) mid.y -= h / 2 + wing + sw;
+    if (!horiz && h > room && Math.abs(dx) < w + 2 * wing) mid.x += w / 2 + wing + sw;
+  }
+  const labelBox = { x: mid.x - w / 2, y: mid.y - h / 2, w, h };
+  const bounds = unionBox([labelBox, {
+    x: Math.min(start.x, end.x) - (horiz ? 0 : wing),
+    y: Math.min(start.y, end.y) - (horiz ? wing : 0),
+    w: Math.abs(start.x - end.x) + (horiz ? 0 : 2 * wing),
+    h: Math.abs(start.y - end.y) + (horiz ? 2 * wing : 0),
+  }]);
+  const fromSide = horiz ? (ux > 0 ? 'e' : 'w') : (uy > 0 ? 's' : 'n');
+  const toSide = horiz ? (ux > 0 ? 'w' : 'e') : (uy > 0 ? 'n' : 's');
+  return { d, arrow, mid, width, labelBox, bounds, fromSide, toSide };
 }

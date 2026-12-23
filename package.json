@@ -21,6 +21,7 @@
     "dev": "vite",
     "browser": "node tools/local-browser.ts",
     "test:browser": "node tools/test-browser.mjs",
+    "test:arrows": "node --test tools/test-arrow-agent.mjs tools/test-arrow-export.mjs tools/test-arrows-ui.mjs",
     "test:switcher": "node --test tools/test-board-switcher.mjs",
     "test:archive": "node --test tools/test-archive.mjs",
     "test:mcp": "node --test tools/test-mcp.mjs tools/test-agent-guide.mjs tools/test-connector.mjs tools/test-agent-grants.mjs tools/test-mcp-desktop.mjs",

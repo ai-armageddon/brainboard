@@ -63,7 +63,9 @@ export function validOp(op: unknown): op is Op {
       if (!Array.isArray(it.outline) || !it.outline.length || !it.outline.every(ring =>
         Array.isArray(ring) && ring.length >= 6 && ring.length % 2 === 0 && ring.every(Number.isFinite))) return false;
     }
-    if (it.type === 'edge') return typeof it.from === 'string' && typeof it.to === 'string';
+    if (it.type === 'edge') return typeof it.from === 'string' && typeof it.to === 'string' &&
+      (it.arrowSize === undefined || it.arrowSize === 'small' || it.arrowSize === 'medium' || it.arrowSize === 'large') &&
+      (it.bothEnds === undefined || it.bothEnds === true) && (it.glow === undefined || it.glow === true);
     return ['x', 'y', 'w', 'h'].every((k) => typeof it[k] === 'number' && Number.isFinite(it[k] as number));
   }
   return false;

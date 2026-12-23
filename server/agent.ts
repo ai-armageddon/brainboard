@@ -1,12 +1,13 @@
 // Agent-friendly operations on a board: readable outlines, batch creation with auto-layout, edits.
 import { replaceItemText } from '../src/text-runs.ts';
 import type { Box, ColorKey, EdgeItem, Item, NodeItem, ShapeKind, TextualItem } from '../src/types.ts';
-import { COLORS, CORNERS, type CornerKey } from '../src/types.ts';
+import { COLORS, CORNERS, edgeConnects, type CornerKey } from '../src/types.ts';
 import { intersects, resizeStroke, unionBox } from '../src/geometry.ts';
 import { newId, type Board } from './store.ts';
 
 export const isNode = (it: Item): it is NodeItem => it.type !== 'edge';
 export const isEdge = (it: Item): it is EdgeItem => it.type === 'edge';
+export const arrowSymbol = (edge: EdgeItem) => edge.bothEnds === true ? '↔' : '→';
 export const isTextual = (it: Item): it is TextualItem => it.type === 'note' || it.type === 'text' || it.type === 'shape';
 
 export const SHAPE_NAME: Record<ShapeKind, string> = { ellipse: 'bubble', pill: 'pill', rect: 'box', diamond: 'decision' };
@@ -122,7 +123,7 @@ export function describeBoard(b: Board): string {
   if (edges.length) {
     L.push('', '## Connections');
     for (const e of edges) {
-      L.push(`- [${e.id}] [${e.from}] ${shortLabel(byId.get(e.from))} → [${e.to}] ${shortLabel(byId.get(e.to))}${e.label ? ` · label ${quote(e.label)}` : ''}`);
+      L.push(`- [${e.id}] [${e.from}] ${shortLabel(byId.get(e.from))} ${arrowSymbol(e)} [${e.to}] ${shortLabel(byId.get(e.to))}${e.label ? ` · label ${quote(e.label)}` : ''}`);
     }
     L.push('', '## Flow outline');
     L.push(...flowOutline(b.items));
@@ -132,28 +133,28 @@ export function describeBoard(b: Board): string {
 
 function flowOutline(items: Item[]): string[] {
   const byId = new Map(items.map((i) => [i.id, i]));
-  const out = new Map<string, { to: string; label: string }[]>();
+  const out = new Map<string, EdgeItem[]>();
   const indeg = new Map<string, number>();
   for (const e of items.filter(isEdge)) {
     if (!byId.has(e.from) || !byId.has(e.to)) continue;
     if (!out.has(e.from)) out.set(e.from, []);
-    out.get(e.from)!.push({ to: e.to, label: e.label });
+    out.get(e.from)!.push(e);
     indeg.set(e.to, (indeg.get(e.to) ?? 0) + 1);
     if (!indeg.has(e.from)) indeg.set(e.from, indeg.get(e.from) ?? 0);
   }
   const connected = readingOrder([...indeg.keys()].map((id) => byId.get(id) as NodeItem));
   const seen = new Set<string>();
   const lines: string[] = [];
-  const walk = (id: string, depth: number, label: string) => {
-    const pre = depth ? `${'  '.repeat(depth)}→ ${label ? `(${label}) ` : ''}` : '';
+  const walk = (id: string, depth: number, edge?: EdgeItem) => {
+    const pre = edge ? `${'  '.repeat(depth)}${arrowSymbol(edge)} ${edge.label ? `(${edge.label}) ` : ''}` : '';
     const line = `${pre}${shortLabel(byId.get(id))} [${id}]`;
     if (seen.has(id)) { lines.push(`${line} ↺`); return; }
     seen.add(id);
     lines.push(line);
-    for (const c of out.get(id) ?? []) walk(c.to, depth + 1, c.label);
+    for (const c of out.get(id) ?? []) walk(c.to, depth + 1, c);
   };
-  for (const n of connected) if (!indeg.get(n.id)) walk(n.id, 0, '');
-  for (const n of connected) if (!seen.has(n.id)) walk(n.id, 0, '');
+  for (const n of connected) if (!indeg.get(n.id)) walk(n.id, 0);
+  for (const n of connected) if (!seen.has(n.id)) walk(n.id, 0);
   return lines;
 }
 
@@ -381,7 +382,7 @@ export function addItems(board: Board, specs: AddSpec[], direction: 'right' | 'd
     });
   }
   for (const e of edges) {
-    const dup = board.items.find((i) => isEdge(i) && i.from === e.from && i.to === e.to) as EdgeItem | undefined;
+    const dup = board.items.find((i) => edgeConnects(i, e.from, e.to));
     if (dup) {
       if (e.spec.label !== undefined) replaceItemText(dup, e.spec.label);
       result.push({ ref: e.spec.ref, id: dup.id, type: 'connection', summary: 'connection already existed' + (e.spec.label !== undefined ? ' (label updated)' : '') });
@@ -391,11 +392,11 @@ export function addItems(board: Board, specs: AddSpec[], direction: 'right' | 'd
     const sw = src && (src.type === 'shape' || src.type === 'note') ? src.fs / 8 : 2;
     const edge: EdgeItem = {
       id: newId(), type: 'edge', from: e.from, to: e.to, label: e.spec.label ?? e.spec.text ?? '',
-      color: normColor(e.spec.color, 'gray'), fs: sw * 7, sw,
+      color: normColor(e.spec.color, 'red'), fs: sw * 7, sw,
     };
     board.items.push(edge);
     const byId = new Map(board.items.map((i) => [i.id, i]));
-    result.push({ ref: e.spec.ref, id: edge.id, type: 'connection', summary: `${shortLabel(byId.get(e.from))} → ${shortLabel(byId.get(e.to))}${edge.label ? ` (${edge.label})` : ''}` });
+    result.push({ ref: e.spec.ref, id: edge.id, type: 'connection', summary: `${shortLabel(byId.get(e.from))} ${arrowSymbol(edge)} ${shortLabel(byId.get(e.to))}${edge.label ? ` (${edge.label})` : ''}` });
   }
   return result;
 }

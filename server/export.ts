@@ -116,27 +116,28 @@ export function markdown(b: Board): string {
 
   if (edges.length) {
     L.push('## Flow', '');
-    const out = new Map<string, { to: string; label: string }[]>();
+    const out = new Map<string, EdgeItem[]>();
     const indeg = new Map<string, number>();
     for (const e of edges) {
       if (!byId.has(e.from) || !byId.has(e.to)) continue;
       if (!out.has(e.from)) out.set(e.from, []);
-      out.get(e.from)!.push({ to: e.to, label: markdownText(e) });
+      out.get(e.from)!.push(e);
       indeg.set(e.to, (indeg.get(e.to) ?? 0) + 1);
       if (!indeg.has(e.from)) indeg.set(e.from, 0);
     }
     const seen = new Set<string>();
-    const walk = (id: string, depth: number, label: string) => {
+    const walk = (id: string, depth: number, edge?: EdgeItem) => {
       const name = oneLine(textOf(byId.get(id))) || 'untitled';
-      const line = `${'  '.repeat(depth)}- ${label ? `*${oneLine(label)}:* ` : ''}${name}`;
+      const label = edge && markdownText(edge);
+      const line = `${'  '.repeat(depth)}- ${edge?.bothEnds === true ? '↔ ' : ''}${label ? `*${oneLine(label)}:* ` : ''}${name}`;
       if (seen.has(id)) { L.push(`${line} (back to it)`); return; }
       seen.add(id);
       L.push(line);
-      for (const c of out.get(id) ?? []) walk(c.to, depth + 1, c.label);
+      for (const c of out.get(id) ?? []) walk(c.to, depth + 1, c);
     };
     const starts = readingOrder([...indeg.keys()].map((id) => byId.get(id) as NodeItem));
-    for (const n of starts) if (!indeg.get(n.id)) walk(n.id, 0, '');
-    for (const n of starts) if (!seen.has(n.id)) walk(n.id, 0, '');
+    for (const n of starts) if (!indeg.get(n.id)) walk(n.id, 0);
+    for (const n of starts) if (!seen.has(n.id)) walk(n.id, 0);
     L.push('');
   }
 

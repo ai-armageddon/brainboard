@@ -6,7 +6,7 @@ import type { AgentChange, AgentItemChange, AgentKey } from '../src/agent-types.
 import type { Item } from '../src/types.ts';
 import type { CreditChange, Op } from '../src/protocol.ts';
 import type { Board } from './store.ts';
-import { kindName } from './agent.ts';
+import { arrowSymbol, kindName } from './agent.ts';
 import { AgentError } from './agent-keys.ts';
 import { getCredit } from './item-credits.ts';
 import { validOp } from '../src/ops.ts';
@@ -68,7 +68,7 @@ function summarize({ id, before, after }: Delta): AgentItemChange {
   property('Position', it => it.type === 'edge' ? undefined : '(' + Math.round(it.x) + ', ' + Math.round(it.y) + ')');
   property('Size', it => it.type === 'edge' ? undefined : Math.round(it.w) + ' × ' + Math.round(it.h));
   property('Corners', it => it.type === 'image' ? Math.round((it.round ?? 0) * 100) + '%' : undefined);
-  property('Connects', it => it.type === 'edge' ? it.from + ' → ' + it.to : undefined);
+  property('Connects', it => it.type === 'edge' ? `${it.from} ${arrowSymbol(it)} ${it.to}` : undefined);
   if (before && after && 'runs' in before && !isDeepStrictEqual(before.runs, 'runs' in after ? after.runs : undefined)) {
     properties.push('Text formatting changed');
   }

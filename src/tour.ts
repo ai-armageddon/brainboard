@@ -21,7 +21,7 @@ function basics(): Step[] {
   if (canEdit()) {
     list.push(
       { target: '[data-tool="text"]', scene: 'write', title: 'Start with a thought', body: touch ? 'Double-tap a blank spot to write. Use the sticky note tool when you want a colored card.' : 'Double-click a blank spot to write. Press <kbd>Esc</kbd> to finish, then drag the text into place.' },
-      { target: '[data-tool="ellipse"]', scene: 'connect', title: 'Connect two ideas', body: touch ? 'Place two bubbles. Choose the connector tool and drag from one bubble to the other.' : 'Place a bubble, then press <kbd>Tab</kbd> to add a connected one. You can also drag a dot between existing shapes.' },
+      { target: '[data-tool="ellipse"]', scene: 'connect', title: 'Connect two ideas', body: touch ? 'Choose the connector tool and drag between two bubbles. Tap the arrow to resize it, reverse it or add a glow.' : 'Press <kbd>Tab</kbd> to grow a connected bubble, or drag a dot between shapes. Click the arrow to resize it, reverse it or add a glow.' },
     );
   }
   list.push(

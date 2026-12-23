@@ -4,7 +4,7 @@ import { documentRows } from '../src/pdf-pages.ts';
 import { linkUrl, textSpans } from '../src/text-runs.ts';
 import { cornerRadius, FONTS, TEXT_HIGHLIGHT, type Box, type EdgeItem, type NodeItem, type TextualItem } from '../src/types.ts';
 import { isEdge, isNode, SHAPE_TEXT_W, wrapLines } from './agent.ts';
-import { inlineInk, PALETTE, type Theme } from './render.ts';
+import { ARROW_GLOW, exportBounds, inlineInk, PALETTE, type Theme } from './render.ts';
 import { readImage, type Board } from './store.ts';
 
 interface PdfFrame { box: Box; scale: number }
@@ -16,14 +16,16 @@ export function documentFrames(board: Board): PdfFrame[] {
   const rows = documentRows(board.items);
   if (!rows.length) return [];
   const nodes = board.items.filter(isNode);
-  const bounds = unionBox(nodes);
   const byId = new Map(nodes.map(n => [n.id, n]));
   const content: Box[] = [...nodes];
   for (const item of board.items) {
     if (item.type !== 'edge') continue;
     const a = byId.get(item.from), b = byId.get(item.to);
-    if (a && b) content.push(unionBox([a, b]));
+    if (!a || !b) continue;
+    content.push(unionBox([a, b]));
+    if (item.label) content.push(edgeGeom(a, b, item).labelBox);
   }
+  const bounds = unionBox(content);
   const frames: PdfFrame[] = [];
   let top = bounds.y - 40;
   for (const [i, row] of rows.entries()) {
@@ -171,14 +173,17 @@ async function drawNode(ctx: SKRSContext2D, it: NodeItem, p: Palette) {
 export async function boardPdf(board: Board, theme: Theme, onePage = false) {
   const nodes = board.items.filter(isNode);
   if (!nodes.length) return null;
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const edges = board.items.filter(isEdge).flatMap(e => {
+    const a = byId.get(e.from), b = byId.get(e.to);
+    if (!a || !b) return [];
+    const g = edgeGeom(a, b, e);
+    return [{ e, g, bounds: unionBox([a, b, g.labelBox]) }];
+  });
   const frames = onePage ? [] : documentFrames(board);
   if (!frames.length) {
-    const b = unionBox(nodes);
-    const pad = Math.max(40, Math.max(b.w, b.h) * .03);
-    frames.push({ box: { x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad }, scale: .75 });
+    frames.push({ box: exportBounds([...nodes, ...edges.map(edge => edge.bounds)]), scale: .75 });
   }
-  const byId = new Map(nodes.map(n => [n.id, n]));
-  const edges = board.items.filter(isEdge);
   const p = PALETTE[theme];
   const doc = new PDFDocument({ producer: 'brainboard', encodingQuality: 101 });
   for (const { box, scale } of frames) {
@@ -191,20 +196,24 @@ export async function boardPdf(board: Board, theme: Theme, onePage = false) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const labels: [EdgeItem, Box][] = [];
-    for (const e of edges) {
-      const a = byId.get(e.from), b = byId.get(e.to);
-      if (!a || !b || !intersects(box, unionBox([a, b]))) continue;
-      const g = edgeGeom(a, b, e.sw);
+    for (const { e, g, bounds } of edges) {
+      if (!intersects(box, bounds)) continue;
+      if (g.labelBox.w) labels.push([e, g.labelBox]);
+      if (!g.width) continue;
       ctx.strokeStyle = ctx.fillStyle = p.ink[e.color];
-      ctx.lineWidth = e.sw;
+      if (e.glow === true) {
+        const halo = new Path2D(g.d + g.arrow);
+        ctx.save();
+        for (const [scale, alpha] of ARROW_GLOW) {
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = g.width * scale;
+          ctx.stroke(halo);
+        }
+        ctx.restore();
+      }
+      ctx.lineWidth = g.width;
       ctx.stroke(new Path2D(g.d));
       ctx.fill(new Path2D(g.arrow));
-      if (e.label) {
-        const lines = e.label.split('\n');
-        const w = Math.max(...lines.map(l => l.length)) * e.fs * .56 + e.fs * 1.1;
-        const h = lines.length * e.fs * 1.3 + e.fs * .36;
-        labels.push([e, { x: g.mid.x - w / 2, y: g.mid.y - h / 2, w, h }]);
-      }
     }
     for (const it of nodes) if (intersects(it, box)) await drawNode(ctx, it, p);
     for (const [edge, label] of labels) {

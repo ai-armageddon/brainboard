@@ -5,7 +5,7 @@ const demoIcon = (name: string, x: number, y: number, size: number) =>
   `<g transform="translate(${x} ${y})">${icon(name, size)}</g>`;
 const card = (x: number, y: number, text: string, motion = '', width = 72) =>
   `<g class="${motion}"><rect class="demo-note" x="${x}" y="${y}" width="${width}" height="30" rx="5"/><text x="${x + width / 2}" y="${y + 19}" text-anchor="middle">${text}</text></g>`;
-const arrow = '<path class="demo-line" d="M111 47h56m-6-5 6 5-6 5"/>';
+const arrow = '<path d="M110 47h48" stroke="var(--s-red)" stroke-width="3"/><path d="M166 47l-13-7 3 7-3 7z" fill="var(--s-red)"/>';
 const artwork: Record<string, string> = {
   recent: `<rect class="demo-card" x="47" y="11" width="186" height="72" rx="6"/>
     ${card(58, 20, 'Idea')}${card(146, 20, 'Draft', 'demo-appear')}

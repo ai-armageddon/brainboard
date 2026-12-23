@@ -50,13 +50,24 @@ export const cornerRadius = (it: ImageItem) => Math.max(0, Math.min(0.5, it.roun
 /** Local x/y pairs. Drawn ink has a centerline; clipped ink has closed outline rings (including holes). */
 export interface StrokeItem extends Base { type: 'stroke'; points: number[]; color: ColorKey; size: number; outline?: number[][] }
 
+export const ARROW_SIZES = ['small', 'medium', 'large'] as const;
+export type ArrowSize = typeof ARROW_SIZES[number];
+
 export interface EdgeItem extends FormattedText {
   id: string; type: 'edge';
   from: string; to: string;
   label: string; color: ColorKey;
   fs: number; sw: number;
+  arrowSize?: ArrowSize;
+  bothEnds?: true;
+  glow?: true;
 }
 
 export type TextualItem = NoteItem | TextItem | ShapeItem;
 export type NodeItem = TextualItem | ImageItem | StrokeItem;
 export type Item = NodeItem | EdgeItem;
+
+export function edgeConnects(it: Item, from: string, to: string): it is EdgeItem {
+  return it.type === 'edge' && ((it.from === from && it.to === to) ||
+    (it.bothEnds === true && it.from === to && it.to === from));
+}

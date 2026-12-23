@@ -7,10 +7,10 @@ import { clearFontPreview, previewFont } from './font-preview';
 import { S, canRedo, canUndo, checkpoint, getItem, isBrushTool, redo, requestRender, savePrefs, undo } from './state';
 import { selectedTextColor } from './format';
 import { hooks, selBounds, textElOf, viewport } from './render';
-import { COLORS, CORNERS, FONTS, SHAPES, type CornerKey, type FontKey, type ColorKey, type Item, type ShapeKind, type Tool } from './types';
+import { ARROW_SIZES, COLORS, CORNERS, FONTS, SHAPES, type ArrowSize, type CornerKey, type FontKey, type ColorKey, type EdgeItem, type Item, type ShapeKind, type Tool } from './types';
 import {
   stepSelectionSize, setCorners, canEditText, currentTextStyle, formatSelection, clearBoard, deleteSelection, duplicateSelection,
-  groupSelection, importBoard, reorder, setColor, setShape, setTool, setZoom, startEditing, viewCenter, zoomBy, zoomToFit,
+  groupSelection, importBoard, reorder, setColor, setShape, setTool, setZoom, startEditing, styleArrows, viewCenter, zoomBy, zoomToFit,
 } from './actions';
 import { clamp } from './geometry';
 import { account, api, events, saveProfile, session } from './net';
@@ -134,8 +134,32 @@ let ctxSig = '';
 let textToolSig = '';
 let sizingText = false;
 
-function buildCtx(sel: Item[]) {
+function arrowControls() {
+  const sizes = ARROW_SIZES.map(size => {
+    const name = size[0].toUpperCase() + size.slice(1);
+    return `<button class="cbtn" data-arrow-size="${size}" aria-label="${name} arrow" data-tip="${name} arrow">${icon('arrow' + name, 22)}</button>`;
+  });
+  return `<div class="arrow-sizes" role="group" aria-label="Arrow size">${sizes.join('')}</div>${SEP}
+    <button class="cbtn" data-act="reverse" aria-label="Reverse direction" data-tip="Reverse direction">${icon('switchBoards', 18)}<span>Reverse</span></button>
+    <button class="cbtn" data-act="both-ends" aria-label="Arrowheads at both ends" data-tip="Arrowheads at both ends">${icon('bothEnds', 18)}<span>Both ends</span></button>
+    <button class="cbtn" data-act="glow" aria-label="Glow" data-tip="Glow">${icon('glow', 18)}<span>Glow</span></button>`;
+}
+
+function updateArrowControls(edges: EdgeItem[]) {
+  const both = edges.every(e => e.bothEnds);
+  ctx.querySelector<HTMLButtonElement>('[data-act="reverse"]')!.disabled = both;
+  for (const b of ctx.querySelectorAll<HTMLButtonElement>('[data-arrow-size], [data-act="glow"], [data-act="both-ends"]')) {
+    const active = (e: EdgeItem) => b.dataset.arrowSize ? b.dataset.arrowSize === (e.arrowSize ?? 'medium') :
+      b.dataset.act === 'glow' ? !!e.glow : !!e.bothEnds;
+    const on = edges.every(active);
+    b.setAttribute('aria-pressed', on ? 'true' : edges.some(active) ? 'mixed' : 'false');
+    b.classList.toggle('on', on);
+  }
+}
+
+function buildCtx(sel: Item[], arrows: boolean) {
   const parts: string[] = [];
+  ctx.classList.toggle('arrow-tools', arrows);
   const colorable = sel.filter((i) => 'color' in i) as (Item & { color: ColorKey })[];
   if (colorable.length) {
     const cur = colorable.every((i) => i.color === colorable[0].color) ? colorable[0].color : null;
@@ -159,7 +183,9 @@ function buildCtx(sel: Item[]) {
       return `<button class="cbtn ${on ? 'on' : ''}" data-corners="${k}" data-tip="${tip}" aria-label="${tip}" aria-pressed="${on}">${icon(ic, 18)}</button>`;
     }).join('') + '</div>');
   }
-  if (sel.some(canEditText)) {
+  if (arrows) {
+    parts.push(arrowControls());
+  } else if (sel.some(canEditText)) {
     const fonts = Object.entries(FONTS).map(([id, [name, family]]) =>
       `<button data-font="${id}" style="font-family:${family.replaceAll('"', '&quot;')}">${name}</button>`).join('');
     parts.push(`<details class="font-picker"><summary aria-label="Choose font"><span>Font</span>${icon('chevron', 14)}</summary>
@@ -236,14 +262,16 @@ function updateCtxBar() {
     ctxSig = '';
     return;
   }
-  const sig = sel.map((i) => `${i.id}:${i.type !== 'edge' ? i.groupId ?? '' : ''}:${'color' in i ? i.color : ''}:${i.type === 'shape' ? i.shape : ''}:${i.type === 'image' ? i.round ?? 0 : ''}`).join('|');
+  const arrows = !S.editing && sel.every(i => i.type === 'edge');
+  const sig = (arrows ? 'arrows|' : '') + sel.map((i) => `${i.id}:${i.type !== 'edge' ? i.groupId ?? '' : ''}:${'color' in i ? i.color : ''}:${i.type === 'shape' ? i.shape : ''}:${i.type === 'image' ? i.round ?? 0 : ''}`).join('|');
   if (sig !== ctxSig) {
     clearFontPreview();
     ctxSig = sig;
     sizingText = false;
-    buildCtx(sel);
+    buildCtx(sel, arrows);
   }
-  updateTextTools(sel);
+  if (arrows) updateArrowControls(sel);
+  else updateTextTools(sel);
   const wasVisible = ctx.classList.contains('show');
   ctx.classList.add('show');
   if (!sizingText) positionCtxBar(wasVisible);
@@ -279,7 +307,7 @@ function positionCtxBar(glide: boolean) {
     if (r.height && r.top > innerHeight / 2) floor = Math.min(floor, r.top);
   }
   let top = T - h - 18;
-  if (top < 64) top = B + 18;
+  if (top < 64 && (!ctx.classList.contains('arrow-tools') || B + 18 + h <= floor - 12 || T < innerHeight - B)) top = B + 18;
   top = clamp(top, 64, Math.max(64, floor - h - 12));
   const roomBelow = innerHeight - top - h;
   ctx.classList.toggle('fonts-above', roomBelow < 210 ? top > roomBelow : top < T && top >= 210);
@@ -418,10 +446,12 @@ export function buildUI() {
       return;
     }
     if (b.dataset.color) return setColor(b.dataset.color as ColorKey);
+    if (b.dataset.arrowSize) return styleArrows(b.dataset.arrowSize as ArrowSize);
     if (b.dataset.shape) return setShape(b.dataset.shape as ShapeKind);
     if (b.dataset.arrange && Object.hasOwn(ARRANGE, b.dataset.arrange)) return void arrange(b.dataset.arrange as ArrangeKind);
     if (b.dataset.corners && Object.hasOwn(CORNERS, b.dataset.corners)) return setCorners(CORNERS[b.dataset.corners as CornerKey]);
     switch (b.dataset.act) {
+      case 'reverse': case 'both-ends': case 'glow': return styleArrows(b.dataset.act);
       case 'group': return groupSelection();
       case 'ungroup': return groupSelection(true);
       case 'text-link': return editTextLink();

@@ -14,7 +14,7 @@ export function elementBox(id: string): Box | undefined {
   if (!item || item.type !== 'edge') return item;
   const nodes = endpoints(item);
   if (!nodes) return;
-  const mid = edgeGeom(nodes[0], nodes[1], item.sw).mid;
+  const mid = edgeGeom(nodes[0], nodes[1], item).mid;
   const label = edgeElsOf(id)?.label;
   const w = label?.offsetWidth || 32, h = label?.offsetHeight || 32;
   return { x: mid.x - w / 2, y: mid.y - h / 2, w, h };

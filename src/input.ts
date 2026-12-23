@@ -1,13 +1,13 @@
 import { S, changed, checkpoint, expandGroups, getItem, isBrushTool, redo, requestRender, undo } from './state';
-import { cornerRadius, type Box, type ImageItem, type Item, type NodeItem, type Pt, type StrokeItem, type Tool } from './types';
-import { applyCamera, live, marquee, nodeElOf, viewport } from './render';
+import { cornerRadius, edgeConnects, type Box, type ImageItem, type Item, type NodeItem, type Pt, type StrokeItem, type Tool } from './types';
+import { applyCamera, drawEdge, live, marquee, nodeElOf, viewport } from './render';
 import {
   addImages, stepSelectionSize, canEditText, createNode, createSibling, formatSelection, defaultSize, deleteSelection, duplicateSelection,
   groupSelection, importBoard, isNode, isTextual, liveText, makeEdge, nudge, pasteItems, reorder, screenToWorld, selectAll,
   selectionItems, setTool, siblingOf, startEditing, stopCamAnim, stopEditing, uid, zoomAt, zoomBy,
   zoomToFit, setZoom, type Side,
 } from './actions';
-import { clamp, intersects, resizeStroke, edgeGeom, strokePath, unionBox } from './geometry';
+import { clamp, intersects, resizeStroke, strokePath, unionBox } from './geometry';
 import { closePopovers, openImagePicker, setBrushSize, toast, toggleShortcuts } from './ui';
 import { canEdit, events, session } from './net';
 import { userMovedCamera } from './collab';
@@ -194,6 +194,8 @@ function onDown(e: PointerEvent) {
       if (id && isNode(getItem(id))) {
         begin({ kind: 'connect', from: id, side: null, sx: e.clientX, sy: e.clientY, moved: false, target: null }, e);
       } else {
+        S.selected = new Set(id ? [id] : []);
+        requestRender();
         begin({ kind: 'pan', lx: e.clientX, ly: e.clientY }, e);
       }
       return;
@@ -401,11 +403,7 @@ function onMove(e: PointerEvent) {
       }
       const src = getItem(drag.from) as NodeItem;
       const dst = target ? (getItem(target) as NodeItem) : { x: p.x, y: p.y, w: 0, h: 0 };
-      const sw = makeEdge(drag.from, drag.from).sw;
-      const g = edgeGeom(src, dst, sw);
-      live.edge.setAttribute('d', g.d);
-      live.arrow.setAttribute('d', g.arrow);
-      live.edge.style.strokeWidth = `${sw}px`;
+      drawEdge(live.edge, src, dst, makeEdge(drag.from, target ?? ''));
       return;
     }
   }
@@ -554,8 +552,8 @@ function dropDrag(e: PointerEvent) {
       if (d.started) changed();
       break;
     case 'connect':
-      live.edge.setAttribute('d', '');
-      live.arrow.setAttribute('d', '');
+      live.edge.line.setAttribute('d', '');
+      live.edge.arrow.setAttribute('d', '');
       if (d.target) nodeElOf(d.target)?.classList.remove('connect-target');
       break;
     // pan and resize simply stop where they are
@@ -628,8 +626,8 @@ function onUp(e: PointerEvent) {
       break;
     }
     case 'connect':
-      live.edge.setAttribute('d', '');
-      live.arrow.setAttribute('d', '');
+      live.edge.line.setAttribute('d', '');
+      live.edge.arrow.setAttribute('d', '');
       finishConnect(d, p);
       break;
   }
@@ -637,14 +635,16 @@ function onUp(e: PointerEvent) {
 }
 
 function finishConnect(d: Extract<Drag, { kind: 'connect' }>, p: { x: number; y: number }) {
-  if (d.target) {
-    nodeElOf(d.target)?.classList.remove('connect-target');
-    const dup = S.items.some((i) => i.type === 'edge' && i.from === d.from && i.to === d.target);
-    if (!dup) {
+  const target = d.target;
+  if (target) {
+    nodeElOf(target)?.classList.remove('connect-target');
+    let edge = S.items.find(i => edgeConnects(i, d.from, target));
+    if (!edge) {
       checkpoint();
-      S.items.push(makeEdge(d.from, d.target));
+      edge = makeEdge(d.from, target);
+      S.items.push(edge);
     }
-    S.selected = expandGroups(new Set([d.target]));
+    S.selected = S.tool === 'connect' ? new Set([edge.id]) : expandGroups(new Set([target]));
     changed();
     return;
   }
@@ -896,6 +896,7 @@ function onKeyDown(e: KeyboardEvent) {
       return;
     case 'Escape':
       closePopovers();
+      if (target?.closest('#ctxbar')) viewport.focus({ preventScroll: true });
       if (S.tool !== 'select') setTool('select');
       if (S.selected.size) { S.selected.clear(); requestRender(); }
       return;
@@ -910,8 +911,9 @@ function onKeyDown(e: KeyboardEvent) {
     }
     case 'Tab': {
       const id = S.selected.size === 1 ? [...S.selected][0] : null;
-      if (id && isNode(getItem(id))) { e.preventDefault(); createSibling(id, e.shiftKey ? 's' : 'e'); }
-      else e.preventDefault();
+      e.preventDefault();
+      if (id && isNode(getItem(id))) createSibling(id, e.shiftKey ? 's' : 'e');
+      else document.querySelector<HTMLButtonElement>('#ctxbar.show.arrow-tools [data-arrow-size]')?.focus();
       return;
     }
     case 'ArrowUp': case 'ArrowDown': case 'ArrowLeft': case 'ArrowRight': {

@@ -1,5 +1,5 @@
 import { S, setRenderer, scheduleSave } from './state';
-import { cornerRadius, type Box, type ImageItem, type Item, type NodeItem } from './types';
+import { cornerRadius, type Box, type EdgeItem, type ImageItem, type Item, type NodeItem } from './types';
 import { displaySize } from './image-display';
 import { edgeGeom, shapePath, inkPath, unionBox } from './geometry';
 import { renderContributorDots } from './contributor-dots';
@@ -18,8 +18,11 @@ const resizeReadout = q<HTMLSpanElement>('#selbox .resize-readout');
 const cornerHandle = q<HTMLDivElement>('#selbox .corner-handle');
 export const live = {
   stroke: q<SVGPathElement>('#live .live-stroke'),
-  edge: q<SVGPathElement>('#live .live-edge'),
-  arrow: q<SVGPathElement>('#live .live-arrow'),
+  edge: {
+    g: q<SVGGElement>('#live .edge'),
+    line: q<SVGPathElement>('#live .line'),
+    arrow: q<SVGPathElement>('#live .arrow'),
+  },
 };
 
 /** UI hooks so render doesn't import the UI module. */
@@ -36,7 +39,7 @@ function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<strin
 
 type NodeEl = HTMLDivElement & { _k?: unknown; _txt?: HTMLDivElement };
 const els = new Map<string, NodeEl>();
-interface EdgeEls { g: SVGGElement; hit: SVGPathElement; line: SVGPathElement; arrow: SVGPathElement; label: HTMLDivElement; txt: HTMLDivElement }
+interface EdgeEls { g: SVGGElement; hit: SVGPathElement; line: SVGPathElement; arrow: SVGPathElement; label: HTMLDivElement; txt: HTMLDivElement; bounds?: Box }
 const edgeEls = new Map<string, EdgeEls>();
 
 const images = new Map<HTMLImageElement, ImageItem>();
@@ -205,8 +208,20 @@ function createEdgeEls(id: string): EdgeEls {
 
 const edgeMids = new Map<string, { x: number; y: number }>();
 
+/** The drag preview uses the same geometry, theme ink and emphasis as the finished arrow. */
+export function drawEdge(el: Pick<EdgeEls, 'g' | 'line' | 'arrow'>, a: Box, b: Box, edge: EdgeItem) {
+  const g = edgeGeom(a, b, edge);
+  el.line.setAttribute('d', g.d);
+  el.arrow.setAttribute('d', g.arrow);
+  el.g.style.setProperty('--weight', `${g.width}px`);
+  el.g.style.setProperty('--s', `var(--s-${edge.color})`);
+  el.g.classList.toggle('glow', edge.glow === true);
+  return g;
+}
+
 function renderEdges(map: Map<string, Item>) {
   const seen = new Set<string>();
+  const heads = new Map<string, string>();
   edgeMids.clear();
   for (const it of S.items) {
     if (it.type !== 'edge') continue;
@@ -215,15 +230,18 @@ function renderEdges(map: Map<string, Item>) {
     seen.add(it.id);
     let e = edgeEls.get(it.id);
     if (!e) { e = createEdgeEls(it.id); edgeEls.set(it.id, e); }
-    const g = edgeGeom(a, b, it.sw);
+    const g = drawEdge(e, a, b, it);
+    // Leave the linked items in view while changing direction. For oversized
+    // items keep the toolbar within reach of the arrow itself.
+    const pad = 120 / S.cam.z;
+    const top = Math.max(g.bounds.y - pad, Math.min(g.bounds.y, a.y, b.y));
+    const bottom = g.bounds.y + g.bounds.h;
+    e.bounds = { ...g.bounds, y: top, h: Math.min(bottom + pad, Math.max(bottom, a.y + a.h, b.y + b.h)) - top };
+    heads.set(b.id, (heads.get(b.id) ?? '') + g.toSide);
+    if (it.bothEnds) heads.set(a.id, (heads.get(a.id) ?? '') + g.fromSide);
     edgeMids.set(it.id, g.mid);
-    e.hit.setAttribute('d', g.d);
-    e.line.setAttribute('d', g.d);
-    e.arrow.setAttribute('d', g.arrow);
-    e.line.style.strokeWidth = `${it.sw}px`;
-    const color = `var(--s-${it.color})`;
-    e.g.style.setProperty('--s', color);
-    e.label.style.setProperty('--s', color);
+    e.hit.setAttribute('d', g.d + g.arrow);
+    e.label.style.setProperty('--s', `var(--s-${it.color})`);
     const sel = S.selected.has(it.id);
     e.g.classList.toggle('selected', sel);
     e.label.classList.toggle('selected', sel);
@@ -240,17 +258,24 @@ function renderEdges(map: Map<string, Item>) {
   for (const [id, e] of edgeEls) {
     if (!seen.has(id)) { e.g.remove(); e.label.remove(); edgeEls.delete(id); }
   }
+  // A port normally sits directly over the arrowhead and intercepts the click.
+  for (const [id, el] of els) {
+    const sides = heads.get(id);
+    if (el.dataset.heads === sides) continue;
+    if (sides) el.dataset.heads = sides;
+    else delete el.dataset.heads;
+  }
 }
 
 function renderSelection(map: Map<string, Item>) {
   const nodes: NodeItem[] = [];
-  const mids: Box[] = [];
+  const edges: Box[] = [];
   for (const id of S.selected) {
     const it = map.get(id);
     if (!it) continue;
     if (it.type === 'edge') {
-      const m = edgeMids.get(id);
-      if (m) mids.push({ x: m.x, y: m.y, w: 0, h: 0 });
+      const bounds = edgeEls.get(id)?.bounds;
+      if (bounds) edges.push(bounds);
     } else nodes.push(it);
   }
   if (nodes.length) {
@@ -274,7 +299,7 @@ function renderSelection(map: Map<string, Item>) {
     }
   } else {
     selbox.style.display = 'none';
-    selBounds = mids.length ? unionBox(mids) : null;
+    selBounds = edges.length ? unionBox(edges) : null;
   }
 }
 

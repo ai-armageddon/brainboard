@@ -1,10 +1,10 @@
-import { S, changed, checkpoint, expandGroups, getItem, requestRender, scheduleSave } from './state';
-import type { Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, Pt, ShapeKind, TextualItem, Tool } from './types';
+import { S, changed, checkpoint, expandGroups, getItem, requestRender, savePrefs, scheduleSave } from './state';
+import type { ArrowSize, Box, Camera, ColorKey, EdgeItem, ImageItem, Item, NodeItem, Pt, ShapeKind, TextualItem, Tool } from './types';
 import { applyCamera, render, textElOf, viewport } from './render';
 import { addBoardImage, api, canEdit, missingScratchImage, session } from './net';
 import { textColorAt } from './text-contrast';
 import { preparingImages, showUploading } from './uploading';
-import { isCameraTool, FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
+import { ARROW_SIZES, isCameraTool, FONTS, TEXT_HIGHLIGHT, type FontKey, type TextRun } from './types';
 import { appendStyle, drawText, editorFont, forgetDrawnText, readEditor, formatEditorRange, sameStyle, selectionHighlighted } from './format';
 import { clamp, intersects, resizeStroke, unionBox } from './geometry';
 import { dismissWelcomeBoards } from './home';
@@ -181,6 +181,34 @@ export function setColor(c: ColorKey) {
     }
     if (it.type === 'note' || it.type === 'shape' || it.type === 'edge') S.last[it.type] = c;
   }
+  if (its.some(it => it.type === 'edge')) savePrefs();
+  changed();
+}
+
+export function styleArrows(action: ArrowSize | 'reverse' | 'glow' | 'both-ends') {
+  if (!canEdit()) return;
+  const edges = S.items.filter((it): it is EdgeItem => it.type === 'edge' && S.selected.has(it.id));
+  if (!edges.length) return;
+  if (action === 'reverse') {
+    if (edges.every(e => e.bothEnds)) return;
+    checkpoint();
+    for (const e of edges) if (!e.bothEnds) [e.from, e.to] = [e.to, e.from];
+  } else if (action === 'both-ends' || action === 'glow') {
+    const key = action === 'both-ends' ? 'bothEnds' : 'glow';
+    const enable = !edges.every(e => e[key]);
+    checkpoint();
+    for (const e of edges) {
+      if (enable) e[key] = true;
+      else delete e[key];
+    }
+    if (key === 'glow') { S.arrow.glow = enable; savePrefs(); }
+  } else {
+    S.arrow.size = action;
+    savePrefs();
+    if (edges.every(e => (e.arrowSize ?? 'medium') === action)) return;
+    checkpoint();
+    for (const e of edges) e.arrowSize = action;
+  }
   changed();
 }
 
@@ -256,6 +284,13 @@ export function formatSelection(key: Format, font: FontKey = 'geist') {
 export function stepSelectionSize(direction: 'larger' | 'smaller', includeImages = false) {
   if (!canEdit() || !S.selected.size) return false;
   const selected = S.items.filter(it => S.selected.has(it.id));
+  if (!S.editing && selected.length && selected.every(it => it.type === 'edge')) {
+    const grow = direction === 'larger';
+    const indices = selected.map(e => ARROW_SIZES.indexOf(e.arrowSize ?? 'medium'));
+    const limit = indices.reduce((n, i) => grow ? Math.max(n, i) : Math.min(n, i));
+    styleArrows(ARROW_SIZES[clamp(limit + (grow ? 1 : -1), 0, ARROW_SIZES.length - 1)]);
+    return true;
+  }
   const factor = direction === 'larger' ? 1.2 : 1 / 1.2;
   if (S.editing) {
     const editor = textElOf(S.editing), item = getItem(S.editing);
@@ -337,7 +372,10 @@ export function createNode(kind: 'note' | 'text' | ShapeKind, box: Box, placemen
 export function makeEdge(from: string, to: string): EdgeItem {
   const src = getItem(from);
   const sw = src && (src.type === 'shape' || src.type === 'note') ? src.fs / 8 : 2 / S.cam.z;
-  return { id: uid(), type: 'edge', from, to, label: '', color: S.last.edge, fs: sw * 7, sw };
+  return {
+    id: uid(), type: 'edge', from, to, label: '', color: S.last.edge, fs: sw * 7, sw,
+    arrowSize: S.arrow.size, ...(S.arrow.glow && { glow: true }),
+  };
 }
 
 /** A blank node shaped like `src` (used for "add connected bubble"). Not yet added to the board. */

@@ -118,7 +118,7 @@ export async function backfillImages() {
 export function previewKey(b: Board, opts: ExportOpts) {
   // Scale has no effect with max. The server, never the client's rev hint, selects the snapshot.
   const { theme, max, background, previewPage, onePage, ids } = opts;
-  const key = [1, b.id, b.rev, b.updated, theme, max, background, previewPage, onePage, ids];
+  const key = [2, b.id, b.rev, b.updated, theme, max, background, previewPage, onePage, ids];
   if (opts.showIds) key.push('showIds');
   return b.rev + '-' + createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
