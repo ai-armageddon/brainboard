@@ -18,12 +18,20 @@ export function restoreCamera(id: string) {
 }
 
 let camTimer = 0;
+function storeCamera() {
+  clearTimeout(camTimer);
+  camTimer = 0;
+  if (session.boardId) try { localStorage.setItem(camKey(session.boardId), JSON.stringify(S.cam)); } catch { /* ignore */ }
+}
+
 export function saveCamera() {
   clearTimeout(camTimer);
-  camTimer = window.setTimeout(() => {
-    if (session.boardId) try { localStorage.setItem(camKey(session.boardId), JSON.stringify(S.cam)); } catch { /* ignore */ }
-  }, 300);
+  camTimer = window.setTimeout(storeCamera, 300);
 }
+
+// A quick switch can beat the debounce. Save against the outgoing board, never the incoming one.
+events.addEventListener('board-leaving', () => { if (camTimer) storeCamera(); });
+window.addEventListener('pagehide', () => { if (camTimer) storeCamera(); });
 
 const setHash = (id: string) => history.replaceState(null, '', `${location.pathname}${location.search}${id ? `#${id}` : ''}`);
 
@@ -75,6 +83,16 @@ function pendingCreation() {
   return creating ?? (session.draft && S.items.length ? ensureBoard() : null);
 }
 
+function waitForDraft(resume: () => void) {
+  const pending = pendingCreation();
+  if (!pending) return false;
+  void pending.then(saved => {
+    if (saved && session.boardId === saved && session.status === 'live') resume();
+    else events.dispatchEvent(new CustomEvent('notice', { detail: 'Wait for your changes to sync before switching boards.' }));
+  });
+  return true;
+}
+
 export async function newDraft() {
   const pending = pendingCreation();
   if (pending && (!await pending || session.status !== 'live')) return false;
@@ -93,18 +111,25 @@ export function openDraft() {
 }
 
 const OPENED_KEY = 'bb-opened';
+let tabHistory: Record<string, number> | undefined;
 /** When this browser last opened each board (feeds "Recent" on the boards screen). */
 export function openedAt(): Record<string, number> {
-  try { return JSON.parse(localStorage.getItem(OPENED_KEY) ?? '{}') as Record<string, number>; } catch { return {}; }
+  if (tabHistory) return tabHistory;
+  try {
+    const raw = JSON.parse(localStorage.getItem(OPENED_KEY) ?? '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const entries = Object.entries(raw).filter((pair): pair is [string, number] =>
+        typeof pair[1] === 'number' && Number.isFinite(pair[1]) && pair[1] > 0);
+      return Object.fromEntries(entries);
+    }
+  } catch { /* A browser may disable local storage. */ }
+  return {};
 }
 function noteOpened(id: string) {
-  try {
-    const all = openedAt();
-    all[id] = Date.now();
-    // keep the 200 most recent
-    const keep = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 200);
-    localStorage.setItem(OPENED_KEY, JSON.stringify(Object.fromEntries(keep)));
-  } catch { /* ignore */ }
+  const all = { ...openedAt(), [id]: Date.now() };
+  const keep = Object.fromEntries(Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, 200));
+  try { localStorage.setItem(OPENED_KEY, JSON.stringify(keep)); tabHistory = undefined; }
+  catch { tabHistory = keep; }
 }
 
 /** Cover the canvas while a board loads, so you never see a half-empty board or the "Empty board" scene. */
@@ -114,7 +139,11 @@ function showLoading(name?: string) {
   document.body.classList.add('switching');
 }
 const hideLoading = () => document.body.classList.remove('switching');
-events.addEventListener('welcome', hideLoading);
+events.addEventListener('welcome', e => {
+  hideLoading();
+  // Reconnects and rejected invites shouldn't reorder the switcher.
+  if ((e as CustomEvent<boolean>).detail && session.boardId) noteOpened(session.boardId);
+});
 events.addEventListener('fatal', hideLoading);
 
 /** Open a board you own or were invited to. `name`, when known, is shown while it loads. */
@@ -124,18 +153,10 @@ export function openBoard(id: string, name?: string) {
     window.open('/#' + encodeURIComponent(id), '_blank', 'noopener');
     return;
   }
-  const pending = pendingCreation();
-  if (pending) {
-    void pending.then(saved => {
-      if (saved && session.status === 'live') openBoard(id, name);
-      else events.dispatchEvent(new CustomEvent('notice', { detail: 'Wait for your changes to sync before switching boards.' }));
-    });
-    return;
-  }
+  if (waitForDraft(() => openBoard(id, name))) return;
   showLoading(name);
   leaveBoard();
   setHash(id);
-  noteOpened(id);
   if (!session.invite) try { localStorage.setItem('bb-last-board', id); } catch { /* ignore */ }
   joinBoard(id);
 }
@@ -144,7 +165,11 @@ export function openBoard(id: string, name?: string) {
 /** Switching to or from a guest board needs a fresh page with the destination's invite. */
 export function navigateToBoard(id: string, name: string, token?: string, elementId?: string) {
   if (id === session.boardId) return;
+  // Other tabs share the visit history. Keep this tab's outgoing board immediately
+  // behind the destination so switching back actually returns to where we were.
+  if (session.boardId && session.status === 'live') noteOpened(session.boardId);
   if (token || session.invite) {
+    if (!session.scratch && waitForDraft(() => navigateToBoard(id, name, token, elementId))) return;
     const dest = new URL('/', location.origin);
     if (token) dest.searchParams.set('invite', token);
     if (elementId) dest.searchParams.set('element', elementId);

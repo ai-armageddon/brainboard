@@ -120,6 +120,8 @@
         <span class="scratch-only scratch-label" title="Clears on close or reload">Temporary</span>
         <span class="chev" data-icon="chevron"></span>
       </button>
+      <button id="switch-boards" type="button" data-icon="switchBoards" data-tip="Recent boards · Q"
+        aria-label="Switch boards" aria-keyshortcuts="Q Shift+Q" aria-haspopup="dialog" aria-controls="board-search" aria-expanded="false"><kbd>Q</kbd></button>
     </header>
 
     <div id="collab" class="panel solo">
@@ -188,6 +190,7 @@
         </section>
         <hr />
         <button data-action="rename" class="owner-only">Rename board…</button>
+        <button data-action="agents" class="owner-only" aria-haspopup="dialog" aria-label="Connect AI">Connect AI… <span class="muted">MCP</span></button>
         <button data-action="zoom-box">Zoom to area <kbd>⇧Z</kbd></button>
         <button data-action="fit">Zoom to fit <kbd>⇧1</kbd></button>
         <hr />
@@ -258,6 +261,10 @@
       <div id="search-results" role="listbox" aria-label="Search results"></div>
       <div id="search-preview" inert aria-hidden="true" hidden></div>
       <p class="search-status" role="status" hidden></p>
+      <footer id="switch-footer" hidden>
+        <button type="button">All boards <kbd>⌥B</kbd></button>
+        <span class="mouse-only"><kbd>↑</kbd> <kbd>↓</kbd> Select <kbd>↵</kbd> Open</span>
+      </footer>
     </dialog>
 
     <div id="home" hidden>
@@ -387,6 +394,9 @@
               <dt>Search board commands</dt><dd>Right-click or <kbd>Shift+F10</kbd></dd>
               <dt>Find elements on this board</dt><dd><kbd>⌘F</kbd></dd>
               <dt>Search tools, boards and elements</dt><dd><kbd>⌘K</kbd></dd>
+              <dt>Switch boards</dt><dd><kbd>Q</kbd></dd>
+              <dt>Previous board</dt><dd><kbd>⇧Q</kbd></dd>
+              <dt>All boards</dt><dd><kbd>⌥B</kbd></dd>
               <dt>Select</dt><dd><kbd>V</kbd></dd>
               <dt>Hand tool (pan)</dt><dd><kbd>H</kbd>, hold <kbd>Space</kbd>, or <kbd class="pan-key">⌘</kbd>-drag</dd>
               <dt>Pen / Eraser</dt><dd><kbd>P</kbd> <kbd>E</kbd></dd>

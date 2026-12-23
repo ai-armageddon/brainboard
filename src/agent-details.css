@@ -1,0 +1,9 @@
+#agent-panel .agent-diff {
+  max-height: min(330px, 40dvh); overflow-y: auto; background: var(--bg); border-radius: var(--r);
+  border: 1px solid var(--line); user-select: text;
+}
+#agent-panel .agent-diff article { display: grid; gap: 6px; padding: 12px; }
+#agent-panel .agent-diff article + article { border-top: 1px solid var(--line-strong); }
+#agent-panel .agent-diff small { color: var(--fg-2); font: 11px var(--mono); text-transform: uppercase; margin-top: 5px; }
+#agent-panel .agent-diff p { color: var(--fg); white-space: pre-wrap; unicode-bidi: plaintext; }
+#agent-panel .agent-diff .agent-properties { font-size: 12px; color: var(--fg-2); }

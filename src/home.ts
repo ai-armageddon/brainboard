@@ -46,12 +46,12 @@ function others(id: string, people: LivePerson[] = []) {
   return i < 0 ? people : people.filter((_, j) => j !== i);
 }
 
-function entries(): Entry[] {
+function entries(mine = owned, invited = shared): Entry[] {
   const opened = openedAt();
-  const ownIds = new Set(owned.map((b) => b.id));
+  const ownIds = new Set(mine.map((b) => b.id));
   const boards = [
-    ...owned.map((b) => ({ kind: 'own' as const, b })),
-    ...shared.filter((b) => !ownIds.has(b.id)).map((b) => ({ kind: 'shared' as const, b })),
+    ...mine.map((b) => ({ kind: 'own' as const, b })),
+    ...invited.filter((b) => !ownIds.has(b.id)).map((b) => ({ kind: 'shared' as const, b })),
   ];
   return boards.map((entry) => {
     const visited = Math.max(opened[entry.b.id] ?? 0, entry.kind === 'shared' ? Date.parse(entry.b.lastHere ?? '') || 0 : 0);
@@ -87,15 +87,38 @@ function card(e: Entry) {
   </button>`;
 }
 
-function recentBoards(all: Entry[], limit: number) {
+function recentBoards(all: Entry[], limit?: number) {
   return [...all].sort((a, b) => b.visited - a.visited || b.seen - a.seen).slice(0, limit);
+}
+
+const otherBoard = (e: Entry) => e.b.id !== session.boardId;
+
+/** History supplies only the order. The current visitor's board lists supply names and access. */
+export async function switchChoices(signal: AbortSignal) {
+  const [mine, invited] = await Promise.all([api.boards(signal), api.shared(signal)]);
+  const other = entries(mine, invited).filter(otherBoard);
+  return recentBoards(other).map((e, index) => {
+    const b = e.b;
+    const count = boardCallCount(b);
+    const access = e.kind === 'own' ? `${b.itemCount} item${b.itemCount === 1 ? '' : 's'}`
+      : `${e.b.from ? 'From ' + e.b.from : 'Shared'} · ${e.b.role === 'editor' ? 'Can edit' : 'Can view'}`;
+    const activity = count ? ` · ${count} in call` : e.people.length ? ` · ${e.people.length} here` : '';
+    return {
+      name: b.name, detail: access + activity, symbol: e.kind === 'shared' ? 'users' : 'views',
+      visit: {
+        when: e.visited ? ago(e.visited) : `Updated ${ago(b.updated)}`,
+        recent: !!e.visited, previous: index === 0 && !!e.visited && !session.scratch,
+      },
+      run: () => navigateToBoard(b.id, b.name, 'token' in b ? b.token : undefined),
+    };
+  });
 }
 
 function recentRows(recent: Entry[]) {
   return recent.map((e) => {
     const detail = e.kind === 'shared' ? `Shared · ${e.b.role === 'editor' ? 'Can edit' : 'Can view'}` : ago(e.visited || e.b.updated);
     const live = e.kind === 'own' ? e.b.live ?? 0 : e.people.length;
-    return `<button class="board-row${e.b.id === session.boardId ? ' current' : ''}" data-id="${esc(e.b.id)}" data-kind="${e.kind}">
+    return `<button class="board-row" data-id="${esc(e.b.id)}" data-kind="${e.kind}">
       ${icon(e.kind === 'shared' ? 'users' : 'views', 17)}
       <span class="board-row-name">${esc(e.b.name)}</span>
       <span class="board-row-meta">${boardCallBadge(e.b)}${live ? `<i class="live-dot"></i>${live} live · ` : ''}${detail}</span>
@@ -131,7 +154,7 @@ function previewCard(e: Entry, theme: string) {
 }
 
 export function renderRecentBoards() {
-  const recent = recentBoards(entries(), 3);
+  const recent = recentBoards(entries().filter(otherBoard), 3);
   if (!session.invite && !loading && !$('menu').hidden) showRecentRows(recentRows(recent));
   const welcome = $('welcome-boards');
   welcome.hidden = welcomeDismissed || session.scratch || !session.draft || !recent.length;

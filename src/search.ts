@@ -8,12 +8,22 @@ import { matchElement } from './element-search';
 import { elementBox, showSearchPreview } from './search-preview';
 import { goToView } from './views';
 import { navigateToBoard } from './boards';
-import { closeHome } from './home';
+import { closeHome, openHome, switchChoices } from './home';
+import { keyLabel } from './keys';
+import { uploadsPending } from './uploading';
 import { icon } from './icons';
 import { api, canEdit, events, session } from './net';
 import { closePopovers, toast } from './ui';
 
-interface Result { name: string; detail: string; symbol: string; previewId?: string; run: () => void }
+interface Result {
+  name: string;
+  detail: string;
+  symbol: string;
+  previewId?: string;
+  visit?: { when: string; recent: boolean; previous: boolean };
+  run: () => void;
+}
+type Mode = 'search' | 'elements' | 'boards';
 
 function commands(query: string, contextAt: Pt | null, textSelected: boolean): Result[] {
   const words = query.toLowerCase().split(/\s+/);
@@ -56,7 +66,7 @@ function commands(query: string, contextAt: Pt | null, textSelected: boolean): R
       }
     }
   }
-  for (const button of document.querySelectorAll<HTMLButtonElement>('#toolbar button, #menu [data-action], #menu [data-release-notes]')) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#toolbar button, #switch-boards, #menu [data-action], #menu [data-release-notes]')) {
     addButton(button, button.closest('#toolbar') ? 'Tool' : 'Menu');
   }
   return results;
@@ -72,13 +82,30 @@ function revealElement(id: string) {
 export function initSearch() {
   const dialog = document.querySelector<HTMLDialogElement>('#board-search')!;
   const input = dialog.querySelector('input')!;
+  const close = dialog.querySelector<HTMLButtonElement>('.search-field button')!;
   const list = dialog.querySelector<HTMLElement>('[role=listbox]')!;
   const status = dialog.querySelector<HTMLElement>('[role=status]')!;
   const preview = dialog.querySelector<HTMLElement>('#search-preview')!;
-  let local = false;
+  const switchButton = document.getElementById('switch-boards')!;
+  const switchFooter = document.getElementById('switch-footer')!;
+  let mode: Mode = 'search';
+  let choices: Result[] | undefined;
+  let pendingPick: 'previous' | 'first' | null = null;
   let destination: { board: string; element: string } | null = null;
   const arrival = new URL(location.href);
   const arrivalId = arrival.searchParams.get('element');
+  const savedView = arrival.searchParams.get('view');
+  if (savedView && !arrivalId && arrival.hash) {
+    const board = arrival.hash.slice(1);
+    arrival.searchParams.delete('view');
+    history.replaceState(history.state, '', arrival);
+    events.addEventListener('welcome', () => queueMicrotask(() => {
+      if (session.boardId !== board) return;
+      const view = session.views.find(v => v.id === savedView);
+      if (view) goToView(view);
+      else toast('This saved view is no longer available.');
+    }), { once: true });
+  }
   if (arrivalId && arrival.hash) {
     destination = { board: arrival.hash.slice(1), element: arrivalId };
     arrival.searchParams.delete('element');
@@ -97,6 +124,7 @@ export function initSearch() {
 
   const defaultLabel = input.getAttribute('aria-label')!;
   const defaultPlaceholder = input.placeholder;
+  const defaultListLabel = list.getAttribute('aria-label')!;
   let anchor: Pt | null = null;
   let pasteAt: Pt | null = null;
   let editorRange: Range | null = null;
@@ -106,11 +134,12 @@ export function initSearch() {
   let request: AbortController | undefined;
 
   function select(index: number, scroll = false) {
+    list.children[selected]?.setAttribute('aria-selected', 'false');
     selected = index;
     showSearchPreview(preview, rows[index]?.previewId);
-    for (const [i, el] of Array.from(list.children).entries()) el.setAttribute('aria-selected', String(i === index));
     const option = list.children[index];
     if (!option) { input.removeAttribute('aria-activedescendant'); return; }
+    option.setAttribute('aria-selected', 'true');
     input.setAttribute('aria-activedescendant', option.id);
     if (scroll) option.scrollIntoView({ block: 'nearest' });
   }
@@ -121,10 +150,25 @@ export function initSearch() {
       const option = document.createElement('div');
       option.id = `search-option-${i}`;
       option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
       option.dataset.index = String(i);
       option.innerHTML = `${icon(row.symbol, 17)}<span><strong></strong><small></small></span>`;
       option.querySelector('strong')!.textContent = row.name;
       option.querySelector('small')!.textContent = row.detail;
+      if (row.visit) {
+        option.title = row.name;
+        if (!row.visit.recent && rows[i - 1]?.visit?.recent) option.classList.add('other-boards');
+        const info = document.createElement('span');
+        info.className = 'switch-when';
+        info.textContent = row.visit.previous ? 'Previous' : row.visit.when;
+        if (row.visit.previous) {
+          const shortcut = document.createElement('kbd');
+          shortcut.textContent = keyLabel('⇧Q');
+          shortcut.title = 'Return to the previous board from the canvas';
+          info.append(shortcut);
+        }
+        option.append(info);
+      }
       return option;
     }));
     status.textContent = message;
@@ -138,11 +182,20 @@ export function initSearch() {
   }
 
   function update() {
-    cancelRequest();
     selected = 0;
     list.scrollTop = 0;
     const query = input.value.trim();
     const words = query.toLowerCase().split(/\s+/);
+    if (mode === 'boards') {
+      if (!choices) return;
+      const matches = choices.filter(b => {
+        const name = b.name.toLowerCase();
+        return words.every(word => name.includes(word));
+      });
+      render(matches, matches.length ? '' : query ? 'No matching boards' : 'No other boards yet');
+      return;
+    }
+    cancelRequest();
     const elements: Result[] = [];
     if (!anchor && query) {
       for (const item of S.items) {
@@ -151,7 +204,7 @@ export function initSearch() {
           symbol: 'search', previewId: item.id, run: () => revealElement(item.id) });
       }
     }
-    if (local) { render(elements, query && !elements.length ? 'No matching elements on this board' : ''); return; }
+    if (mode === 'elements') { render(elements, query && !elements.length ? 'No matching elements on this board' : ''); return; }
     const actions = commands(query, pasteAt, !!editorRange && !editorRange.collapsed);
     if (anchor) { render(actions, actions.length ? '' : 'No matching commands'); return; }
     const initial = [...actions, ...elements];
@@ -188,16 +241,16 @@ export function initSearch() {
     dialog.style.top = y + 'px';
   }
 
-  function open(point: Pt | null = null, target?: Element, findElements = false) {
+  function open(point: Pt | null = null, target?: Element, nextMode: Mode = 'search') {
     if (dialog.open) {
-      if (local === findElements && !!anchor === !!point) { input.focus(); input.select(); return true; }
+      if (mode === nextMode && !!anchor === !!point) { input.focus(); input.select(); return true; }
       dismiss();
     }
     if (!session.boardId && !session.draft) return false;
     if (document.querySelector('dialog[open], .auth-backdrop, body.shooting, #overlay:not([hidden]), #share:not([hidden]), #shortcuts:not([hidden])')) return false;
     if (point && document.querySelector('#home:not([hidden])')) return false;
-    if (findElements && S.editing) stopEditing();
-    local = findElements;
+    if (nextMode !== 'search' && S.editing) stopEditing();
+    mode = nextMode;
     closeHome();
     closePopovers();
     anchor = point;
@@ -216,15 +269,28 @@ export function initSearch() {
       renderBoard(); // The selection toolbar must match the clicked item before collecting commands.
     }
     dialog.classList.toggle('context-menu', !!point);
-    dialog.setAttribute('aria-label', point ? 'Board commands' : local ? 'Find elements on this board' : 'Search Brainboard');
-    input.setAttribute('aria-label', point ? 'Search commands' : local ? 'Find elements on this board' : defaultLabel);
-    input.placeholder = session.scratch && !local && !point ? 'Search tools and this scratch board…' : point ? 'Search commands…' : local ? 'Find elements on this board…' : defaultPlaceholder;
+    const switching = mode === 'boards';
+    const local = mode === 'elements';
+    switchFooter.hidden = !switching;
+    switchButton.setAttribute('aria-expanded', String(switching));
+    dialog.classList.toggle('board-switcher', switching);
+    const label = switching ? 'Switch boards' : local ? 'Find elements on this board' : null;
+    dialog.setAttribute('aria-label', label ?? (point ? 'Board commands' : 'Search Brainboard'));
+    list.setAttribute('aria-label', switching ? 'Boards by last visit' : defaultListLabel);
+    input.setAttribute('aria-label', switching ? 'Filter boards' : point ? 'Search commands' : label ?? defaultLabel);
+    if (switching && session.scratch) input.placeholder = 'Open a board in a new tab…';
+    else input.placeholder = label ? label + '…' : point ? 'Search commands…' : session.scratch ? 'Search tools and this scratch board…' : defaultPlaceholder;
     dialog.style.removeProperty('left');
     dialog.style.removeProperty('top');
     input.value = '';
+    const touch = switching && matchMedia('(pointer: coarse)').matches;
+    close.textContent = touch ? 'Close' : 'Esc';
+    close.autofocus = touch;
+    input.autofocus = !touch;
     dialog.showModal();
-    input.focus();
-    update();
+    (touch ? close : input).focus({ preventScroll: true });
+    if (switching) render([], 'Loading boards…');
+    else update();
     positionMenu();
     return true;
   }
@@ -232,6 +298,14 @@ export function initSearch() {
   function dismiss() {
     cancelRequest();
     dialog.close();
+    switchButton.setAttribute('aria-expanded', 'false');
+    dialog.classList.remove('quick-return');
+    if (mode === 'boards') {
+      choices = undefined;
+      pendingPick = null;
+      input.value = '';
+      render([], '');
+    }
     showSearchPreview(preview);
     const editor = S.editing && textElOf(S.editing);
     if (editor && editorRange && editor.contains(editorRange.commonAncestorContainer)) {
@@ -243,12 +317,52 @@ export function initSearch() {
     anchor = pasteAt = editorRange = null;
   }
 
-  function activate(index: number) {
-    const row = rows[index];
+  function activate(row?: Result) {
     if (!row) return;
+    if (mode === 'boards' && !session.scratch && (uploadsPending() || (session.boardId && session.status !== 'live'))) {
+      dismiss();
+      toast('Wait for your changes to sync before switching boards.');
+      return;
+    }
     dismiss();
     row.run();
   }
+
+  function showChoices(boards: Result[]) {
+    // The direct shortcut doesn't need to build a list of every board in the DOM.
+    if (pendingPick === 'previous' && boards[0]?.visit?.previous) return activate(boards[0]);
+    choices = boards;
+    update();
+    if (pendingPick === 'first') activate(rows[0]);
+    pendingPick = null;
+    dialog.classList.remove('quick-return');
+  }
+
+  async function switchBoards(previous: boolean, keyboard = false) {
+    if (dialog.open || !open(null, undefined, 'boards')) return;
+    if (keyboard && document.activeElement !== input) input.focus({ preventScroll: true });
+    // Load once per opening. Filtering stays local and never searches note contents.
+    const controller = new AbortController();
+    request = controller;
+    pendingPick = previous && !session.scratch ? 'previous' : null;
+    dialog.classList.toggle('quick-return', !!pendingPick);
+    try {
+      const boards = await switchChoices(AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+      if (controller.signal.aborted || !dialog.open) return;
+      showChoices(boards);
+    } catch {
+      if (!controller.signal.aborted) {
+        pendingPick = null;
+        render([], 'Couldn’t load boards. Try again.');
+      }
+    }
+  }
+
+  switchButton.addEventListener('click', e => void switchBoards(e.shiftKey));
+  events.addEventListener('switch-boards', e => void switchBoards((e as CustomEvent<boolean>).detail, true));
+  events.addEventListener('account', () => { if (dialog.open && mode === 'boards') dismiss(); });
+  const allBoards = () => { dismiss(); openHome(); };
+  switchFooter.querySelector('button')!.addEventListener('click', allBoards);
 
   function keyboardPoint(): Pt {
     const selected = viewport.querySelector('.item.selected, .edge-label.selected');
@@ -274,7 +388,7 @@ export function initSearch() {
   window.addEventListener('resize', positionMenu);
   for (const name of ['board-leaving', 'fatal', 'role']) events.addEventListener(name, () => { if (dialog.open) dismiss(); });
   window.addEventListener('keydown', event => {
-    if (event.target instanceof Element && event.target.closest('.bw-local')) return;
+    if (event.target instanceof Element && event.target.closest('.bw-local, #agent-panel')) return;
     const menuKey = !event.metaKey && !event.ctrlKey && !event.altKey &&
       ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu');
     const searchKey = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey;
@@ -282,7 +396,7 @@ export function initSearch() {
     const target = event.target instanceof Element ? event.target : null;
     if (menuKey && target?.closest('input,textarea,select,[contenteditable=true]:not(.txt)')) return;
     if ((menuKey && open(keyboardPoint())) || (searchKey && key === 'k' && !S.editing && open()) ||
-        (searchKey && key === 'f' && open(null, undefined, true))) {
+        (searchKey && key === 'f' && open(null, undefined, 'elements'))) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -291,14 +405,24 @@ export function initSearch() {
   dialog.addEventListener('cancel', e => { e.preventDefault(); dismiss(); });
   dialog.addEventListener('keydown', event => {
     event.stopPropagation();
-    if (event.isComposing || event.target !== input) return;
-    if (event.key === 'Enter') { event.preventDefault(); activate(selected); }
+    if (event.isComposing) return;
+    if (mode === 'boards' && event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyB') {
+      event.preventDefault();
+      if (!event.repeat) allBoards();
+      return;
+    }
+    if (event.target !== input && event.target !== dialog) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (mode === 'boards' && !choices && !session.scratch) pendingPick = 'first';
+      else activate(rows[selected]);
+    }
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && rows.length) {
       event.preventDefault();
       select((selected + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length, true);
     }
   });
-  dialog.querySelector('button')!.addEventListener('click', dismiss);
+  close.addEventListener('click', dismiss);
   dialog.addEventListener('click', e => {
     if (e.target !== dialog) return;
     const r = dialog.getBoundingClientRect();
@@ -306,11 +430,11 @@ export function initSearch() {
   });
   list.addEventListener('click', e => {
     const option = (e.target as Element).closest<HTMLElement>('[data-index]');
-    if (option) activate(Number(option.dataset.index));
+    if (option) activate(rows[Number(option.dataset.index)]);
   });
   list.addEventListener('pointermove', e => {
     const option = (e.target as Element).closest<HTMLElement>('[data-index]');
     if (option && Number(option.dataset.index) !== selected) select(Number(option.dataset.index));
   });
-  input.addEventListener('input', update);
+  input.addEventListener('input', () => { pendingPick = null; update(); });
 }

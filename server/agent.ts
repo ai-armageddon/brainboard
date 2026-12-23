@@ -24,12 +24,14 @@ export const COLOR_HELP = `${COLORS.join(', ')} ("ink" is the plain default)`;
 
 export function normColor(c: string | undefined, fallback: ColorKey): ColorKey {
   if (!c) return fallback;
-  const k = COLOR_ALIAS[c.toLowerCase().trim()];
+  const key = c.toLowerCase().trim();
+  const k = Object.hasOwn(COLOR_ALIAS, key) && COLOR_ALIAS[key];
   if (!k) throw new Error(`Unknown color "${c}". Use one of: ${COLOR_HELP}`);
   return k;
 }
 export function normShape(s: string): ShapeKind {
-  const k = SHAPE_ALIAS[s.toLowerCase().trim()];
+  const key = s.toLowerCase().trim();
+  const k = Object.hasOwn(SHAPE_ALIAS, key) && SHAPE_ALIAS[key];
   if (!k) throw new Error(`Unknown shape "${s}". Use bubble, box, pill or decision.`);
   return k;
 }
@@ -74,6 +76,10 @@ export function describeBoard(b: Board): string {
   const L: string[] = [];
   L.push(`# ${b.name}`);
   L.push(`board id: ${b.id} · rev ${b.rev} · updated ${b.updated} · ${nodes.length} items, ${edges.length} connections`);
+  if (b.views?.length) {
+    L.push('', '## Saved views');
+    for (const v of b.views) L.push(`- [${v.id}] ${quote(v.name)} at (${r(v.x)}, ${r(v.y)}) ${r(v.w)}×${r(v.h)}`);
+  }
   if (!b.items.length) {
     L.push('', '(empty board)');
     return L.join('\n');
@@ -157,6 +163,7 @@ export function boardJson(b: Board) {
     typeof v === 'number' ? Math.round(v * 10) / 10 : v;
   return {
     id: b.id, name: b.name, rev: b.rev, updated: b.updated,
+    views: (b.views ?? []).map(({ id, name, x, y, w, h }) => ({ id, name, x, y, w, h })),
     items: b.items.map((it) => {
       const o: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(it)) {

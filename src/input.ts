@@ -790,7 +790,7 @@ function onKeyDown(e: KeyboardEvent) {
     return;
   }
   if (e.key === 'Tab' && (document.getElementById('hint')!.classList.contains('show') || (recordingActive() && !S.editing))) return;
-  if (target?.closest('#rec, #hint, #board-list, #penbar, #ctxbar, #choose-follow') && ['Tab', 'Enter', ' '].includes(e.key)) return;
+  if (target?.closest('#rec, #hint, #board-list, #penbar, #ctxbar, #choose-follow, #switch-boards') && ['Tab', 'Enter', ' '].includes(e.key)) return;
   const formatKey = mod && !e.altKey && !e.shiftKey ? e.key.toLowerCase() : '';
   const sizeKey = mod && !e.altKey && (e.key === '+' || e.key === '=' || e.key === '-');
   if (sizeKey && (target?.closest('.txt.editing') || !isEditableTarget(e.target)) &&
@@ -871,6 +871,15 @@ function onKeyDown(e: KeyboardEvent) {
   }
   if (e.key.toLowerCase() === 'z' && document.querySelector('dialog[open], .auth-backdrop, #overlay:not([hidden]), #home:not([hidden]), #shortcuts:not([hidden])')) return;
   if (vimKey(e)) return;
+
+  // Let Vim consume mark names first (mq, 'q). Never switch during a stroke or text entry.
+  if (e.key.toLowerCase() === 'q') {
+    if (e.defaultPrevented || e.isComposing || drag || S.space || target?.isContentEditable || target?.closest('select, .bw-local') ||
+        document.querySelector('#home:not([hidden]), #menu:not([hidden]), #views-pop:not([hidden]), #tour')) return;
+    e.preventDefault();
+    if (!e.repeat) events.dispatchEvent(new CustomEvent('switch-boards', { detail: e.shiftKey }));
+    return;
+  }
 
   if (ro && ['Delete', 'Backspace', 'Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '[', ']'].includes(e.key)) {
     if (e.key === 'Tab') e.preventDefault();

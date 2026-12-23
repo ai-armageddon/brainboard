@@ -135,6 +135,7 @@ export interface SvgOpts {
   background?: boolean;
   /** id-tag size depends on the final pixel scale */
   idScale?: number;
+  previewSize?: number;
   /** draw exactly this area of the board (a screenshot), instead of fitting the content */
   frame?: Box;
   /** the canvas dot grid behind the content, spaced as it looks at this zoom on screen (only with `frame`) */
@@ -194,7 +195,7 @@ export async function boardSvg(b: Board, opts: SvgOpts = {}): Promise<{ svg: str
       textBlock(lines, g.mid.x, g.mid.y - h / 2 + e.fs * 1.12, e.fs, e.fs * 1.3, P.label, 'middle', 500, e, P));
   }
   if (opts.showIds) {
-    const fs = 11 / (opts.idScale ?? 1);
+    const fs = 11 / (opts.idScale ?? (opts.previewSize ? opts.previewSize / Math.max(box.w, box.h) : 1));
     for (const it of [...nodes, ...edges]) {
       const at = isEdge(it)
         ? (({ x, y }) => ({ x: x - it.id.length * fs * 0.31, y: y + it.fs * 0.9 }))(edgeGeom(byId.get(it.from) as NodeItem, byId.get(it.to) as NodeItem, it.sw).mid)

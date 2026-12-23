@@ -2,6 +2,8 @@
 // The in-memory room is authoritative while people are connected; it is written to disk shortly
 // after each change. Writes from other processes (the MCP server) are merged in via a file watcher.
 import { creditEdits, getCredit, setCredit } from './item-credits.ts';
+import { AgentError } from './agent-keys.ts';
+import { agentPendingUntil, trackAgentMeasurements, type Commit } from './agent-changes.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { promises as fs, watch, type FSWatcher } from 'node:fs';
@@ -334,6 +336,8 @@ function startWatcher() {
     clearTimeout(fileTimers.get(id));
     fileTimers.set(id, setTimeout(() => { fileTimers.delete(id); void onFileChange(id); }, 40));
   });
+  // Keep watching while the app is running, without keeping a closed preview server alive.
+  watcher.unref();
 }
 
 // ------------------------------------------------------------------ messaging
@@ -539,12 +543,18 @@ export async function refreshAccess(boardId: string) {
   checkBrowserDriver(room);
 }
 
-/** Who is connected through each invite link right now (owner-only: feeds the Share dialog). */
-export async function onlineByInvite(boardId: string): Promise<Record<string, (LivePerson & { id: string })[]>> {
+/** Group tabs by account or browser. Only the values, never the identity keys, go to the owner. */
+export async function onlineByInvite(boardId: string) {
   const room = await rooms.get(boardId);
-  const out: Record<string, (LivePerson & { id: string })[]> = {};
+  const out = new Map<string, Map<string, LivePerson & { id: string; otherIds?: string[] }>>();
   for (const c of room?.clients ?? []) {
-    if (c.identity.token) (out[c.identity.token] ??= []).push({ id: c.id, name: c.name, color: c.color, picture: c.picture });
+    const { token, key } = c.identity;
+    if (!token || c.ws.readyState !== c.ws.OPEN) continue;
+    let people = out.get(token);
+    if (!people) out.set(token, people = new Map());
+    const person = people.get(key ?? c.id);
+    if (person) (person.otherIds ??= []).push(c.id);
+    else people.set(key ?? c.id, { id: c.id, name: c.name, color: c.color, picture: c.picture });
   }
   return out;
 }
@@ -554,6 +564,46 @@ export async function liveBoard(id: string): Promise<Board | null> {
   const p = rooms.get(id);
   const room = p && (await p);
   return room && !room.dead ? room.board : null;
+}
+
+/** Resolve the room before acquiring the board write lock. The returned operations
+ * run synchronously inside an authorization check. Flush after releasing the lock. */
+export async function agentRoom(id: string) {
+  const room = await getRoom(id);
+  if (!room) throw new AgentError(404, 'Board unavailable.');
+  const board = (editing = false) => {
+    if (room.dead || room.archiving || room.board.id !== id) throw new AgentError(404, 'Board unavailable.');
+    if (editing && room.settings.paused) throw new AgentError(409, 'The owner paused editing.');
+    return room.board;
+  };
+  const publish: Commit = (ops, name, restore) => {
+    const b = board(!restore);
+    const actor = { name: 'AI · ' + name, color: '#657690' };
+    const changes = creditEdits(b, b.items, ops, actor, room.removedCredits);
+    if (restore) {
+      for (const [itemId, credit] of restore) {
+        setCredit(b, itemId, credit);
+        if (credit) room.removedCredits.delete(itemId);
+      }
+    } else if (changes.length) b.collaborative = true;
+    const op = ops.find(op => op.k === 'put' && op.item.type !== 'edge');
+    const item = op?.k === 'put' ? op.item : undefined;
+    const agent = !restore && item && item.type !== 'edge' ? {
+      name: room.settings.contributorDots === 'disabled' ? 'AI agent' : actor.name,
+      x: item.x + item.w, y: item.y,
+    } : undefined;
+    b.items = applyOps(b.items, ops);
+    schedulePersist(room);
+    broadcast(room, { t: 'ops', ops, from: 'agent', agent });
+    if (room.settings.contributorDots !== 'disabled') {
+      broadcast(room, { t: 'itemCredits', changes: restore ?? changes, collaborative: !!b.collaborative });
+    }
+  };
+  const notify = (proposal = false) => {
+    const pendingUntil = agentPendingUntil(id);
+    for (const c of room.clients) if (c.baseRole === 'owner') send(c, { t: 'agentChange', proposal, pendingUntil });
+  };
+  return { board, publish, notify };
 }
 
 /** Count a signed-in account or anonymous browser once, even with several tabs open. */
@@ -597,6 +647,7 @@ async function handle(room: Room, c: Client, raw: string) {
       if (!Array.isArray(m.ops)) return;
       const ops = m.ops.filter(validOp) as Op[];
       if (ops.length) {
+        trackAgentMeasurements(room.board, ops);
         const changes = creditEdits(room.board, room.board.items, ops, { name: c.name, color: c.color }, room.removedCredits);
         if (!c.identity.owner && changes.length) room.board.collaborative = true;
         room.board.items = applyOps(room.board.items, ops);
@@ -619,7 +670,7 @@ async function handle(room: Room, c: Client, raw: string) {
       c.name = cleanName(m.name) || c.name;
       c.color = cleanColor(m.color) ?? c.color;
       if (acceptsPicture(m.picture)) c.picture = m.picture || undefined;
-      if (c.identity.token && c.name !== was) void noteInviteUse(room.id, c.identity.token, c.name);
+      if (c.identity.token && c.name !== was) void noteInviteUse(room.id, c.identity.token, c.name, c.identity.key, 'profile');
       broadcast(room, { t: 'peer', peer: info(room, c, false) });
       return;
     }
@@ -775,7 +826,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
   };
   cancelDraftCleanup(boardId);
   room.clients.add(c);
-  if (!identity.owner) void noteInviteUse(room.id, identity.token, c.name, identity.key);
+  if (!identity.owner) void noteInviteUse(room.id, identity.token, c.name, identity.key, 'join');
   send(c, {
     t: 'welcome',
     you: info(room, c, false),
@@ -783,6 +834,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
     peers: [...room.clients].filter((o) => o !== c).map((o) => info(room, o)),
     presenter: room.presenter,
     settings: room.settings,
+    agentPendingUntil: identity.owner ? agentPendingUntil(room.id) : undefined,
     browser: room.browser?.state ?? null,
   });
   broadcast(room, { t: 'join', peer: info(room, c, false) }, c);
@@ -792,7 +844,7 @@ async function onConnection(ws: WebSocket, identity: Identity, baseRole: Role, b
   ws.on('close', () => {
     room.clients.delete(c);
     if (room.dead) return;
-    if (c.identity.token) void noteInviteUse(room.id, c.identity.token, c.name);
+    if (c.identity.token) void noteInviteUse(room.id, c.identity.token, c.name, c.identity.key, 'leave');
     broadcast(room, { t: 'leave', id: c.id });
     if (room.presenter === c.id) {
       room.presenter = null;

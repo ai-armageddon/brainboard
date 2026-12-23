@@ -10,6 +10,7 @@ import { PUBLIC_URL } from './server/config.ts';
 
 const blogPages = {
   blog: 'blog/index.html',
+  agentGuide: 'blog/mcp-and-agents-md/index.html',
   flowchartGuide: 'blog/connected-flowcharts/index.html',
   searchGuide: 'blog/find-a-board/index.html',
   recordingGuide: 'blog/record-a-walkthrough/index.html',
@@ -58,7 +59,7 @@ export default defineConfig({
   })],
   build: {
     rollupOptions: {
-      input: { board: 'index.html', browser: 'browser/index.html', imageSearch: 'image-search.html', changelog: 'changelog/index.html', ...blogPages },
+      input: { board: 'index.html', connect: 'connect/index.html', browser: 'browser/index.html', imageSearch: 'image-search.html', changelog: 'changelog/index.html', ...blogPages },
     },
   },
   server: { port: 5317, host: '127.0.0.1' },

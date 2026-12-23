@@ -3,6 +3,7 @@ import { DEFAULT_BROWSER_SEARCH } from './browser-address';
 import { S, getItem, noteLocalChange, pruneSelection, requestRender, resetHistory, setCollector, setSyncScheduler } from './state';
 import type { Item } from './types';
 import type { LinkPreview } from './link-preview';
+import type { AgentAccess, AgentKey, AgentRole } from './agent-types';
 import type {
   ItemCredit, FriendBoard, FriendProfile, BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal, TabSignal,
   ServerMsg,
@@ -25,14 +26,15 @@ export interface SharedBoard {
 
 const PEER_COLORS = ['#f2555a', '#f5871f', '#e0b400', '#2fb36d', '#14a3c7', '#4f6bff', '#9b5cf0', '#e0559c'];
 
-function loadProfile(): { name: string; color: string; picture: string } {
+function loadProfile(): { name: string; color: string; picture: string; chosen: boolean } {
   try {
     const p = JSON.parse(localStorage.getItem('bb-profile') ?? 'null');
     if (typeof p?.name === 'string' && typeof p.color === 'string' && /^#[0-9a-f]{6}$/i.test(p.color)) {
-      return { name: p.name, color: p.color, picture: validPicture(p.picture) ? p.picture : '' };
+      // Older profiles may have saved a name supplied by an invite rather than chosen by this guest.
+      return { name: p.name, color: p.color, picture: validPicture(p.picture) ? p.picture : '', chosen: p.chosen === true };
     }
   } catch { /* ignore */ }
-  return { name: '', picture: '', color: PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)] };
+  return { name: '', picture: '', color: PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)], chosen: false };
 }
 
 export const session = {
@@ -94,10 +96,10 @@ function announceProfile() {
 }
 
 export function saveProfile(name: string, color: string, picture = session.profile.picture) {
-  session.profile = { name: name.trim().slice(0, 40), color, picture };
-  // Account pictures come from the session. Keep the guest's own choice for after sign-out.
-  const guestPicture = account.user ? loadProfile().picture : picture;
-  try { localStorage.setItem('bb-profile', JSON.stringify({ ...session.profile, picture: guestPicture })); } catch { /* ignore */ }
+  session.profile = { name: name.trim().slice(0, 40), color, picture, chosen: true };
+  // Account names and pictures come from the session. Preserve the browser's guest profile on sign-out.
+  const guest = account.user ? { ...loadProfile(), color } : session.profile;
+  try { localStorage.setItem('bb-profile', JSON.stringify(guest)); } catch { /* ignore */ }
   announceProfile();
   emit('profile');
 }
@@ -140,7 +142,7 @@ function previewData(preview: LinkPreview) {
 }
 
 export const api = {
-  boards: () => j<BoardMeta[]>('GET', '/api/boards'),
+  boards: (signal?: AbortSignal) => j<BoardMeta[]>('GET', '/api/boards', undefined, signal),
   publicBoards: (signal: AbortSignal) => j<PublicBoard[]>('GET', '/api/public-boards', undefined, signal),
   searchBoards: (query: string, signal: AbortSignal) =>
     j<BoardSearchHit[]>('GET', `/api/board-search?q=${encodeURIComponent(query)}&localBoard=${encodeURIComponent(session.boardId || '')}`, undefined, signal),
@@ -150,6 +152,14 @@ export const api = {
     j<BoardMeta>('POST', '/api/boards', { name, items, automatic, contributor: { name: session.profile.name, color: session.profile.color } }),
   renameBoard: (id: string, name: string) => j<BoardMeta>('PATCH', `/api/boards/${id}`, { name }),
   archiveBoard: (id: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}`),
+  agents: (id: string) => j<AgentAccess>('GET', `/api/boards/${id}/agents`),
+  addAgent: (id: string, name: string, role: AgentRole, days: number) =>
+    j<{ key: AgentKey; token: string }>('POST', `/api/boards/${id}/agents`, { name, role, days }),
+  revokeAgent: (id: string, key: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}/agents/${key}`),
+  assignAgent: (id: string, key: string, text: string, previous: string | null) =>
+    j<{ ok: true }>('PUT', `/api/boards/${id}/agents/${key}/task`, { text, previous }),
+  reviewAgent: (id: string, change: string, action: 'approve' | 'reject' | 'undo') =>
+    j<{ ok: true }>('POST', `/api/boards/${id}/agents/changes/${change}`, { action }),
   archives: () => j<ArchivedBoard[]>('GET', '/api/archives'),
   restoreBoard: (b: ArchivedBoard) => j<BoardMeta>('POST', `/api/archives/${b.id}/restore?archivedAt=${encodeURIComponent(b.archivedAt)}`),
   deleteArchivedBoard: (b: ArchivedBoard) => j<{ ok: true }>('DELETE', `/api/archives/${b.id}?archivedAt=${encodeURIComponent(b.archivedAt)}`),
@@ -171,11 +181,11 @@ export const api = {
   friendBoards: (id: string) => j<(FriendBoard & { live: number })[]>('GET', `/api/friends/${encodeURIComponent(id)}/boards`),
   visibility: (id: string, enabled: boolean, listed: boolean) =>
     j<{ publicToken: string | null; listed: boolean }>('PUT', `/api/boards/${id}/visibility`, { enabled, listed }),
-  shared: () => j<SharedBoard[]>('GET', '/api/shared'),
+  shared: (signal?: AbortSignal) => j<SharedBoard[]>('GET', '/api/shared', undefined, signal),
   updateInvite: (id: string, token: string, patch: Partial<Pick<Invite, 'role' | 'label'>>) => j<Invite>('PATCH', `/api/boards/${id}/invites/${token}`, patch),
   revokeInvite: (id: string, token: string) => j<{ ok: true }>('DELETE', `/api/boards/${id}/invites/${token}`),
   net: () => j<{ lan: boolean; lanUrls: string[]; hosted: boolean; publicUrl: string | null }>('GET', '/api/net'),
-  me: (board: string) => j<{ role: Role; saved?: boolean; ownerId?: string | null; name?: string | null; from?: string | null; board?: string | null }>('GET', `/api/me?board=${encodeURIComponent(board)}`),
+  me: (board: string) => j<{ role: Role; saved?: boolean; ownerId?: string | null; from?: string | null; board?: string | null }>('GET', `/api/me?board=${encodeURIComponent(board)}`),
   session: () => j<{ user: Account | null; local: boolean; hosted: boolean; publicUrl: string | null; passkeys: boolean; ice: RTCIceServer[]; browser?: boolean; browserRelay?: boolean; browserSearch?: string }>('GET', '/api/session'),
   auth: <T = { user: Account; claimed: number }>(path: string, body?: unknown, method = 'POST') => j<T>(method, `/api/auth/${path}`, body ?? {}),
   /** Upload an image; `onProgress` hears the share sent so far (0–1). XHR, because fetch can't report upload progress. */
@@ -199,8 +209,6 @@ export interface Invite {
   token: string;
   role: 'editor' | 'viewer';
   label: string;
-  /** who the link is for, if the owner said */
-  name?: string;
   created: string;
   /** who last used it and when they were last here */
   seen?: { name: string; at: string };
@@ -208,7 +216,9 @@ export interface Invite {
   email?: string;
   forAccount?: boolean;
   /** connected through this link right now */
-  online?: (LivePerson & { id: string })[];
+  online?: (LivePerson & { id: string; otherIds?: string[] })[];
+  /** Distinct past visitors who are currently offline. */
+  recent?: { name: string; at: string }[];
 }
 
 // Scratch images are scoped to this document, including images referenced by undo history.
@@ -413,6 +423,7 @@ function handle(m: ServerMsg) {
       firstWelcome = false;
       if (session.profile.picture) announceProfile();
       emit('welcome', first);
+      if (m.agentPendingUntil !== undefined) emit('agent-pending', m.agentPendingUntil);
       emit('status');
       emit('peers');
       emit('browser');
@@ -421,7 +432,12 @@ function handle(m: ServerMsg) {
       sendPresence(true);
       return;
     }
-    case 'ops': applyRemoteOps(m.ops); emit('remote-ops', m.from); return;
+    case 'ops':
+      applyRemoteOps(m.ops);
+      emit('remote-ops', m.from);
+      if (m.agent) emit('agent-cursor', m.agent);
+      return;
+    case 'agentChange': emit('agent-pending', m.pendingUntil); emit('agent-change', m.proposal); return;
     case 'itemCredits':
       for (const [id, credit] of m.changes) {
         if (credit) session.itemCredits.set(id, credit);

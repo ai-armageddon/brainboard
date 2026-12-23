@@ -466,6 +466,7 @@ export function buildUI() {
       case 'import-pdf': void openPdfImport(viewCenter()); break;
       case 'import': fileBoard.click(); break;
       case 'contributor-dots': openDotPreferences(); break;
+      case 'agents': void import('./agent-panel').then(m => m.openAgentPanel()); break;
       case 'theme': {
         const order: Theme[] = ['auto', 'light', 'dark'];
         applyTheme(order[(order.indexOf(getTheme()) + 1) % 3]);
@@ -591,9 +592,10 @@ function startRename() {
   getSelection()?.addRange(r);
   const done = async (save: boolean) => {
     el.removeEventListener('keydown', onKey);
+    // Removing editability can fire blur synchronously. Escape must not re-enter as a save.
+    renaming = false;
     el.contentEditable = 'false';
     el.classList.remove('editing');
-    renaming = false;
     const name = el.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     if (!save || !name || name === before) { el.textContent = before; return; }
     session.boardName = name;
@@ -615,7 +617,7 @@ function startRename() {
 
 export function showOverlay(
   kind: 'offline' | 'invalid' | 'join' | 'fatal' | 'private', onJoin?: () => void, msg?: string,
-  invite?: { role: string; name?: string | null; from?: string | null; board?: string | null },
+  invite?: Awaited<ReturnType<typeof api.me>>,
 ) {
   const el = $('overlay');
   el.hidden = false;
@@ -624,14 +626,16 @@ export function showOverlay(
   const logo = '<span class="logo big" aria-hidden="true"></span>';
   if (kind === 'join') {
     const p = session.profile;
-    // Signed-in name, then the name this browser used before, then the name the owner gave the link.
-    const name = account.user?.name || p.name || invite?.name || '';
-    const what = invite?.role === 'viewer' ? 'to view' : 'to edit';
+    const name = account.user?.name || (p.chosen ? p.name : '');
+    const what = invite?.role === 'editor' ? 'edit' : 'view';
+    const whose = invite?.from ? `${escapeHtml(invite.from)}’s` : 'this';
+    const hint = account.user ? 'Others will see the name you choose here.'
+      : name ? 'You can change the name saved in this browser.' : 'Choose a name so others know who’s here.';
     el.innerHTML = `
       <form class="panel sheet join">
         ${logo}
         <h2>${invite?.board ? `Join “${escapeHtml(invite.board)}”` : 'You’re invited to a board'}</h2>
-        <p class="muted">${invite?.from ? `${escapeHtml(invite.from)} invited you ${what}.` : `You’re invited ${what}.`} ${name ? 'Is this you? Change your name if not.' : 'Pick a name so others know who’s here.'}</p>
+        <p class="muted">You can ${what} ${whose} board. ${hint}</p>
         <label class="field"><span>Your name</span><input name="name" maxlength="40" autocomplete="nickname" placeholder="e.g. Sam" value="${escapeHtml(name)}" required /></label>
         <div class="colors">${['#f2555a', '#f5871f', '#e0b400', '#2fb36d', '#14a3c7', '#4f6bff', '#9b5cf0', '#e0559c'].map((c) => `<label class="color-pick"><input type="radio" name="color" value="${c}" ${c === p.color ? 'checked' : ''}/><i style="background:${c}"></i></label>`).join('')}</div>
         <button class="primary" type="submit">Join board</button>
@@ -640,10 +644,16 @@ export function showOverlay(
     const input = form.elements.namedItem('name') as HTMLInputElement;
     input.focus();
     input.select(); // prefilled: Enter to join, or just type to replace it
+    input.addEventListener('input', () => input.setCustomValidity(''));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
+      if (!input.value.trim()) {
+        input.setCustomValidity('Enter your name to join.');
+        input.reportValidity();
+        return;
+      }
       const fd = new FormData(form);
-      saveProfile(String(fd.get('name') ?? ''), String(fd.get('color') ?? p.color));
+      saveProfile(input.value, String(fd.get('color') ?? p.color));
       el.hidden = true;
       onJoin?.();
     });

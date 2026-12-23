@@ -60,7 +60,9 @@ const server = http.createServer(async (req, res) => {
       body = await shareMeta(body.toString('utf8'), req.url ?? '/', PUBLIC_URL ?? `http://${req.headers.host ?? `localhost:${PORT}`}`);
       if (url.searchParams.has('invite')) res.setHeader('referrer-policy', 'no-referrer');
     }
-    res.writeHead(200, staticHeaders(file));
+    const headers = staticHeaders(file);
+    if (url.pathname.startsWith('/connect/')) headers['cache-control'] = 'no-store';
+    res.writeHead(200, headers);
     res.end(body);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('Not built yet: run `npm run build` first.');

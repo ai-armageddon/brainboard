@@ -77,6 +77,16 @@ function followView(p: PeerInfo) {
 
 const cursorEls = new Map<string, HTMLDivElement>();
 const lastMove = new Map<string, number>();
+let agentCursor: PeerInfo | undefined;
+let agentTimer = 0;
+
+function clearAgentCursor() {
+  clearTimeout(agentTimer);
+  agentCursor = undefined;
+  cursorEls.get('agent')?.remove();
+  cursorEls.delete('agent');
+  lastMove.delete('agent');
+}
 
 function cursorEl(p: PeerInfo) {
   let el = cursorEls.get(p.id);
@@ -97,7 +107,7 @@ function placeCursors() {
   const { x, y, z } = S.cam;
   const now = Date.now();
   for (const [id, el] of cursorEls) {
-    const p = session.peers.get(id);
+    const p = id === 'agent' ? agentCursor : session.peers.get(id);
     const c = p?.p?.cursor;
     if (!p || !c || !showCursors) { el.style.display = 'none'; continue; }
     el.style.display = '';
@@ -252,7 +262,8 @@ function openPeerPop(anchor: HTMLElement, id: string) {
       if (!b) return;
       if (b.dataset.act === 'kick' && !armed) {
         armed = true;
-        b.querySelector('span')!.textContent = 'Click again to remove';
+        b.querySelector('span')!.innerHTML = 'Confirm removal<small>This also revokes their invite link for everyone who uses it. Public links stay active.</small>';
+        positionPeerPop(pop, anchor);
         return;
       }
       if (b.dataset.act === 'follow') follow(following === p.id ? null : p.id);
@@ -336,10 +347,11 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
       <h3>Invite people</h3>
       <form class="invite-form">
         <select name="role" aria-label="Permission"><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
-        <input name="label" maxlength="40" placeholder="Their name (optional)" aria-label="Who the link is for" />
+        <input name="label" maxlength="40" placeholder="Link label (optional)" aria-label="Private link label" />
         <input name="email" type="email" maxlength="200" placeholder="Their email (optional)" aria-label="Their email" />
         <button class="primary" type="submit">${icon('link', 16)} Create link</button>
       </form>
+      <p class="small muted">Anyone who receives this link can use it. Only you see the label and email.</p>
       <form class="invite-form friend-invite" hidden>
         <select name="friend" aria-label="Choose a friend" required></select>
         <select name="role" aria-label="Friend permission"><option value="viewer">Can view</option><option value="editor">Can edit</option></select>
@@ -355,8 +367,12 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
       <label class="toggle"><input type="checkbox" data-listed ${sharing.listed ? 'checked' : ''}><span><b>List in Public boards</b><em>Anyone can find and view this board and see how many people are here. This also turns on the public link.</em></span></label>
       ${publicToken ? '<button class="link-btn" data-public-copy>Copy public link</button>' : ''}</section>` : ''}
     <section>
-      <h3>People <span class="count">${invites.length + 1}</span></h3>
+      <h3>People and links</h3>
       <div class="members"></div>
+    </section>
+    <section>
+      <h3>Connect AI</h3>
+      <button class="agent-entry" type="button" aria-haspopup="dialog">${icon('sparkle', 18)} Manage agent access <span>MCP</span>${icon('chevronRight', 16)}</button>
     </section>
     <section class="share-dot-settings">
       <h3>Contributor dots</h3>
@@ -381,6 +397,9 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
   // Keep pending edits when creating an invite or changing public visibility refreshes the share sheet.
   preview ??= createSharePreview(boardId, sharing.preview);
   body.querySelector('section')!.after(preview.element);
+  body.querySelector('.agent-entry')!.addEventListener('click', () => {
+    void import('./agent-panel').then(m => m.openAgentPanel());
+  });
   const reload = async () => {
     const sharing = await api.sharing(boardId);
     if (!$('share').hidden && boardId === session.boardId) renderShare(sharing, net, boardId);
@@ -479,14 +498,35 @@ const ago = (iso: string) => {
 const roleSelect = (role: 'editor' | 'viewer') =>
   `<select data-act="role" aria-label="Permission"><option value="editor" ${role === 'editor' ? 'selected' : ''}>Can edit</option><option value="viewer" ${role === 'viewer' ? 'selected' : ''}>Can view</option></select>`;
 
-/**
- * Everyone with access, one row per invite link: who it is, whether they're here, what they can do, and
- * a Remove that retires the link (so they can't come back). Re-rendered live as people come and go.
- */
+/** Permissions belong to the link. List actual visitors underneath, including those who have left. */
+function inviteRow(inv: Invite) {
+  const online = inv.online ?? [], recent = inv.recent ?? [];
+  const label = ['Can edit', 'Can view', 'Invite link'].includes(inv.label) ? 'Invite link' : `Link “${inv.label}”`;
+  const status = online.length ? `${online.length} here now`
+    : inv.seen ? `Last used ${ago(inv.seen.at)}` : 'No one has joined';
+  return `<div class="invite-group" role="group" aria-label="${esc(label)}">
+    <div class="member invite-link" data-token="${esc(inv.token)}">
+      <span class="invite-icon">${icon('link', 17)}</span>
+      <div class="member-main"><b title="${esc(label)}">${esc(label)}</b><span class="muted sub">${status}</span></div>
+      ${roleSelect(inv.role)}
+      <button class="cbtn" data-act="copy" data-tip="Copy invite link" aria-label="Copy invite link">${icon('copy', 17)}</button>
+      <button class="link-btn danger" data-act="remove">Revoke link</button>
+    </div>
+    ${online.map(p => `<div class="visitor">
+      <span class="avatar" style="--c:${p.color}">${avatarFace(p.name, p.picture)}</span>
+      <span class="visitor-name">${esc(p.name)}</span><i class="live-dot"></i><span class="muted">Here now</span>
+    </div>`).join('')}
+    ${recent.map(p => `<div class="visitor">
+      <span class="avatar away">${avatarFace(p.name)}</span>
+      <span class="visitor-name">${esc(p.name)}</span><span class="muted">Last here ${ago(p.at)}</span>
+    </div>`).join('')}
+  </div>`;
+}
+
 function renderMembers(invites: Invite[]) {
   const box = $('share').querySelector<HTMLElement>('.members');
   if (!box) return;
-  const onLink = new Set(invites.flatMap((i) => (i.online ?? []).map((o) => o.id)));
+  const onLink = new Set(invites.flatMap(i => (i.online ?? []).flatMap(o => [o.id, ...(o.otherIds ?? [])])));
   // Other owner sessions and people viewing the public link.
   const elsewhere = [...session.peers.values()].filter((p) => !onLink.has(p.id));
   const you = session.you;
@@ -500,21 +540,8 @@ function renderMembers(invites: Invite[]) {
       <span class="avatar" style="--c:${p.color}">${avatarFace(p.name, p.picture)}</span>
       <div class="member-main"><b>${esc(p.name)}</b><span class="muted sub"><i class="live-dot"></i>Here now · ${p.role === 'owner' ? 'you, on another device' : ROLE_LABEL[p.role]}</span></div>
     </div>`).join('')}
-    ${invites.map((inv) => {
-      const online = inv.online ?? [];
-      const name = online[0]?.name ?? inv.seen?.name ?? inv.name ?? inv.label;
-      const status = online.length
-        ? `<i class="live-dot"></i>Here now${online.length > 1 ? ` · ${online.length} people on this link` : ''}`
-        : inv.seen ? `Last here ${ago(inv.seen.at)}` : 'Hasn’t joined yet';
-      return `<div class="member" data-token="${esc(inv.token)}">
-        <span class="avatar ${online.length ? '' : 'away'}" style="--c:${online[0]?.color ?? 'var(--fg-3)'}">${avatarFace(name, online[0]?.picture)}</span>
-        <div class="member-main"><b>${esc(name)}${online.length > 1 ? ` <span class="muted">+${online.length - 1}</span>` : ''}</b><span class="muted sub">${status}</span></div>
-        ${roleSelect(inv.role)}
-        <button class="cbtn" data-act="copy" data-tip="Copy their link" aria-label="Copy their link">${icon('copy', 17)}</button>
-        <button class="link-btn danger" data-act="remove">Remove</button>
-      </div>`;
-    }).join('')}
-    ${invites.length || elsewhere.length ? '' : '<p class="muted small">Nobody else yet. Create a link above for each person you invite; you can change what they can do or remove them at any time.</p>'}`;
+    ${invites.map(inviteRow).join('')}
+    ${invites.length || elsewhere.length ? '' : '<p class="muted small">Create a separate link for each person if you want to manage their access individually.</p>'}`;
 
   box.querySelector<HTMLElement>('[data-me]')?.addEventListener('click', () => {
     closeShare();
@@ -524,11 +551,10 @@ function renderMembers(invites: Invite[]) {
   box.querySelectorAll<HTMLElement>('.member[data-token]').forEach((row) => {
     const token = row.dataset.token!;
     const inv = invites.find((i) => i.token === token)!;
-    const who = row.querySelector('b')!.firstChild!.textContent!;
     row.querySelector('[data-act="copy"]')!.addEventListener('click', () => void copy(inviteUrl(inv)));
     row.querySelector<HTMLSelectElement>('[data-act="role"]')!.addEventListener('change', async (e) => {
       await api.updateInvite(session.boardId!, token, { role: (e.target as HTMLSelectElement).value as 'editor' | 'viewer' });
-      toast(`${who} ${(e.target as HTMLSelectElement).value === 'editor' ? 'can edit' : 'can view'} now`);
+      toast(`Everyone with this link ${(e.target as HTMLSelectElement).value === 'editor' ? 'can now edit' : 'can now only view'}`);
     });
     const remove = row.querySelector<HTMLButtonElement>('[data-act="remove"]')!;
     let armed = 0;
@@ -536,12 +562,12 @@ function renderMembers(invites: Invite[]) {
       if (!armed) {
         remove.textContent = 'Confirm';
         remove.classList.add('armed');
-        armed = window.setTimeout(() => { armed = 0; remove.textContent = 'Remove'; remove.classList.remove('armed'); }, 3500);
+        armed = window.setTimeout(() => { armed = 0; remove.textContent = 'Revoke link'; remove.classList.remove('armed'); }, 3500);
         return;
       }
       clearTimeout(armed);
       await api.revokeInvite(session.boardId!, token);
-      toast(inv.online?.length ? `Removed ${who}. Their link no longer works` : `Removed ${who}`);
+      toast('Invite link revoked for everyone');
       void refreshMembers();
     });
   });
@@ -555,8 +581,6 @@ async function refreshMembers() {
   try {
     const { invites } = await api.sharing(session.boardId);
     renderMembers(invites);
-    const count = $('share').querySelector('.members')?.parentElement?.querySelector('.count');
-    if (count) count.textContent = String(invites.length + 1);
   } catch { /* keep what we have */ }
 }
 
@@ -599,7 +623,10 @@ function dodgeCorners() {
     const me = $('avatars').querySelector<HTMLElement>('.me');
     if (me) positionPeerPop(pop, me);
   }
-  const corners = [$('topbar'), $('collab')].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  const topbar = $('topbar'), collab = $('collab').getBoundingClientRect();
+  // Leave room for switching boards even with long titles, avatars and call controls.
+  topbar.style.setProperty('--collab-width', Math.ceil(collab.width) + 'px');
+  const corners = [topbar.getBoundingClientRect(), collab].filter((r) => r.width);
   for (const el of [$('follow-banner'), $('catch-up'), $('toast')]) {
     el.style.top = '';
     if (el.hidden) continue;
@@ -621,12 +648,26 @@ export function initCollab() {
   $('share-btn').insertAdjacentHTML('afterbegin', icon('users', 17));
 
   $('share-btn').addEventListener('click', () => void openShare());
+  let reviewTimer = 0;
+  function showPending(until: number) {
+    clearTimeout(reviewTimer);
+    const remaining = until - Date.now();
+    $('share-btn').classList.toggle('agent-pending', remaining > 0);
+    if (remaining > 0) reviewTimer = window.setTimeout(() => showPending(0), remaining);
+  }
+  events.addEventListener('agent-pending', e => showPending((e as CustomEvent<number>).detail));
+  events.addEventListener('agent-change', e => {
+    if ((e as CustomEvent<boolean>).detail && isOwner() && !document.getElementById('agent-panel')) {
+      toast('An agent suggested edits. Review them in Connect AI.');
+    }
+  });
+  events.addEventListener('board-leaving', () => showPending(0));
   events.addEventListener('board-leaving', closeShare);
   $('share').addEventListener('click', (e) => {
     if (e.target === $('share') || (e.target as Element).closest('.close')) closeShare();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !document.querySelector('.agent-window[open]')) {
       if (!$('share').hidden) closeShare();
       else if (!$('peer-pop').hidden) $('peer-pop').hidden = true;
       else if (following && !followLocked() && $('views-pop').hidden) follow(null);
@@ -681,6 +722,16 @@ export function initCollab() {
   initCatchUp({ following: () => following, locked: followLocked, rejoin: (id) => follow(id, true) });
 
   // incoming
+  events.addEventListener('agent-cursor', e => {
+    const { name, x, y } = (e as CustomEvent<{ name: string; x: number; y: number }>).detail;
+    agentCursor = { id: 'agent', role: 'editor', name, color: '#657690', p: { cursor: { x, y } } };
+    cursorEl(agentCursor);
+    lastMove.set('agent', Date.now());
+    placeCursors();
+    clearTimeout(agentTimer);
+    agentTimer = window.setTimeout(clearAgentCursor, 3500);
+  });
+  events.addEventListener('board-leaving', clearAgentCursor);
   events.addEventListener('welcome', () => {
     applyRole();
     renderAvatars();
@@ -689,7 +740,7 @@ export function initCollab() {
     else renderBanner();
   });
   events.addEventListener('peers', () => {
-    for (const [id, el] of cursorEls) if (!session.peers.has(id)) { el.remove(); cursorEls.delete(id); }
+    for (const [id, el] of cursorEls) if (id !== 'agent' && !session.peers.has(id)) { el.remove(); cursorEls.delete(id); }
     if (following && !session.peers.has(following)) follow(null);
     for (const p of session.peers.values()) cursorEl(p);
     renderAvatars();

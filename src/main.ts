@@ -4,7 +4,7 @@ import './style.css';
 import { paintLogos } from './brand';
 import { initVim } from './vim';
 import { setInviter } from './friends';
-import { initAccount } from './account';
+import { initAccount, openAuth } from './account';
 import { initVoice } from './voice';
 import { startFirstTour, tourSeen } from './tour';
 import { S, loadPrefs, requestRender } from './state';
@@ -103,9 +103,7 @@ async function main() {
   const hashId = location.hash.slice(1);
 
   if (invite) {
-    // Guest: only this one board.
     session.invite = invite;
-    document.body.classList.add('guest');
     let details;
     try {
       details = await api.me(hashId);
@@ -113,9 +111,17 @@ async function main() {
       showOverlay('invalid');
       return;
     }
-    setInviter(details.ownerId ?? null);
-    showOverlay('join', () => openBoard(hashId), undefined, details);
-    return;
+    if (details.role !== 'owner') {
+      document.body.classList.add('guest');
+      setInviter(details.ownerId ?? null);
+      showOverlay('join', () => openBoard(hashId), undefined, details);
+      return;
+    }
+    // An owner opening a forwarded link is still the owner. Drop the invite from the address bar.
+    session.invite = null;
+    const url = new URL(location.href);
+    url.searchParams.delete('invite');
+    history.replaceState(null, '', url);
   }
 
   let boards;
@@ -133,7 +139,10 @@ async function main() {
   else {
     openDraft();
     void loadBoards(boards);
-    if (params.has('public-boards') || params.has('public-fun')) {
+    if (params.get('signin') === '1') {
+      history.replaceState(null, '', location.pathname);
+      openAuth('signin');
+    } else if (params.has('public-boards') || params.has('public-fun')) {
       history.replaceState(null, '', location.pathname);
       openHome('public-boards');
     }

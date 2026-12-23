@@ -27,6 +27,7 @@ export interface ExportOpts {
   max?: number;
   onePage?: boolean;
   previewPage?: number;
+  showIds?: boolean;
   previewImage?: SvgOpts['previewImage'];
 }
 
@@ -47,7 +48,8 @@ export async function exportBoard(b: Board, format: ExportFormat, opts: ExportOp
   if (format === 'pdf') return boardPdf(board, theme, opts.onePage);
   const frame = opts.previewPage ? documentFrames(board)[opts.previewPage - 1]?.box : undefined;
   if (opts.previewImage && opts.previewPage && !frame) return null;
-  const r = await boardSvg(board, { theme, frame, previewImage: opts.previewImage, background: opts.background !== false });
+  const r = await boardSvg(board, { theme, frame, previewImage: opts.previewImage, background: opts.background !== false,
+    showIds: opts.showIds, previewSize: opts.max });
   if (!r) return null;
   if (format === 'svg') return `<?xml version="1.0" encoding="UTF-8"?>\n${r.svg}`;
   const longest = Math.max(r.box.w, r.box.h);

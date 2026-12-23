@@ -5,6 +5,8 @@ import type { Server } from 'node:http';
 import { ARCHIVE_DAYS } from '../src/protocol.ts';
 import { owns, type Principal } from './auth.ts';
 import { removeSharing } from './sharing.ts';
+import { clearAgentKeys } from './agent-keys.ts';
+import { forgetChanges } from './agent-changes.ts';
 import {
   ARCHIVES_DIR, boardExists, boardPath, ensureDirs, isValidId, metaOf, moveBoardFile, NotFoundError, removePreviews, withBoardWrite, type Board,
 } from './store.ts';
@@ -47,6 +49,9 @@ export async function archiveBoardFile(id: string) {
   await withBoardWrite(id, async () => {
     ensureDirs();
     if (!await boardExists(id)) throw new NotFoundError('Board not found.');
+    // Restoring a board must never reactivate an agent's old credential.
+    await clearAgentKeys(id);
+    forgetChanges(id);
     await moveBoardFile(boardPath(id), path.join(ARCHIVES_DIR, `${id}-${Date.now()}.json`));
     await removePreviews(id);
   });

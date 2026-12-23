@@ -4,16 +4,17 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import type { FriendBoard } from '../src/protocol.ts';
 import type { LinkPreview } from '../src/link-preview.ts';
-import { DATA_DIR, boardExists, emptyDraft, isValidId, readBoard } from './store.ts';
+import { DATA_DIR, boardExists, emptyDraft, isValidId, readBoard, withBoardWrite } from './store.ts';
+import { clearAgentKeys } from './agent-keys.ts';
+import { forgetChanges } from './agent-changes.ts';
 import { DEFAULT_SETTINGS, DOT_STYLES, type BoardSettings } from '../src/protocol.ts';
 
 export type InviteRole = 'editor' | 'viewer';
 export interface Invite {
   token: string;
   role: InviteRole;
+  /** Private to the owner. A label describes the link, never the person opening it. */
   label: string;
-  /** who the link is for, if the owner said; prefilled on the join screen */
-  name?: string;
   /** the inviter's screen name, shown on the join screen */
   from?: string;
   /** who last used the link and when they were last here (for the owner's People list) */
@@ -22,8 +23,8 @@ export interface Invite {
   email?: string;
   /** the account that email belonged to when the invite was made: only that account sees it in "Shared with you" */
   userId?: string;
-  /** browsers / accounts ("anon:<id>" / "user:<id>") that have joined with this link, so it shows in their boards */
-  members?: { key: string; at: string }[];
+  /** One visit record per browser or account. Older records did not store a screen name. */
+  members?: { key: string; at: string; name?: string }[];
   created: string;
 }
 export interface Sharing {
@@ -115,9 +116,15 @@ export async function getOwner(boardId: string): Promise<string | null> {
 }
 
 export async function setOwner(boardId: string, owner: string) {
-  const s = await getSharing(boardId);
-  s.owner = owner;
-  await save(boardId, s);
+  await withBoardWrite(boardId, async () => {
+    const s = await getSharing(boardId);
+    if (s.owner !== owner) {
+      await clearAgentKeys(boardId);
+      forgetChanges(boardId);
+    }
+    s.owner = owner;
+    await save(boardId, s);
+  });
 }
 
 /** Transfer ownership on sign-in, but only report saved boards in the account confirmation. */
@@ -143,12 +150,10 @@ export async function createInvite(
   boardId: string, role: InviteRole, label: string, from = '', to: { email?: string; userId?: string } = {},
 ): Promise<Invite> {
   const s = await getSharing(boardId);
-  const name = cleanPerson(label);
   const inv: Invite = {
     token: crypto.randomBytes(18).toString('base64url'),
     role,
-    label: label.trim().slice(0, 60) || (role === 'editor' ? 'Can edit' : 'Can view'),
-    ...(name ? { name } : {}),
+    label: label.trim().slice(0, 60) || 'Invite link',
     ...(cleanPerson(from) ? { from: cleanPerson(from) } : {}),
     ...(to.email ? { email: to.email } : {}),
     ...(to.userId ? { userId: to.userId } : {}),
@@ -164,10 +169,7 @@ export async function updateInvite(boardId: string, token: string, patch: { role
   const inv = s.invites.find((i) => i.token === token);
   if (!inv) return null;
   if (patch.role === 'editor' || patch.role === 'viewer') inv.role = patch.role;
-  if (typeof patch.label === 'string') {
-    inv.label = patch.label.trim().slice(0, 60) || inv.label;
-    if (cleanPerson(patch.label)) inv.name = cleanPerson(patch.label);
-  }
+  if (typeof patch.label === 'string') inv.label = patch.label.trim().slice(0, 60) || inv.label;
   await save(boardId, s);
   return inv;
 }
@@ -178,21 +180,27 @@ export async function revokeInvite(boardId: string, token: string) {
   await save(boardId, s);
 }
 
-/**
- * Remember who used a link and when, so the owner can tell their links apart, and (with `key`) so the board
- * shows up under "Shared with you" for that browser or account.
- */
-export async function noteInviteUse(boardId: string, token: string, name: string, key?: string | null) {
+/** A forwarded link can have many visitors, including people with the same screen name. */
+export async function noteInviteUse(
+  boardId: string, token: string, name: string, key: string | null, event: 'join' | 'profile' | 'leave',
+) {
   const s = await getSharing(boardId);
   const inv = s.invites.find((i) => i.token === token);
   if (!inv) return;
   const at = new Date().toISOString();
-  inv.seen = { name: cleanPerson(name) || inv.seen?.name || inv.name || 'Guest', at };
+  const screenName = cleanPerson(name) || 'Guest';
+  inv.seen = { name: screenName, at };
   if (key) {
     inv.members ??= [];
     const m = inv.members.find((x) => x.key === key);
-    if (m) m.at = at;
-    else inv.members.push({ key, at });
+    if (m) {
+      m.at = at;
+      // Closing an older tab must not undo a rename from another tab.
+      if (event !== 'leave') m.name = screenName;
+    } else if (event === 'join') {
+      // Never re-add an anonymous membership after it has been moved to a signed-in account.
+      inv.members.push({ key, at, name: screenName });
+    }
   }
   await save(boardId, s);
 }
@@ -261,9 +269,14 @@ export async function transferMemberships(from: string, to: string): Promise<voi
   for (const { boardId, s } of await allSharing()) {
     let changed = false;
     for (const inv of s.invites) {
-      if (!inv.members?.some((m) => m.key === from)) continue;
-      for (const m of inv.members) if (m.key === from) m.key = to;
-      inv.members = inv.members.filter((m, i, a) => a.findIndex((x) => x.key === m.key) === i);
+      const guest = inv.members?.find(m => m.key === from);
+      if (!inv.members || !guest) continue;
+      const account = inv.members.find(m => m.key === to);
+      if (!account) guest.key = to;
+      else {
+        if (guest.at > account.at) Object.assign(account, { at: guest.at, name: guest.name ?? account.name });
+        inv.members = inv.members.filter(m => m !== guest);
+      }
       changed = true;
     }
     if (changed) await save(boardId, s);

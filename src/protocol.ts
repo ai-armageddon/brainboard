@@ -197,9 +197,11 @@ export type ServerMsg =
       peers: PeerInfo[];
       presenter: string | null;
       settings: BoardSettings;
+      agentPendingUntil?: number;
       browser?: BrowserState | null;
     }
-  | { t: 'ops'; ops: Op[]; from: string }
+  | { t: 'ops'; ops: Op[]; from: string; agent?: { name: string; x: number; y: number } }
+  | { t: 'agentChange'; proposal: boolean; pendingUntil: number }
   | { t: 'itemCredits'; changes: CreditChange[]; collaborative: boolean }
   | { t: 'ack'; seq: number }
   | { t: 'meta'; name: string }

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Connect AI · Brainboard</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="module" src="/connect/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <a class="brand" href="/"><img src="/favicon.svg" alt="" width="29" height="29" />Brainboard</a>
+      <section class="card" aria-labelledby="heading">
+        <h1 id="heading">Connect AI</h1>
+        <p id="loading" role="status">Loading connection…</p>
+        <div id="setup" hidden>
+          <p>Choose the app where you want to chat. Connect Brainboard once, choose a board, then ask your AI to read or edit it.</p>
+          <div id="clients"></div>
+          <a class="guide" href="/blog/mcp-and-agents-md/">How board permissions work ↗</a>
+        </div>
+        <form id="consent" hidden>
+          <p id="client"></p>
+          <div id="identity"><span>Returning to</span><code id="destination"></code></div>
+          <p id="account"></p>
+          <label class="field">Board<select id="board" required><option value="">Choose a board you own</option></select></label>
+          <div class="links">
+            <button id="new" type="button">New board</button>
+            <a id="sign-in" target="_blank" rel="noopener noreferrer" href="/?signin=1">Sign in to see your boards ↗</a>
+            <button id="reload" type="button">Refresh list</button>
+          </div>
+          <div id="new-board" hidden>
+            <label class="field">New board name<input id="name" maxlength="80" autocomplete="off" placeholder="Project plan" /></label>
+            <div class="buttons"><button type="button" id="create">Create board</button><button type="button" id="back">Back</button></div>
+          </div>
+          <label class="field">Permission<select id="role">
+            <option value="viewer">View only</option><option value="suggest">Suggest edits</option><option value="editor">Edit directly</option>
+          </select></label>
+          <p id="permission" aria-live="polite"></p>
+          <label class="trust" hidden><input id="ack" type="checkbox" /><span>I started this connection and trust the app at the address above.</span></label>
+          <p class="detail">Access lasts up to 30 days. You can revoke it anytime in the board menu under <b>Connect AI</b>.</p>
+          <div class="buttons">
+            <button id="cancel" type="button">Cancel</button>
+            <button id="approve" type="submit" disabled>Connect board</button>
+          </div>
+        </form>
+        <p id="error" role="alert" hidden></p>
+      </section>
+    </main>
+  </body>
+</html>

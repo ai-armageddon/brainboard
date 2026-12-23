@@ -143,7 +143,9 @@ async function run() {
       const page = await participant(helper);
       const { token } = await post('/api/boards/' + id + '/invites', { role, label: role });
       await page.goto(origin + '/?invite=' + token + '#' + id);
-      await page.getByRole('textbox', { name: 'Your name' }).fill(role);
+      const name = page.getByRole('textbox', { name: 'Your name' });
+      assert.equal(await name.inputValue(), '', 'Fresh guests must choose a name even on a labelled invite');
+      await name.fill(role);
       await button(page, 'Join board').click();
       await page.locator('#status-dot[data-status=live]').waitFor({ state: 'attached' });
       return page;

@@ -1,6 +1,8 @@
 // HTTP API (mounted in the Vite dev server and in server/main.ts). Live editing goes over /ws.
 import { acceptFriend, friendProfile, friendStatus, listFriends, removeFriend, requestFriend } from './friends.ts';
 import { searchBoards } from './search.ts';
+import { agentSettings, handleMcp, mcpEndpoint } from './agent-http.ts';
+import { handleConnectorAuth, isConnectorRoute } from './connector-auth.ts';
 import { acceptsPicture } from './profile-picture.ts';
 import { DEFAULT_PREVIEW } from '../src/link-preview.ts';
 import { boardCard, previewInput, sendCard, sendInviteImage } from './meta.ts';
@@ -64,10 +66,10 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 }
 const readJson = async <T>(req: IncomingMessage) => JSON.parse((await readBody(req)).toString('utf8') || '{}') as T;
 
-/** What the owner sees of an invite: not who joined with it (browser keys) or which account it's bound to. */
+/** Owner-only link metadata. Leave out internal identities and the legacy name prefill. */
 function publicInvite(i: Invite) {
-  const { members, userId, ...rest } = i;
-  return { ...rest, joined: members?.length ?? 0, forAccount: !!userId };
+  const { token, role, label, from, email, created, seen } = i;
+  return { token, role, label, from, email, created, seen, joined: i.members?.length ?? 0, forAccount: !!i.userId };
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -90,6 +92,19 @@ function lanUrls(req: IncomingMessage): string[] {
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const method = req.method ?? 'GET';
+  if (url.pathname === '/mcp' || url.pathname.startsWith('/mcp/')) return await handleMcp(req, res), true;
+  if (isConnectorRoute(url.pathname)) return handleConnectorAuth(req, res, url);
+  if (url.pathname === '/connect' || url.pathname.startsWith('/connect/')) {
+    res.setHeader('content-security-policy', "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self'");
+    res.setHeader('x-frame-options', 'DENY');
+    res.setHeader('referrer-policy', 'no-referrer');
+    res.setHeader('cache-control', 'no-store');
+    if (url.pathname === '/connect') {
+      res.writeHead(308, { location: '/connect/' + url.search }).end();
+      return true;
+    }
+    return false;
+  }
 
   // Old play links now land on the directory. Drop any private fragment from the old address.
   if ((method === 'GET' || method === 'HEAD') && url.pathname.startsWith('/play/')) {
@@ -133,6 +148,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         local: p.local,
         hosted: HOSTED,
         publicUrl: PUBLIC_URL,
+        mcpEndpoint: mcpEndpoint(req),
         passkeys: !!relyingParty(req),
         ice: ICE_SERVERS,
         browser: BROWSE_ENABLED, browserRelay: BROWSE_RELAY, browserSearch: SEARCH_URL,
@@ -243,12 +259,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       const token = inviteToken(req, url);
       const inv = token && isValidId(boardId) ? await findInvite(boardId, token) : null;
       if (!inv) return send(res, 403, { error: 'invalid invite' }), true;
-      // Enough for a friendly join screen: who it's for, which board, and who sent it.
+      // Anyone can receive a forwarded link. Keep the owner's label and intended recipient private.
       const owner = await getOwner(boardId);
       const ownerName = owner?.startsWith('user:') ? getUser(owner.slice(5))?.name : undefined;
       return send(res, 200, {
         role: inv.role,
-        name: inv.name ?? null,
         from: ownerName ?? inv.from ?? null,
         ownerId: owner?.startsWith('user:') ? owner.slice(5) : null,
         board: (await readBoard(boardId))?.name ?? null,
@@ -454,7 +469,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
             const sharing = await getSharing(b.id);
             if (!ownsKey(p, sharing.owner ?? null)) continue;
             const sharedWith = sharing.invites.length
-              ? [...new Set(sharing.invites.map(i => i.seen?.name || i.name || i.email).filter(Boolean))]
+              ? [...new Set(sharing.invites.flatMap(i => i.members?.flatMap(m => m.name ? [m.name] : []) ?? []))]
               : undefined;
             const live = presence.get(b.id) ?? { people: [], inCall: 0 };
             mine.push({ ...b, ...live, live: live.people.length, sharedWith });
@@ -481,6 +496,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       }
       if (!isValidId(id) || !(await owns(p, id))) return send(res, 403, { error: 'Only the board owner can do that.' }), true;
       if (parts[2] && !await boardExists(id)) return send(res, 404, { error: 'Board not found.' }), true;
+      if (parts[2] === 'agents') return await agentSettings(req, res, p, id, parts.slice(3)), true;
       if (parts[2] === 'visibility' && method === 'PUT') {
         if (!p.user || (await getOwner(id)) !== userKey(p.user.id)) return send(res, 403, { error: 'Sign in as the board owner.' }), true;
         const body = await readJson<{ enabled?: boolean; listed?: boolean }>(req);
@@ -515,7 +531,12 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
           const online = await onlineByInvite(id);
           return send(res, 200, {
             canPublish: !!p.user && s.owner === userKey(p.user.id), publicToken: s.publicInvite?.token ?? null, listed: !!s.listed,
-            invites: s.invites.map(i => ({ ...publicInvite(i), online: online[i.token] ?? [] })),
+            invites: s.invites.map(i => {
+              const here = online.get(i.token);
+              const recent = (i.members ?? []).filter(m => !here?.has(m.key))
+                .map(({ name, at }) => ({ name: name ?? 'Guest', at })).sort((a, b) => b.at.localeCompare(a.at));
+              return { ...publicInvite(i), online: [...(here?.values() ?? [])], recent };
+            }),
             settings: s.settings, preview: s.preview ?? DEFAULT_PREVIEW,
           }), true;
         }
@@ -544,7 +565,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
           const body = await readJson<{ role?: InviteRole; label?: string }>(req);
           const inv = await updateInvite(id, token, body);
           await refreshAccess(id);
-          return send(res, inv ? 200 : 404, inv ?? { error: 'not found' }), true;
+          return send(res, inv ? 200 : 404, inv ? publicInvite(inv) : { error: 'not found' }), true;
         }
         if (token && method === 'DELETE') {
           await revokeInvite(id, token);
@@ -553,7 +574,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         }
       } else if (!parts[2]) {
         if (method === 'GET') {
-          const b = await readBoard(id);
+          // A recently acknowledged edit may still be waiting for the disk debounce.
+          const b = (await liveBoard(id)) ?? (await readBoard(id));
           return send(res, b ? 200 : 404, b ?? { error: 'not found' }), true;
         }
         if (method === 'PATCH') {

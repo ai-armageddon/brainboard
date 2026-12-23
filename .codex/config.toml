@@ -1,0 +1,6 @@
+# Project-only stdio connection. npm also finds the project root from src/ or server/.
+# Only use this with a trusted checkout and a local board directory you control.
+[mcp_servers.brainboard]
+command = "npm"
+args = ["--silent", "run", "mcp"]
+env_vars = ["BRAINBOARD_DIR"]

@@ -1,0 +1,18 @@
+.connector-list { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.connector-list .connector-copy { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 11px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; }
+.connector-list .connector-copy code { flex: 1; font: 12.5px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
+.connector-list .connector-copy button { border: 1px solid var(--line-strong); color: var(--fg); background: var(--panel-solid); border-radius: 4px; padding: 6px 10px; font: 500 13px var(--font); cursor: pointer; }
+.connector-list > .connector-copy { margin-bottom: 10px; }
+.connector-list > p { padding-block: 8px; }
+.connector-list details { border-top: 1px solid var(--line); }
+.connector-list details:last-of-type { border-bottom: 1px solid var(--line); }
+.connector-list details[open] { padding-bottom: 14px; }
+.connector-list summary { display: flex; gap: 10px; align-items: center; cursor: pointer; font-size: 14px; font-weight: 550; padding: 11px 2px; list-style: none; }
+.connector-list summary::-webkit-details-marker { display: none; }
+.connector-list summary span { margin-left: auto; font: 400 12px var(--font); color: var(--fg-2); }
+.connector-list summary::after { content: ''; width: 6px; height: 6px; margin-right: 6px; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(-45deg); }
+.connector-list [open] summary::after { transform: rotate(45deg); }
+.connector-list summary:hover { color: var(--fg-2); }
+.connector-list details a { display: inline-block; color: var(--fg); text-underline-offset: 3px; margin-top: 10px; font-size: 13px; font-weight: 550; }
+.connector-list details .connector-copy + p { padding-top: 10px; }
+.connector-list details p + .connector-copy { margin-top: 8px; }

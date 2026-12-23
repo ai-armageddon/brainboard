@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>How MCP and AGENTS.md work in Brainboard</title>
+    <meta name="description" content="Follow one request from three sticky notes to an editable flowchart. Learn what MCP lets an AI agent do, how AGENTS.md guides Codex, and when Brainboard asks for approval." />
+    <link rel="canonical" href="https://brainboard.ink/blog/mcp-and-agents-md/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://brainboard.ink/blog/mcp-and-agents-md/" />
+    <meta property="og:title" content="How MCP and AGENTS.md work in Brainboard" />
+    <meta property="og:description" content="Turn checkout notes into a flowchart and try three agent permissions on a practice board." />
+    <meta property="og:image" content="https://brainboard.ink/og.png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/blog/blog.css" />
+  </head>
+  <body>
+    <header class="site-head">
+      <nav class="wrap" aria-label="Site navigation">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" />Brainboard</a>
+        <a class="section-link" href="/blog/">Blog</a>
+        <a class="updates-link" href="/changelog/">Changelog</a>
+        <a class="open-board" href="/">Open board</a>
+      </nav>
+    </header>
+    <main class="wrap article agent-guide">
+      <a class="back" href="/blog/">All guides</a>
+      <article>
+        <header class="article-head">
+          <nav class="post-tags" aria-label="Post topics"><a href="/blog/#tag-ai-agents">AI agents</a> <a href="/blog/#tag-flowcharts">Flowcharts</a> <a href="/blog/#tag-sharing">Sharing</a></nav>
+          <h1>How MCP and AGENTS.md work in Brainboard</h1>
+          <p class="lede">Write “wait for my approval” in AGENTS.md and Codex reads it as a project instruction. Choose <strong>Suggest edits</strong> when you connect the board and Brainboard enforces that rule on every edit through that connection.</p>
+          <nav class="article-contents" aria-label="In this guide">
+            <a href="#connect">Connect an agent</a><a href="#request">What to ask</a><a class="practice-link" href="#practice" hidden>Try the permissions</a><a href="#mcp">How MCP works</a><a href="#agents-md">Inside AGENTS.md</a>
+          </nav>
+        </header>
+        <section id="connect" class="guide-section">
+          <h2>Connect one board to your AI app</h2>
+          <p>Keep the conversation in ChatGPT, Claude, Codex or another app that supports remote MCP connections. Brainboard gives the agent tools to work directly on your canvas.</p>
+          <ol>
+            <li>Open <a href="/connect/">Connect AI</a> for the setup steps for your app. In the app’s connector settings, add the Brainboard MCP server using the address shown there.</li>
+            <li>When the app opens Brainboard’s OAuth permission screen, check which app is requesting access. Choose a board you own and select <strong>Suggest edits</strong> so you can review the first change.</li>
+            <li>Return to your AI app and ask, “Which board can you see through this Brainboard connection?” The answer should name just the board you chose.</li>
+          </ol>
+          <p>That permission covers the whole board, including its images. Selecting a few items on the canvas doesn’t limit what the connection can read. If some notes need to stay private, put the material you want to share on a separate board.</p>
+        </section>
+        <section id="request" class="guide-section">
+          <h2>Where does the fifth shopper go?</h2>
+          <p>Your team has built a checkout prototype and tested it with five shoppers. Four people get through. The fifth gets stuck. Do you launch?</p>
+          <p>On your Launch workshop board, three sticky notes describe the plan. A straight line from Prototype to Test to Launch would miss the most important decision. Give your agent the rule behind the chart.</p>
+          <blockquote>Read the three checkout notes on my Launch workshop board. Propose a flowchart beside them. If all five shoppers finish checkout, launch. Otherwise, revise the design. Label both arrows, tell me where each one goes and leave the original notes in place.</blockquote>
+          <p>Check the answer in your chat. Where does the “No” arrow go? Open <strong>Connect AI</strong> in the board menu and review the proposal under <strong>Recent changes</strong>. If “No” leads to Revise, approve the diagram. If it leads to Launch, reject it and explain the correction in the same chat.</p>
+        </section>
+        <section id="practice" class="practice agent-practice" aria-labelledby="practice-title">
+          <h2 id="practice-title">What can the agent change?</h2>
+          <p class="practice-task" data-interactive hidden>Try the same request with each permission. This example runs on the page without contacting a model or changing a real board.</p>
+          <fieldset data-interactive hidden>
+            <legend>Board permission</legend>
+            <label><input type="radio" name="access" value="view" /> View only</label>
+            <label><input type="radio" name="access" value="suggest" checked /> Suggest edits</label>
+            <label><input type="radio" name="access" value="edit" /> Edit directly</label>
+          </fieldset>
+          <div class="practice-canvas">
+            <div class="agent-notes"><span>Prototype</span><span>Test with five shoppers</span><span>Launch</span></div>
+            <div data-diagram>
+              <svg viewBox="0 0 448 168" role="img" aria-label="Prototype leads to the decision All pass? Yes leads to Launch. No leads to Revise.">
+                <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="var(--ink)" d="M0 0 8 4 0 8Z" /></marker></defs>
+                <g stroke="var(--ink)" stroke-width="1.6">
+                  <rect x="4" y="61" width="105" height="46" rx="23" fill="var(--sky)" />
+                  <path d="M158 84 216 28 274 84 216 140Z" fill="var(--amber)" />
+                  <rect x="348" y="9" width="96" height="48" rx="8" fill="light-dark(#d5efdc, #224435)" />
+                  <rect x="348" y="111" width="96" height="48" rx="8" fill="var(--violet)" />
+                  <g fill="none" marker-end="url(#tip)">
+                    <path d="M109 84H153" /><path d="M274 84C310 84 295 33 343 33" /><path d="M274 84C310 84 295 135 343 135" />
+                  </g>
+                </g>
+                <g fill="var(--ink)" font-size="17" text-anchor="middle" font-weight="550">
+                  <text x="56" y="90">Prototype</text><text x="216" y="79">All</text><text x="216" y="99">pass?</text>
+                  <text x="396" y="39">Launch</text><text x="396" y="141">Revise</text>
+                  <g font-size="15"><text x="132" y="75">Test</text><text x="294" y="37">Yes</text><text x="294" y="143">No</text></g>
+                </g>
+              </svg>
+            </div>
+            <div data-count data-interactive hidden></div>
+          </div>
+          <p class="practice-feedback" role="status" aria-live="polite" data-interactive hidden></p>
+          <div class="practice-controls" data-interactive hidden>
+            <button type="button" data-approve>Approve</button>
+            <button type="button" data-reject>Reject</button>
+            <button type="button" data-undo hidden>Undo</button>
+            <button type="button" class="reset">Run again</button>
+          </div>
+        </section>
+        <section id="mcp" class="guide-section">
+          <h2>How MCP gets from a request to a board edit</h2>
+          <p>The <a href="https://modelcontextprotocol.io/docs/getting-started/intro">Model Context Protocol</a> (MCP) gives your AI app a standard way to discover and call tools on a server. Brainboard runs the server. Your agent decides which tools to call, and Brainboard checks what its connection allows.</p>
+          <p>Here’s one way a connected agent could handle the same checkout request with <strong>Suggest edits</strong> permission.</p>
+          <ol>
+            <li><strong>Check the board.</strong> <code>list_boards</code> returns just Launch workshop for this connection. <code>read_board</code> gives the agent the notes, their positions, item IDs and saved views.</li>
+            <li><strong>Check the layout.</strong> <code>render_board</code> gives the agent a picture of the canvas. It can see where there’s room for a new chart.</li>
+            <li><strong>Propose one batch.</strong> <code>add_items</code> can describe the four shapes and three arrows in a single call. The agent can give the decision a temporary name and use it as the starting point for both arrows.</li>
+            <li><strong>Review the result.</strong> Your agent gets a pending proposal ID. Only after you approve the batch can teammates see and edit the four shapes and three arrows.</li>
+          </ol>
+          <details class="agent-local">
+            <summary>See the seven items in one <code>add_items</code> call</summary>
+            <p>These are the arguments the agent can send. Look for <code>check</code> in the two outgoing arrows. That reference ties both outcomes to the same decision.</p>
+            <pre><code>{
+  "items": [
+    {"type":"pill", "ref":"start", "text":"Prototype", "color":"blue"},
+    {"type":"decision", "ref":"check", "text":"All pass?", "color":"yellow"},
+    {"type":"box", "ref":"ship", "text":"Launch", "color":"green"},
+    {"type":"box", "ref":"fix", "text":"Revise", "color":"purple"},
+    {"type":"edge", "from":"start", "to":"check", "label":"Test"},
+    {"type":"edge", "from":"check", "to":"ship", "label":"Yes"},
+    {"type":"edge", "from":"check", "to":"fix", "label":"No"}
+  ],
+  "direction": "right"
+}</code></pre>
+          </details>
+          <p>Back in your chat, ask “Which step follows a failed test?” The agent can read the updated board again and trace the connector to Revise. That check catches a mislabeled arrow even if the chat summary sounded right.</p>
+        </section>
+        <section id="agents-md" class="guide-section">
+          <h2>What goes in AGENTS.md?</h2>
+          <p><code>AGENTS.md</code> is a plain Markdown file for instructions you want a coding agent to follow across tasks. When Codex starts in a project, it looks for guidance from the project root down to the working directory. More specific instructions can live closer to the files they describe.</p>
+          <p>Brainboard’s own file tells agents how to run the app, which tests to use and how to work on a board without disturbing someone else’s edits. One line is especially useful on a shared canvas.</p>
+          <blockquote>Read before editing, preserve layout and existing work, and group related changes into one call.</blockquote>
+          <p>That explains the single batch in our example. The instruction can guide an agent with direct editing rights, too. Brainboard checks the connection’s permission to decide whether to wait for approval.</p>
+          <p>Connecting to Brainboard over MCP doesn’t give an app your project’s <code>AGENTS.md</code>. MCP clients can read a separate resource, <code>brainboard://guide</code>, for help with shapes, arrows, saved views and navigation. You can ask your agent to consult that guide before it draws.</p>
+          <p>For your own projects, start with a rule you keep having to repeat. A team that runs checkout tests every week could put this in the <code>AGENTS.md</code> file at the root of its project.</p>
+          <pre class="agent-rule"><code>## Checkout reviews
+
+- Keep the original research notes in place.
+- Label every path out of a decision.
+- Check that a failed test leads back to revision.</code></pre>
+          <p>Start a fresh Codex session in that folder and ask it to summarize the project instructions. The <a href="https://developers.openai.com/codex/guides/agents-md/">Codex guide to AGENTS.md</a> explains how instructions from different folders fit together.</p>
+        </section>
+        <section id="manage" class="guide-section">
+          <h2>Check who can change the board</h2>
+          <p>Open <strong>Connect AI</strong> from the board menu to review active connections or revoke access. <strong>View only</strong> lets an agent read and explain the board. <strong>Suggest edits</strong> requires your approval for each batch. <strong>Edit directly</strong> makes changes visible to collaborators immediately.</p>
+          <p>Proposals last up to 15 minutes. You can undo a recent batch for up to 30 minutes from <strong>Recent changes</strong>. Brainboard checks for conflicting edits first. A server restart clears review and undo history.</p>
+          <details class="agent-local">
+            <summary>Running Brainboard from a local checkout?</summary>
+            <p>In a trusted checkout, <code>.codex/config.toml</code> tells Codex how to launch the local MCP server over standard input and output (stdio). It can access every board in <code>BRAINBOARD_DIR</code>, which defaults to <code>~/.brainboard</code>, and import files available to your computer account.</p>
+            <p>For a single-board session, use the HTTP connection in a client profile where the local server is disabled. Check your <a href="https://developers.openai.com/codex/mcp/">Codex MCP settings</a> before you start.</p>
+          </details>
+        </section>
+        <section class="after">
+          <h2>Try a follow-up in the same conversation</h2>
+          <p>Once you approve the diagram, ask your agent, “Connect Revise back to the test decision and label that arrow Retest.” Approve the new arrow and the chart shows what happens when the fifth shopper tries again.</p>
+        </section>
+        <nav class="related-guides" aria-labelledby="related-title">
+          <h2 id="related-title">Related guides</h2>
+          <div class="related-list">
+            <a href="/blog/connected-flowcharts/"><strong>Build a flowchart with Tab</strong><span>Add a return path from Revise to Test by hand.</span></a>
+            <a href="/blog/find-a-board/"><strong>Find a note on this board or across boards</strong><span>Jump back to a decision using a few words from a note.</span></a>
+          </div>
+        </nav>
+        <footer class="article-footer"><a href="/connect/">Connect your AI app</a><a href="/blog/">All guides</a></footer>
+      </article>
+    </main>
+    <script type="module" src="/blog/practice/agents.ts"></script>
+  </body>
+</html>
