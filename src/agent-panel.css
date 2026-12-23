@@ -33,6 +33,8 @@
 #agent-panel h2 { margin: 0; letter-spacing: -.04em; font: 600 21px/1.25 var(--font); }
 #agent-panel p { margin: 0; color: var(--fg-2); font-size: 13px; overflow-wrap: anywhere; }
 #agent-panel .agent-board { margin-top: 3px; }
+#agent-panel .agent-account { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+#agent-panel .agent-account p { font-weight: 550; color: var(--fg); }
 #agent-panel h3 { margin: 0; font: 500 11.5px/1.4 var(--mono); color: var(--fg-2); text-transform: uppercase; letter-spacing: .05em; }
 #agent-panel .agent-body { padding: 0 24px; overflow-y: auto; overscroll-behavior: contain; }
 #agent-panel section, #agent-panel form, #agent-panel [data-secret] { display: grid; gap: 11px; grid-template-columns: minmax(0,1fr); }

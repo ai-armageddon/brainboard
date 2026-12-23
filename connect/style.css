@@ -20,6 +20,12 @@ a { color: inherit; text-underline-offset: 3px; }
 .card { background: var(--panel-solid); padding: clamp(18px,5vw,30px); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 35px #0000000b; }
 h1 { margin: 0 0 10px; line-height: 1.18; font-size: 26px; font-weight: 600; letter-spacing: -.045em; overflow-wrap: anywhere; }
 p { margin: 0; font-size: 14px; color: var(--fg-2); overflow-wrap: anywhere; }
+#account-status { display: flex; align-items: center; gap: 10px; margin: 14px 0; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+#account-status svg { flex: none; color: var(--fg-2); }
+#account { font-weight: 580; color: var(--fg); }
+#browser-boards { font-size: 13px; }
+#sign-in { flex: none; margin-left: auto; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: 5px; font-size: 13px; font-weight: 550; text-decoration: none; }
+#sign-in:hover { background: var(--bg); }
 #clients { margin-top: 18px; }
 #identity { display: grid; background: var(--bg); border: 1px solid var(--line); padding: 9px 12px; margin: 14px 0; border-radius: 5px; }
 #identity span, .detail { color: var(--fg-2); font-size: 13px; }
@@ -34,7 +40,7 @@ button:disabled { cursor: default; opacity: .48; }
 .buttons { border-top: 1px solid var(--line); margin-top: 17px; padding-top: 17px; gap: 10px; }
 #approve { background: var(--fg); color: var(--panel-solid); flex: 1; }
 .links, #permission { margin: 8px 0 14px; }
-.links a, #reload, .guide { font: 470 13px var(--font); }
+#reload, .guide { font: 470 13px var(--font); }
 #reload, #new { border: none; padding: 0; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
 #new-board { background: var(--bg); padding: 12px; border-radius: 5px; }
 #new-board .field { margin: 0; }

@@ -43,19 +43,29 @@ function check() {
   cancel.disabled = busy;
 }
 
-async function listBoards(prefer?: string) {
+// Sign-in opens in a separate tab. Refresh the account and its board list together on return.
+async function refreshSession(prefer?: string) {
   if (busy) return;
   const ticket = ++generation;
   const selected = prefer ?? board.value;
   board.disabled = approve.disabled = true;
   try {
     const session = await api<Session>('session');
-    const boards = await api<Board[]>('boards');
+    const boards = request === null ? null : await api<Board[]>('boards');
     if (ticket !== generation || busy) return;
     error.hidden = true;
-    el('account').textContent = session.user ? 'Signed in as ' + session.user.name : 'Using boards saved in this browser.';
+    el('account').textContent = session.user ? 'Signed in as ' + session.user.name : 'Not signed in';
+    el('browser-boards').hidden = !!session.user;
     el('sign-in').hidden = !!session.user;
-    board.replaceChildren(new Option(boards.length ? 'Choose a board you own' : 'No saved boards in this browser', ''));
+    el('account-status').hidden = false;
+    if (!boards) {
+      el('setup').hidden = !session.mcpEndpoint;
+      if (session.mcpEndpoint) mountClients(el('clients'), session.mcpEndpoint);
+      else showError(new Error('Ask the operator to enable MCP on this HTTPS site or open Brainboard on localhost.'));
+      return;
+    }
+    const empty = session.user ? 'No saved boards in this account' : 'No saved boards in this browser';
+    board.replaceChildren(new Option(boards.length ? 'Choose a board you own' : empty, ''));
     const titles = new Set(boards.map(b => b.name));
     for (const b of boards) {
       const suffix = titles.size !== boards.length ? ' · ' + b.itemCount + ' items · ' + b.id.slice(-5) : '';
@@ -64,16 +74,18 @@ async function listBoards(prefer?: string) {
     board.value = boards.some(b => b.id === selected) ? selected : '';
     board.disabled = false;
     check();
-  } catch (e) { if (ticket === generation) showError(e); }
+  } catch (e) {
+    if (ticket !== generation) return;
+    el('account-status').hidden = true;
+    showError(e);
+  }
 }
 
 async function start() {
   try {
     if (request === null) {
-      const session = await api<Session>('session');
-      if (!session.mcpEndpoint) throw new Error('Ask the operator to enable MCP on this HTTPS site or open Brainboard on localhost.');
-      el('setup').hidden = false;
-      mountClients(el('clients'), session.mcpEndpoint);
+      window.addEventListener('focus', () => void refreshSession());
+      await refreshSession();
       return;
     }
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(request)) throw new Error('Invalid connection. Start again from your AI app.');
@@ -86,7 +98,7 @@ async function start() {
     trust.required = !client.verified;
     trust.closest('label')!.hidden = client.verified;
     role.onchange = board.onchange = trust.onchange = check;
-    el('reload').onclick = () => void listBoards();
+    el('reload').onclick = () => void refreshSession();
     el('new').onclick = () => { creation.hidden = false; check(); title.focus(); };
     el('back').onclick = () => { creation.hidden = true; check(); board.focus(); };
     title.oninput = check;
@@ -104,7 +116,7 @@ async function start() {
         trust.checked = false;
         creation.hidden = true;
         busy = false;
-        await listBoards(result.id);
+        await refreshSession(result.id);
         role.focus();
       } catch (e) { busy = false; check(); showError(e); }
     };
@@ -127,8 +139,8 @@ async function start() {
     }
     form.onsubmit = e => { e.preventDefault(); void finish(false); };
     cancel.onclick = () => void finish(true);
-    window.addEventListener('focus', () => void listBoards());
-    await listBoards();
+    window.addEventListener('focus', () => void refreshSession());
+    await refreshSession();
   } catch (e) { showError(e); }
   finally { loading.hidden = true; }
 }

@@ -761,6 +761,8 @@ body:not(.ready) .panel { opacity: 0; }
 #topbar [data-tip]:hover::before { bottom: auto; top: calc(100% + 10px); }
 @media (min-width: 761px) {
   #topbar { max-width: calc(100vw - 36px - var(--sa-l) - var(--sa-r) - var(--collab-width, 0px)); }
+  /* Keep the board title and switcher usable even with a full row of collaborators. */
+  #collab { max-width: calc(100vw - 406px - var(--sa-l) - var(--sa-r)); flex-wrap: wrap; justify-content: flex-end; }
 }
 
 /* views: ‹ [view ▾] › next to the board name */
@@ -1343,6 +1345,7 @@ body.guest .owner-only { display: none; }
 #overlay .sheet { width: min(400px, 100%); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 26px 24px; }
 #overlay h2 { font-family: var(--font-display); font-size: 24px; font-weight: 600; letter-spacing: -0.045em; margin: 8px 0 0; }
 #overlay p { margin: 0; font-size: 14px; line-height: 1.5; }
+#overlay .join-account { font-weight: 550; overflow-wrap: anywhere; max-width: 100%; }
 #overlay .join .muted, .share-body .small, .members .muted { color: var(--fg-2); }
 #overlay code { font-family: var(--mono); font-size: 12.5px; background: var(--hover); padding: 1px 5px; border-radius: 3px; }
 #overlay .link { border: 0; padding: 4px; background: none; color: var(--fg-2); font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -1499,7 +1502,7 @@ button.primary:hover { opacity: 0.86; }
 body:not(.scratch) .scratch-only, body:not(.scratch) #menu .scratch-only,
 body.scratch #collab > :not(.scratch-only),
 body.scratch #viewnav, body.scratch #status-dot,
-body.scratch #menu :is([data-action="rename"], [data-action="import"], [data-action="delete-board"], [data-action="contributor-dots"], [data-action="account"]) {
+body.scratch #menu :is([data-action="rename"], [data-action="import"], [data-action="delete-board"], [data-action="contributor-dots"], .account-row) {
   display: none;
 }
 body.scratch .hint-sub { max-width: 420px; }
@@ -1539,9 +1542,23 @@ body.scratch .hint-sub { max-width: 420px; }
   gap: 6px;
   padding: 4px;
 }
-#avatars { display: flex; align-items: center; }
-#avatars > :first-child { margin-left: 0; }
-#avatars > .me + .avatar { margin-left: 3px; }
+#avatars, #peer-avatars { display: flex; align-items: center; }
+#avatars { gap: 5px; }
+#peer-avatars:empty, #profile-btn[hidden], #sign-in-btn[hidden] { display: none; }
+#peer-avatars > :first-child, #profile-btn .avatar { margin-left: 0; }
+#profile-btn, #sign-in-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 2px;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg);
+  font: 550 13px/1.15 var(--font); white-space: nowrap; cursor: pointer;
+}
+#sign-in-btn { padding: 0 10px; height: 32px; background: var(--accent-soft); }
+#profile-btn:hover { background: var(--hover); }
+#sign-in-btn:hover { background: var(--line-strong); }
+#profile-btn:focus-visible, #sign-in-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#account-status { display: grid; gap: 1px; text-align: left; }
+#account-name { overflow: hidden; text-overflow: ellipsis; max-width: 124px; }
+.account-state { display: flex; align-items: center; gap: 3px; color: var(--fg-2); font: 450 11px/1.15 var(--font); }
+.account-state svg { display: block; width: 12px; height: 12px; stroke-width: 3; color: var(--s-green); }
 .avatar {
   position: relative;
   width: 30px;
@@ -2260,9 +2277,13 @@ body.viewer #modeline { bottom: calc(16px + var(--sa-b)); }
 .auth-card.name .auth-switch { margin-top: 6px; }
 
 .pop-account { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-.pop-acc-who { padding: 2px 8px 6px; font-size: 12.5px; line-height: 1.4; color: var(--fg-3); }
-.pop-acc-who b { color: var(--fg-2); font-weight: 500; }
-#menu .account-row { color: var(--fg); }
+.pop-acc-who { padding: 2px 8px 6px; font-size: 12.5px; line-height: 1.4; color: var(--fg-2); overflow-wrap: anywhere; }
+.me-form .pop-title { padding: 0; }
+.me-form .pop-acc-who { padding: 0; margin-top: -6px; }
+#menu .account-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-left: 10px; font-size: 13px; }
+#menu-account { min-width: 0; overflow-wrap: anywhere; color: var(--fg-2); }
+#menu .account-row button { font-weight: 550; }
+#menu .account-row:has([data-filtered]) { display: none; }
 @media (prefers-reduced-motion: reduce) { .auth-aura, .save-btn.pulse::after { animation: none; } }
 @media (max-width: 480px) { .auth-card { padding: 28px 22px 18px; } .auth-fine { margin: 14px -22px -18px; padding: 12px 22px; } }
 
@@ -2719,13 +2740,22 @@ body.viewer #viewport[data-tool="select"] .item:hover::after { display: none; }
   .sheet .close::before { content: "Close"; font-size: 13px; }
 }
 
-/* Narrow windows: sharing moves down out of the title's way, and the bars stack in rows from the
-   bottom edge. Row 1 tools, row 2 undo and zoom, row 3 sharing, then the pen options on top. */
+/* Keep the account label readable as the collaboration controls get narrower. */
+@media (max-width: 1150px) {
+  #account-name { max-width: 82px; }
+  #collab #voice-join-label { display: none; }
+  #collab .voice-join:has(#voice-count[hidden]) { gap: 0; }
+}
+@media (max-width: 960px) {
+  #collab { gap: 4px; }
+  #collab .save-btn, #collab .share-btn { font-size: 0; gap: 0; padding: 0 10px; }
+}
+/* Narrow windows stack the sharing controls above the tools, undo and zoom. */
 @media (max-width: 760px) {
   .board-title .name { max-width: 140px; }
   #undobar, #zoombar { bottom: calc(72px + var(--sa-b)); }
   #collab { top: auto; bottom: calc(120px + var(--sa-b)); }
-  #penbar { bottom: calc(168px + var(--sa-b)); max-width: calc(100vw - 28px); }
+  #penbar { bottom: calc(126px + var(--collab-height, 44px) + var(--sa-b)); max-width: calc(100vw - 28px); }
   #follow-banner, #catch-up { top: calc(64px + var(--sa-t)); }
   #modeline { bottom: calc(170px + var(--sa-b)); }
   #cmdline { bottom: calc(72px + var(--sa-b)); }
@@ -2742,13 +2772,13 @@ body.viewer #viewport[data-tool="select"] .item:hover::after { display: none; }
   #undobar, #collab { bottom: calc(76px + var(--sa-b)); }
   #zoombar { display: none; }
   #collab { right: calc(10px + var(--sa-r)); gap: 4px; max-width: calc(100vw - 114px - var(--sa-l) - var(--sa-r)); flex-wrap: wrap; justify-content: flex-end; }
-  #avatars { flex: none; }
+  #avatars { display: contents; }
+  #profile-btn, #sign-in-btn { height: 38px; }
+  #profile-btn { margin-right: auto; }
   #collab .cbtn, #collab .save-btn, #collab .share-btn { height: 38px; }
   #collab .cbtn { width: 36px; }
   #collab .voice :is(.voice-join, .voice-mic, .voice-details) { width: auto; min-width: 36px; }
-  /* Save and Share keep their icons; the words don't fit beside undo. */
-  #collab .save-btn, #collab .share-btn { font-size: 0; gap: 0; padding: 0 10px; }
-  #penbar { bottom: calc(130px + var(--sa-b)); }
+  #penbar { bottom: calc(82px + var(--collab-height, 48px) + var(--sa-b)); }
   #modeline { bottom: calc(132px + var(--sa-b)); }
   #cmdline { bottom: calc(76px + var(--sa-b)); }
 
@@ -2766,6 +2796,13 @@ body.viewer #viewport[data-tool="select"] .item:hover::after { display: none; }
   #ctxbar .font-picker summary { width: 82px; }
   .sheet { padding: 18px 16px 16px; }
   #shortcuts, #share, #home, #overlay { padding: 10px; }
+}
+@media (max-width: 360px) {
+  #collab { column-gap: 1px; }
+  #collab .cbtn { width: 32px; }
+  #collab .voice .voice-join { min-width: 32px; }
+  #collab .voice .voice-details { min-width: 22px; }
+  #collab .save-btn, #collab .share-btn { padding: 0; width: 32px; justify-content: center; }
 }
 
 /* ---------------------------------------------------------------- screenshots */

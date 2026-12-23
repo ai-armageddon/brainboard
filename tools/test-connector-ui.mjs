@@ -155,6 +155,8 @@ test('small dark-screen consent protects unverified callbacks and cancellation g
   const first = await f.create(title);
   const second = await f.create(title);
   const app = await requestAccess('https://client.example.invalid/long/desktop-application-oauth-callback');
+  assert.equal(await page.locator('#account').textContent(), 'Not signed in');
+  assert.ok(await page.getByRole('link', { name: 'Sign in', exact: true }).isVisible());
   const names = await app.board.locator('option').allTextContents();
   assert.ok(names[1].includes(title) && names[2].includes(title) && names[1] !== names[2]);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

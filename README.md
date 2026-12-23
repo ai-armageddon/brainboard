@@ -114,7 +114,7 @@ Press `?` in the app for every shortcut.
 
 ## Accounts and saving
 
-Nobody has to sign in. Every browser gets its own private, anonymous space, and the boards you make there are yours.
+Nobody has to sign in. Check the label beside your avatar for **Signed in** or **Not signed in**. You can have a screen name and picture without an account. Choose **Sign in** beside the avatar to open your account, or create one from the same window.
 
 - **Not saved yet.** Until you create an account, your boards are tied to this browser. If you clear its data or switch devices, they're gone. A **Save** button in the top right shows when this applies. If you head for the tab bar with unsaved work, brainboard shows a short in-app reminder. `⌘S` and `:w` save too.
 - **Create an account** with a **passkey** (Face ID, Touch ID or your device PIN, with no password) or with **email and password**. Everything you made in this browser moves into the account.

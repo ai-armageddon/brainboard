@@ -27,7 +27,7 @@ import { ARRANGE, arrange, arrangeAvailable, arrangeUnitId, type ArrangeKind } f
 import { isVimMode, setVimMode } from './vim';
 import { isWritingHelp, setWritingHelp } from './writing';
 import { startTour } from './tour';
-import { openAuth, signOut } from './account';
+import { accountStatus, openAuth, signOut } from './account';
 import { insertFiles, openPdfImport } from './pdf-import';
 import { openExport } from './export';
 import { openScreenshot } from './screenshot';
@@ -665,6 +665,7 @@ export function showOverlay(
       <form class="panel sheet join">
         ${logo}
         <h2>${invite?.board ? `Join “${escapeHtml(invite.board)}”` : 'You’re invited to a board'}</h2>
+        <p class="join-account">${escapeHtml(accountStatus())}</p>
         <p class="muted">You can ${what} ${whose} board. ${hint}</p>
         <label class="field"><span>Your name</span><input name="name" maxlength="40" autocomplete="nickname" placeholder="e.g. Sam" value="${escapeHtml(name)}" required /></label>
         <div class="colors">${['#f2555a', '#f5871f', '#e0b400', '#2fb36d', '#14a3c7', '#4f6bff', '#9b5cf0', '#e0559c'].map((c) => `<label class="color-pick"><input type="radio" name="color" value="${c}" ${c === p.color ? 'checked' : ''}/><i style="background:${c}"></i></label>`).join('')}</div>

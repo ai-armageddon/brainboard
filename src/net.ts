@@ -118,6 +118,19 @@ export function setAccount(user: Account | null, color = session.profile.color) 
   emit('account');
 }
 
+// A separate tab (including Connect AI's sign-in link) can change the account.
+// Keep the name a visitor chose for a shared board separate from their login.
+export async function refreshAccount() {
+  const previous = account.user;
+  const { user } = await api.session();
+  if (account.user !== previous || JSON.stringify(previous) === JSON.stringify(user)) return;
+  account.user = user;
+  if (!session.invite) {
+    session.profile = user ? { name: user.name, picture: user.picture ?? '', color: session.profile.color, chosen: true } : loadProfile();
+  }
+  emit('account');
+}
+
 /** UI subscribes to: status, welcome, peers, presence, presenter, settings, role, meta, fatal, browser, bev */
 export const events = new EventTarget();
 const emit = (type: string, detail?: unknown) => events.dispatchEvent(new CustomEvent(type, { detail }));

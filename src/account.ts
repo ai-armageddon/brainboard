@@ -3,7 +3,7 @@
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { S } from './state';
 import { hooks } from './render';
-import { account, api, events, isOwner, saveProfile, session, setAccount, type Account } from './net';
+import { account, api, events, isOwner, refreshAccount, saveProfile, session, setAccount, type Account } from './net';
 import { icon } from './icons';
 import { paintLogos } from './brand';
 import { toast } from './ui';
@@ -12,6 +12,7 @@ import { showScratchDialog } from './scratch';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const accountStatus = () => account.user ? `Signed in as ${account.user.name}` : 'Not signed in';
 
 // ---------------------------------------------------------------- is this board at risk?
 
@@ -32,8 +33,15 @@ function render() {
   const save = $('save-btn');
   save.hidden = !anon;
   save.classList.toggle('pulse', atRisk());
-  const label = $('account-label');
-  if (label) label.textContent = account.user ? 'Sign out' : 'Sign in or create account';
+  const user = account.user;
+  $('account-name').textContent = user?.name ?? (session.profile.name || 'Guest');
+  $('account-state').textContent = user ? 'Signed in' : 'Not signed in';
+  $('account-status').querySelector<HTMLElement>('[data-icon]')!.hidden = !user;
+  $('sign-in-btn').hidden = !!user;
+  $('menu-account').textContent = accountStatus();
+  $('account-label').textContent = user ? 'Sign out' : 'Sign in';
+  const join = document.querySelector<HTMLElement>('#overlay .join-account');
+  if (join) join.textContent = accountStatus();
 }
 
 // ---------------------------------------------------------------- sheets
@@ -290,10 +298,21 @@ export function ensureScreenName(why = 'collaborate'): Promise<boolean> {
 // ---------------------------------------------------------------- wiring
 
 export function initAccount() {
+  $('sign-in-btn').addEventListener('click', () => {
+    $('peer-pop').hidden = true;
+    openAuth('signin');
+  });
   $('save-btn').insertAdjacentHTML('afterbegin', icon('save', 17));
   $('save-btn').addEventListener('click', () => openAuth('save'));
 
   events.addEventListener('account', render);
+  events.addEventListener('profile', render);
+  events.addEventListener('account', () => {
+    window.addEventListener('focus', () => {
+      // A failed network request is not evidence that the user signed out.
+      void refreshAccount().catch(() => {});
+    });
+  }, { once: true });
   events.addEventListener('welcome', () => void refreshSaved());
   events.addEventListener('role', render);
 

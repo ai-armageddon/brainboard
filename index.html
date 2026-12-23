@@ -125,7 +125,17 @@
     </header>
 
     <div id="collab" class="panel solo">
-      <div id="avatars"></div>
+      <div id="avatars">
+        <button id="profile-btn" type="button" aria-label="Edit your profile" aria-describedby="account-status" aria-controls="peer-pop" hidden>
+          <span class="avatar me" aria-hidden="true"></span>
+          <span id="account-status" aria-live="polite" aria-atomic="true">
+            <bdi id="account-name"></bdi>
+            <span class="account-state"><span data-icon="check" hidden></span><span id="account-state"></span></span>
+          </span>
+        </button>
+        <button id="sign-in-btn" type="button" aria-haspopup="dialog" hidden>Sign in</button>
+        <div id="peer-avatars"></div>
+      </div>
       <span id="role-badge" class="role-badge" hidden></span>
       <div id="voice" class="voice">
         <button class="cbtn voice-join" data-voice="join" aria-label="Join voice" aria-describedby="voice-count"><span data-icon="headphones"></span><span class="voice-join-copy"><span id="voice-join-label">Join voice</span><span id="voice-count" hidden></span></span></button>
@@ -211,7 +221,10 @@
         <button data-action="tour">Quick tour</button>
         <button data-action="release-tour">Tour what’s new</button>
         <hr />
-        <button data-action="account" class="account-row"><span id="account-label">Sign in or create account</span></button>
+        <div class="account-row">
+          <span id="menu-account"></span>
+          <button data-action="account" id="account-label">Sign in</button>
+        </div>
         <div class="owner-only">
           <hr />
           <button data-action="clear" class="danger">Clear board</button>

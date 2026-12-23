@@ -2,8 +2,9 @@ import { mountClients } from './connect-clients';
 import { agentDetails } from './agent-details';
 import './agent-panel.css';
 import { ensureBoard } from './boards';
+import { accountStatus, openAuth } from './account';
 import { icon } from './icons';
-import { api, events, isOwner, session } from './net';
+import { account, api, events, isOwner, session } from './net';
 import type { AgentAccess, AgentChange, AgentKey, AgentRole } from './agent-types';
 
 const roleLabels = { viewer: 'View only', suggest: 'Suggest edits', editor: 'Edit directly' };
@@ -41,6 +42,7 @@ export async function openAgentPanel() {
       <button type="button" aria-label="Close Connect AI" data-close>${icon('close', 18)}</button>
     </header>
     <div class="agent-body">
+      <div class="agent-account"><p role="status"></p><button type="button" data-sign-in>Sign in</button></div>
       <p data-error role="alert" hidden></p>
       <p data-loading role="status">Loading access…</p>
       <section data-activity hidden><h3>Recent changes</h3><div data-changes></div>
@@ -49,7 +51,7 @@ export async function openAgentPanel() {
       <section data-keys hidden><h3>Active connections</h3><div data-list></div></section>
       <section data-setup hidden>
         <h3>Connect your app</h3>
-        <p>Set up Brainboard once in your AI app. Choose a board and permission when you sign in, then keep chatting there.</p>
+        <p>Set up Brainboard in your AI app. When Brainboard asks for permission, choose a board you own and what the app can do.</p>
         <div data-clients></div>
       </section>
       <section data-create hidden>
@@ -304,6 +306,12 @@ export async function openAgentPanel() {
   }
 
   find('.agent-board').textContent = 'Manage access to “' + session.boardName + '”';
+  function showAccount() {
+    find('.agent-account p').textContent = accountStatus();
+    find('[data-sign-in]').hidden = !!account.user;
+  }
+  showAccount();
+  find('[data-sign-in]').onclick = () => { close(); openAuth('signin'); };
   find('[data-close]').onclick = close;
   role.onchange = hint;
   add.onclick = showForm;
@@ -336,6 +344,7 @@ export async function openAgentPanel() {
   events.addEventListener('board-leaving', close);
   events.addEventListener('fatal', close);
   events.addEventListener('agent-change', refresh);
+  events.addEventListener('account', showAccount);
   window.addEventListener('pagehide', close);
   function dispose() {
     pinned = false;
@@ -345,6 +354,7 @@ export async function openAgentPanel() {
     events.removeEventListener('board-leaving', close);
     events.removeEventListener('fatal', close);
     events.removeEventListener('agent-change', refresh);
+    events.removeEventListener('account', showAccount);
     window.removeEventListener('pagehide', close);
     panel.remove();
     modal.remove();

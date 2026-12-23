@@ -9,7 +9,7 @@ import {
   account, api, canEdit, events, isOwner, kick, present, saveProfile, session, setAccount, setPresence, updateSettings,
   type Invite,
 } from './net';
-import { addPasskey, ensureScreenName, openAuth, signOut } from './account';
+import { accountStatus, addPasskey, ensureScreenName, openAuth, signOut } from './account';
 import { ensureBoard } from './boards';
 import { createSharePreview } from './share-preview';
 import { canModerate, decorateVoice, mute } from './voice';
@@ -148,18 +148,25 @@ function myAvatar(): PeerInfo {
 }
 
 function avatar(p: PeerInfo, extra = '') {
-  const tip = extra === 'me' ? 'Edit your profile' : `${esc(p.name)} · ${ROLE_LABEL[p.role]}`;
-  return `<button class="avatar ${extra}" data-peer="${p.id}" style="--c:${p.color}" aria-label="${extra === 'me' ? tip : esc(p.name)}" data-tip="${tip}">${avatarFace(p.name, p.picture)}</button>`;
+  const tip = `${esc(p.name)} · ${ROLE_LABEL[p.role]}`;
+  return `<button class="avatar ${extra}" data-peer="${p.id}" style="--c:${p.color}" aria-label="${esc(p.name)}" data-tip="${tip}">${avatarFace(p.name, p.picture)}</button>`;
 }
 
-const compactAvatars = matchMedia('(max-width: 600px)');
+const compactAvatars = matchMedia('(max-width: 1150px)');
 
 function renderAvatars() {
-  const box = $('avatars');
+  const profile = $('profile-btn');
+  const me = myAvatar();
+  const face = profile.querySelector<HTMLElement>('.me')!;
+  profile.hidden = !session.you && !session.draft;
+  profile.title = accountStatus() + ' · Edit your profile';
+  face.dataset.peer = me.id;
+  face.style.setProperty('--c', me.color);
+  face.innerHTML = avatarFace(session.profile.name || 'Guest', session.profile.picture);
+  const box = $('peer-avatars');
   const others = [...session.peers.values()];
   const shown = others.slice(0, compactAvatars.matches ? 2 : 5);
-  let html = session.you || session.draft ? avatar(myAvatar(), 'me') : '';
-  html += shown.map((p) => avatar(p, `${p.id === following ? 'followed' : ''} ${p.id === session.presenter ? 'presenting' : ''}`)).join('');
+  let html = shown.map((p) => avatar(p, `${p.id === following ? 'followed' : ''} ${p.id === session.presenter ? 'presenting' : ''}`)).join('');
   if (others.length > shown.length) html += `<span class="avatar more">+${others.length - shown.length}</span>`;
   box.innerHTML = html;
   $('collab').classList.toggle('solo', others.length === 0);
@@ -199,7 +206,8 @@ function openPeerPop(anchor: HTMLElement, id: string) {
   if (me) {
     pop.innerHTML = `
       <form class="me-form">
-        <div class="pop-title">You</div>
+        <div class="pop-title">Your profile</div>
+        <div class="pop-acc-who">${esc(accountStatus())}</div>
         <label class="field"><span>Name</span><input name="name" maxlength="40" value="${esc(session.profile.name || session.you?.name || '')}" placeholder="Your name" /></label>
         ${picturePicker(session.profile.picture)}
         <div class="colors">${['#f2555a', '#f5871f', '#e0b400', '#2fb36d', '#14a3c7', '#4f6bff', '#9b5cf0', '#e0559c'].map((c) => `<label class="color-pick"><input type="radio" name="color" value="${c}" ${c === p.color ? 'checked' : ''}/><i style="background:${c}"></i></label>`).join('')}</div>
@@ -208,11 +216,12 @@ function openPeerPop(anchor: HTMLElement, id: string) {
       </form>
       ${session.invite ? '' : `<div class="pop-account">
         ${account.user
-          ? `<div class="pop-acc-who">Signed in${account.user.email ? ` as <b>${esc(account.user.email)}</b>` : ` · ${account.user.passkeys} passkey${account.user.passkeys === 1 ? '' : 's'}`}</div>
+          ? `<div class="pop-acc-who">${account.user.email ? esc(account.user.email) : `${account.user.passkeys} passkey${account.user.passkeys === 1 ? '' : 's'}`}</div>
              ${account.passkeys ? `<button class="pop-btn" data-acc="passkey">${icon('passkey', 18)}Add a passkey</button>` : ''}
              <button class="pop-btn" data-acc="signout">${icon('logout', 18)}Sign out</button>`
-          : `<div class="pop-acc-who">Not signed in. Your boards live in this browser.</div>
-             <button class="pop-btn" data-acc="save">${icon('save', 18)}Save to an account</button>`}
+          : `<div class="pop-acc-who">Your screen name is saved in this browser. Sign in to open your boards on other devices.</div>
+             <button class="pop-btn" data-acc="signin">Sign in</button>
+             <button class="pop-btn" data-acc="save">Create an account</button>`}
       </div>`}`;
     const form = pop.querySelector('form')!;
     const selectedPicture = bindPicturePicker(form, session.profile.picture, p.name, p.color);
@@ -222,6 +231,7 @@ function openPeerPop(anchor: HTMLElement, id: string) {
       pop.hidden = true;
       if (act === 'passkey') void addPasskey();
       if (act === 'signout') void signOut();
+      if (act === 'signin') openAuth('signin');
       if (act === 'save') openAuth('save');
     });
     form.addEventListener('submit', async (e) => {
@@ -545,8 +555,7 @@ function renderMembers(invites: Invite[]) {
 
   box.querySelector<HTMLElement>('[data-me]')?.addEventListener('click', () => {
     closeShare();
-    const me = document.querySelector<HTMLElement>('#avatars .avatar.me');
-    if (me && session.you) openPeerPop(me, session.you.id);
+    if (session.you) openPeerPop($('profile-btn'), session.you.id);
   });
   box.querySelectorAll<HTMLElement>('.member[data-token]').forEach((row) => {
     const token = row.dataset.token!;
@@ -620,12 +629,12 @@ function dodgeCorners() {
   // The avatar can move to the bottom toolbar while the photo cropper is open.
   const pop = $('peer-pop');
   if (!pop.hidden && pop.querySelector('.me-form')) {
-    const me = $('avatars').querySelector<HTMLElement>('.me');
-    if (me) positionPeerPop(pop, me);
+    positionPeerPop(pop, $('profile-btn'));
   }
   const topbar = $('topbar'), collab = $('collab').getBoundingClientRect();
   // Leave room for switching boards even with long titles, avatars and call controls.
   topbar.style.setProperty('--collab-width', Math.ceil(collab.width) + 'px');
+  $('penbar').style.setProperty('--collab-height', Math.ceil(collab.height) + 'px');
   const corners = [topbar.getBoundingClientRect(), collab].filter((r) => r.width);
   for (const el of [$('follow-banner'), $('catch-up'), $('toast')]) {
     el.style.top = '';
@@ -681,7 +690,8 @@ export function initCollab() {
     present(on);
     if (on) toast('Presenting. Everyone now follows your view');
   });
-  $('avatars').addEventListener('click', (e) => {
+  $('profile-btn').addEventListener('click', () => openPeerPop($('profile-btn'), myAvatar().id));
+  $('peer-avatars').addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('[data-peer]');
     if (b) openPeerPop(b, b.dataset.peer!);
   });
@@ -750,6 +760,10 @@ export function initCollab() {
     membersTimer = window.setTimeout(() => void refreshMembers(), 250);
   });
   events.addEventListener('profile', renderAvatars);
+  events.addEventListener('account', () => {
+    if ($('peer-pop').querySelector('.me-form')) $('peer-pop').hidden = true;
+    renderAvatars();
+  });
   events.addEventListener('join', (e) => toast(`${(e as CustomEvent<PeerInfo>).detail.name} joined`));
   events.addEventListener('leave', (e) => toast(`${(e as CustomEvent<PeerInfo>).detail.name} left the board`));
   events.addEventListener('presence', (e) => {
