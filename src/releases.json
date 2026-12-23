@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.6.7",
+    "title": "Choose who can open each board link",
+    "changes": [
+      "Share with one Brainboard account, require a six-digit PIN or let anyone with the link join. New invitations default to an invited account with view-only access.",
+      "Check People and links for older links that still allow access. Revoke a link or replace its PIN at any time.",
+      "The sign-in screen now has separate buttons for email and passkeys."
+    ],
+    "tour": [
+      {
+        "scene": "invite",
+        "title": "Choose who can join",
+        "body": "In <b>Share</b>, choose an invited account, a link with a PIN or an open link. Then choose <b>Can view</b> or <b>Can edit</b>.",
+        "target": "#share-btn",
+        "fallback": "#menu-btn"
+      },
+      {
+        "title": "Check existing access",
+        "body": "A new link leaves older links active. In <b>People and links</b>, revoke any link you no longer need. Use <b>New PIN</b> to keep the link and replace its code.",
+        "target": "#share-btn",
+        "fallback": "#menu-btn"
+      }
+    ]
+  },
+  {
     "version": "0.6.6",
     "title": "Clearer arrows, faster board switching and Connect AI",
     "changes": [

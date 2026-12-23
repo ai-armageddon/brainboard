@@ -2,7 +2,9 @@
 import { promises as fs, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { FriendBoard } from '../src/protocol.ts';
+import type { FriendBoard, InviteAccess } from '../src/protocol.ts';
+import type { Principal } from './auth.ts';
+import { hashPassword, verifyHash } from './accounts.ts';
 import type { LinkPreview } from '../src/link-preview.ts';
 import { DATA_DIR, boardExists, emptyDraft, isValidId, readBoard, withBoardWrite } from './store.ts';
 import { clearAgentKeys } from './agent-keys.ts';
@@ -13,6 +15,9 @@ export type InviteRole = 'editor' | 'viewer';
 export interface Invite {
   token: string;
   role: InviteRole;
+  /** Old invites without an access field remain ordinary transferable links. */
+  access?: InviteAccess;
+  pinHash?: string;
   /** Private to the owner. A label describes the link, never the person opening it. */
   label: string;
   /** the inviter's screen name, shown on the join screen */
@@ -21,7 +26,7 @@ export interface Invite {
   seen?: { name: string; at: string };
   /** the email the owner addressed it to, if any */
   email?: string;
-  /** the account that email belonged to when the invite was made: only that account sees it in "Shared with you" */
+  /** The exact account chosen by the owner. Legacy email invitations used this for discovery only. */
   userId?: string;
   /** One visit record per browser or account. Older records did not store a screen name. */
   members?: { key: string; at: string; name?: string }[];
@@ -42,6 +47,74 @@ export interface Sharing {
 
 const DIR = path.join(DATA_DIR, 'sharing');
 const cache = new Map<string, Sharing>();
+const active = new WeakMap<Invite, Sharing>();
+
+/** Keep a socket's original invite valid only while it belongs to this board. */
+export function isLiveInvite(boardId: string, invite: Invite) {
+  const sharing = active.get(invite);
+  return !!sharing && cache.get(boardId) === sharing;
+}
+
+// Unlocking a PIN link grants one browser access for this account (or its guest identity).
+// Membership in Shared with you is never a substitute for a current grant.
+const unlocked = new WeakMap<Invite, Map<string, number>>();
+const grantKey = (p?: Principal) => p?.anonId ? p.anonId + ':' + (p.user?.id ?? '') : null;
+const grantLifetime = 12 * 60 * 60_000;
+
+export function canUseInvite(invite: Invite, p?: Principal): boolean {
+  switch (invite.access) {
+    case undefined: case 'link': return true;
+    case 'restricted': return !!p?.user && p.user.id === invite.userId;
+    case 'pin': {
+      const key = grantKey(p);
+      return !!key && (unlocked.get(invite)?.get(key) ?? 0) > Date.now();
+    }
+    default: return false;
+  }
+}
+
+const newPin = () => crypto.randomInt(1_000_000).toString().padStart(6, '0');
+
+// Bound failures per link and address. Reserve the attempt before hashing so
+// simultaneous attempts count, but let groups on one network join successfully.
+const pinAttempts = new WeakMap<Invite, { ip: string; until: number }[]>();
+
+export async function unlockInvite(boardId: string, invite: Invite, p: Principal, pin: string, ip: string) {
+  const key = grantKey(p);
+  const hash = invite.pinHash;
+  if (!key || invite.access !== 'pin' || !hash) return 'invalid';
+  const now = Date.now();
+  const attempts = pinAttempts.get(invite) ?? [];
+  while (attempts.length && attempts[0].until <= now) attempts.shift();
+  if (attempts.length >= 50 || attempts.filter(a => a.ip === ip).length >= 10) return 'limited';
+  const attempt = { ip, until: now + 10 * 60_000 };
+  attempts.push(attempt);
+  pinAttempts.set(invite, attempts);
+  if (!/^\d{6}$/.test(pin) || !await verifyHash(hash, pin) || hash !== invite.pinHash || !isLiveInvite(boardId, invite)) return 'invalid';
+  const index = attempts.indexOf(attempt);
+  if (index >= 0) attempts.splice(index, 1);
+  const grants = unlocked.get(invite) ?? new Map<string, number>();
+  for (const [k, until] of grants) if (until <= now) grants.delete(k);
+  grants.set(key, now + grantLifetime);
+  unlocked.set(invite, grants);
+  return 'granted';
+}
+
+export async function resetInvitePin(boardId: string, token: string) {
+  const s = await getSharing(boardId);
+  const inv = s.invites.find(i => i.token === token);
+  if (!inv || inv.access !== 'pin') return null;
+  const old = inv.pinHash;
+  let pin = newPin();
+  while (old && await verifyHash(old, pin)) pin = newPin();
+  const hash = await hashPassword(pin);
+  if (!isLiveInvite(boardId, inv) || inv.pinHash !== old) return null;
+  inv.pinHash = hash;
+  unlocked.delete(inv);
+  pinAttempts.delete(inv);
+  await save(boardId, s);
+  return { inv, pin };
+}
 
 const file = (boardId: string) => {
   if (!isValidId(boardId)) throw new Error('Invalid board id');
@@ -62,6 +135,8 @@ export async function getSharing(boardId: string): Promise<Sharing> {
   } catch { /* none yet */ }
   const loaded = cache.get(boardId);
   if (loaded) return loaded;
+  for (const i of s.invites) active.set(i, s);
+  if (s.publicInvite) active.set(s.publicInvite, s);
   cache.set(boardId, s);
   return s;
 }
@@ -78,7 +153,7 @@ function save(boardId: string, s: Sharing) {
     if (cache.get(boardId) !== s) return; // permanently deleted while a write was waiting
     mkdirSync(DIR, { recursive: true });
     const tmp = `${file(boardId)}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(s, null, 2));
+    await fs.writeFile(tmp, JSON.stringify(s, null, 2), { mode: 0o600 });
     await fs.rename(tmp, file(boardId));
   });
 }
@@ -102,8 +177,10 @@ export async function setBoardPublic(boardId: string, enabled: boolean, listed?:
   const s = await getSharing(boardId);
   if (enabled) {
     s.publicInvite ??= { token: crypto.randomBytes(18).toString('base64url'), role: 'viewer', label: 'Public board', created: new Date().toISOString() };
+    active.set(s.publicInvite, s);
     if (listed !== undefined) s.listed = listed;
   } else {
+    if (s.publicInvite) active.delete(s.publicInvite);
     delete s.publicInvite;
     delete s.listed;
   }
@@ -147,12 +224,16 @@ export async function transferOwnership(from: string, to: string): Promise<numbe
 const cleanPerson = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
 
 export async function createInvite(
-  boardId: string, role: InviteRole, label: string, from = '', to: { email?: string; userId?: string } = {},
-): Promise<Invite> {
+  boardId: string, role: InviteRole, label: string, from = '', to: { email?: string; userId?: string; access?: InviteAccess } = {},
+) {
+  const access = to.access ?? 'link';
+  if (access === 'restricted' && !to.userId) throw new Error('Choose an account.');
+  const pin = access === 'pin' ? newPin() : undefined;
+  const pinHash = pin && await hashPassword(pin);
   const s = await getSharing(boardId);
   const inv: Invite = {
     token: crypto.randomBytes(18).toString('base64url'),
-    role,
+    role, access, ...(pinHash ? { pinHash } : {}),
     label: label.trim().slice(0, 60) || 'Invite link',
     ...(cleanPerson(from) ? { from: cleanPerson(from) } : {}),
     ...(to.email ? { email: to.email } : {}),
@@ -160,8 +241,9 @@ export async function createInvite(
     created: new Date().toISOString(),
   };
   s.invites.push(inv);
+  active.set(inv, s);
   await save(boardId, s);
-  return inv;
+  return { inv, pin };
 }
 
 export async function updateInvite(boardId: string, token: string, patch: { role?: InviteRole; label?: string }) {
@@ -176,6 +258,7 @@ export async function updateInvite(boardId: string, token: string, patch: { role
 
 export async function revokeInvite(boardId: string, token: string) {
   const s = await getSharing(boardId);
+  for (const inv of s.invites) if (inv.token === token) active.delete(inv);
   s.invites = s.invites.filter((i) => i.token !== token);
   await save(boardId, s);
 }
@@ -230,11 +313,11 @@ export async function listedBoards() {
   return rows;
 }
 
-export async function friendBoards(owner: string, keys: string[], userId: string): Promise<FriendBoard[]> {
+export async function friendBoards(owner: string, keys: string[], userId: string, p: Principal): Promise<FriendBoard[]> {
   const boards: FriendBoard[] = [];
   for (const { boardId, s } of await allSharing()) {
     if (s.owner !== owner) continue;
-    const shared = s.invites.filter(i => i.userId === userId || i.members?.some(m => keys.includes(m.key)));
+    const shared = s.invites.filter(i => canUseInvite(i, p) && (i.userId === userId || i.members?.some(m => keys.includes(m.key))));
     const invite = shared.find(i => i.role === 'editor') ?? shared[0] ?? s.publicInvite;
     if (!invite) continue;
     const board = await readBoard(boardId);
@@ -247,11 +330,12 @@ export async function friendBoards(owner: string, keys: string[], userId: string
  * Boards shared with this browser/account: invites it has joined, or ones addressed to its account.
  * Never includes boards it owns. One entry per board (the best role wins).
  */
-export async function sharedWith(keys: string[], userId: string | null): Promise<{ boardId: string; invite: Invite; lastHere: string | null }[]> {
+export async function sharedWith(keys: string[], userId: string | null, p: Principal): Promise<{ boardId: string; invite: Invite; lastHere: string | null }[]> {
   const out = new Map<string, { boardId: string; invite: Invite; lastHere: string | null }>();
   for (const { boardId, s } of await allSharing()) {
     if (s.owner && keys.includes(s.owner)) continue;
     for (const inv of s.invites) {
+      if (!canUseInvite(inv, p)) continue;
       const mine = inv.members?.filter((m) => keys.includes(m.key)) ?? [];
       if (!mine.length && !(userId && inv.userId === userId)) continue;
       const lastHere = mine.map((m) => m.at).sort().pop() ?? null;
@@ -301,25 +385,31 @@ export async function setSettings(boardId: string, patch: Partial<BoardSettings>
   return s.settings;
 }
 
-export async function findInvite(boardId: string, token: string): Promise<Invite | null> {
+/** Only the access prompt and PIN verification may inspect a locked invite. */
+export async function lookupInvite(boardId: string, token: string): Promise<Invite | null> {
   const s = await getSharing(boardId);
   const invite = s.publicInvite?.token === token ? s.publicInvite : s.invites.find(i => i.token === token);
-  return invite && await boardExists(boardId) ? invite : null;
+  return invite && await boardExists(boardId) && isLiveInvite(boardId, invite) ? invite : null;
 }
 
-export async function inviteRole(boardId: string, token: string): Promise<InviteRole | null> {
-  return (await findInvite(boardId, token))?.role ?? null;
+export async function findInvite(boardId: string, token: string, p?: Principal): Promise<Invite | null> {
+  const invite = await lookupInvite(boardId, token);
+  return invite && canUseInvite(invite, p) ? invite : null;
+}
+
+export async function inviteRole(boardId: string, token: string, p?: Principal): Promise<InviteRole | null> {
+  return (await findInvite(boardId, token, p))?.role ?? null;
 }
 
 /** Any board this invite token belongs to (used to authorise image reads). */
-export async function tokenBoards(token: string): Promise<{ boardId: string; role: InviteRole }[]> {
+export async function tokenBoards(token: string, p?: Principal): Promise<{ boardId: string; role: InviteRole }[]> {
   const out: { boardId: string; role: InviteRole }[] = [];
   let files: string[] = [];
   try { files = await fs.readdir(DIR); } catch { return out; }
   for (const f of files) {
     if (!f.endsWith('.json')) continue;
     const id = f.slice(0, -5);
-    const role = await inviteRole(id, token);
+    const role = await inviteRole(id, token, p);
     if (role) out.push({ boardId: id, role });
   }
   return out;

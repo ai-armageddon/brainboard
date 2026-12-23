@@ -82,15 +82,18 @@ function createNodeEl(it: NodeItem): NodeEl {
     const img = document.createElement('img');
     img.draggable = false;
     img.decoding = 'async';
-    // A full resize queue can briefly return 503. Retry only while this source is still visible.
+    // A paste can render just before the server sees the new image reference.
+    // Scaled images may also need another try if the resize queue was full.
     let retries = 0;
     img.onload = () => { retries = 0; };
     img.onerror = () => {
       const src = img.getAttribute('src');
-      if (!src?.includes('size=') || retries >= 2) return;
+      if (!src?.startsWith('/api/images/')) return;
+      const delay = (src.includes('size=') ? [250, 2000, 4000] : [250, 1500])[retries++];
+      if (!delay) return;
       window.setTimeout(() => {
         if (images.has(img) && img.getAttribute('src') === src && !img.naturalWidth) img.src = src;
-      }, 2000 * ++retries);
+      }, delay);
     };
     img.alt = '';
     el.append(img);

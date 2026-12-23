@@ -352,6 +352,17 @@ export function buildUI() {
   initMenu();
   initDotPreferences();
   initReleaseNotes();
+  // Keep join and access prompts above the canvas in the keyboard order, too.
+  $('overlay').addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.key !== 'Tab') return;
+    const tab = $('overlay').querySelectorAll<HTMLElement>('input:not([type=radio]), input[type=radio]:checked, button:enabled, a[href]');
+    const first = tab[0], last = tab[tab.length - 1];
+    if (first && event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
   // ⌘Z, ⌥N… read Ctrl+Z, Alt+N… on Windows and Linux.
   localizeKeys();
   document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
@@ -691,17 +702,21 @@ export function showOverlay(
     return;
   }
   if (kind === 'private') {
-    // Not an error to reload from: the visitor can carry on with a board of their own.
     el.innerHTML = `
-      <div class="panel sheet notice">
+      <div class="panel sheet notice private-board">
         ${logo}
-        <h2>You need an invite to open this board</h2>
-        <p class="muted">This link is the board’s address, and that only opens for its owner. Ask the person who sent it to select <b>Share</b> on the board and send you the invite link from there.</p>
-        <button class="primary" data-act="new">Start a new board instead</button>
-        ${account.user ? '' : '<button class="link" data-act="signin">Is this your board? Sign in</button>'}
+        <h2>This board is private</h2>
+        <p class="join-account">${escapeHtml(accountStatus())}</p>
+        <p class="muted">${account.user
+          ? 'Ask the owner to invite this account or sign out to use a different account.'
+          : 'Sign in if you own this board or received an account invitation. Otherwise, ask the owner for an invite link.'}</p>
+        <button class="primary" data-act="account">${account.user ? 'Sign out' : 'Sign in'}</button>
+        <button class="link" data-act="new">Start a new board instead</button>
       </div>`;
-    el.querySelector<HTMLElement>('[data-act="new"]')!.addEventListener('click', () => { el.hidden = true; });
-    el.querySelector<HTMLElement>('[data-act="signin"]')?.addEventListener('click', () => { el.hidden = true; openAuth('signin'); });
+    el.querySelector<HTMLElement>('[data-act="new"]')!.addEventListener('click', () => { el.hidden = true; onJoin?.(); });
+    const auth = el.querySelector<HTMLButtonElement>('[data-act="account"]')!;
+    auth.onclick = () => { if (account.user) void signOut(); else openAuth('signin'); };
+    auth.focus();
     return;
   }
   const copy = {

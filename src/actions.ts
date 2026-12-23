@@ -637,10 +637,13 @@ export async function importBoard(file: File) {
     const data = JSON.parse(await file.text());
     if (data?.app !== 'brainboard' || !Array.isArray(data.items)) throw new Error('not a board');
     toast('Importing…');
+    // The server assigns fresh image IDs. Imported IDs belong to the source board.
+    const images = new Map<string, string>();
     for (const [id, url] of Object.entries(data.blobs ?? {})) {
       const b = await (await fetch(String(url))).blob();
-      await api.uploadImage(b, id);
+      images.set(id, await api.uploadImage(b));
     }
+    for (const item of data.items) if (item.type === 'image') item.blob = images.get(item.blob) ?? item.blob;
     const name = String(data.name ?? file.name.replace(/\.json$/i, '').replace(/^brainboard-/, 'Imported ')).slice(0, 80);
     const meta = await api.createBoard(name, data.items);
     location.hash = meta.id;

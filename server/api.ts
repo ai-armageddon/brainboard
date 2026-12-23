@@ -9,6 +9,9 @@ import { boardCard, previewInput, sendCard, sendInviteImage } from './meta.ts';
 import os from 'node:os';
 import { promises as fs } from 'node:fs';
 import { sendVideo } from './video.ts';
+import type { InviteAccess } from '../src/protocol.ts';
+import type { Item } from '../src/types.ts';
+import { canAttachImages, canReadImage, noteImageUpload } from './image-access.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   NotFoundError, boardExists, createBoard, findImage, listBoards, metaOf, putImage, readBoard, isValidId,
@@ -19,11 +22,11 @@ import {
 } from './auth.ts';
 import {
   createInvite, findInvite, friendBoards, listedBoards, setBoardPublic, getOwner, getSharing, revokeInvite, setOwner, setLinkPreview, sharedWith, tokenBoards, transferMemberships,
-  transferOwnership, updateInvite, type Invite, type InviteRole,
+  transferOwnership, updateInvite, canUseInvite, lookupInvite, resetInvitePin, unlockInvite, type Invite, type InviteRole,
 } from './sharing.ts';
 import {
   archiveBoard, boardHeadcount, flushBoard, keepBoard, listedBoard, liveBoard, liveBoardPresence, onlineByInvite,
-  refreshAccess, renameLiveBoard, scheduleDraftCleanup,
+  refreshAccess, refreshSessions, renameLiveBoard, scheduleDraftCleanup,
 } from './realtime.ts';
 import { changeArchive, listArchives } from './archives.ts';
 import { requireSiteAction, SiteControlError } from './site-controls.ts';
@@ -69,7 +72,9 @@ const readJson = async <T>(req: IncomingMessage) => JSON.parse((await readBody(r
 /** Owner-only link metadata. Leave out internal identities and the legacy name prefill. */
 function publicInvite(i: Invite) {
   const { token, role, label, from, email, created, seen } = i;
-  return { token, role, label, from, email, created, seen, joined: i.members?.length ?? 0, forAccount: !!i.userId };
+  const account = i.userId && getUser(i.userId);
+  return { token, role, label, from, email, created, seen, access: i.access ?? 'link',
+    joined: i.members?.length ?? 0, forAccount: !!i.userId, account: account ? { name: account.name, id: account.id } : null };
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -178,7 +183,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         if (friendStatus(me, other.id) !== 'friends') return send(res, 403, { error: 'Accept the friend request first.' }), true;
         const keys = [userKey(me)];
         if (p.anonId) keys.push(anonKey(p.anonId));
-        const boards = await friendBoards(userKey(other.id), keys, me);
+        const boards = await friendBoards(userKey(other.id), keys, me, p);
         const rows = await Promise.all(boards.map(async b => ({ ...b, live: await boardHeadcount(b.id) })));
         return send(res, 200, rows), true;
       }
@@ -198,7 +203,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     if ((parts[0] === 'shared' || parts[0] === 'board-search') && method === 'GET') {
       const keys = [p.user ? userKey(p.user.id) : null, p.anonId ? anonKey(p.anonId) : null].filter((k): k is string => !!k);
       if (!keys.length) return send(res, 200, []), true;
-      const invited = await sharedWith(keys, p.user?.id ?? null);
+      const invited = await sharedWith(keys, p.user?.id ?? null, p);
       if (parts[0] === 'board-search') {
         const hits = await searchBoards(p, invited, url.searchParams.get('q') ?? '', () => res.destroyed, url.searchParams.get('localBoard'));
         return send(res, 200, hits), true;
@@ -218,21 +223,21 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       return send(res, 200, out), true;
     }
 
-    // ---- images: anyone with a browser identity or an invite (guests read; editors upload)
+    // ---- images: an invite must authorize this board and the image on it
     if (parts[0] === 'images') {
       const id = parts[1];
       const token = inviteToken(req, url);
       if (!id && method === 'POST') {
-        const guestEditor = token ? (await tokenBoards(token)).some((g) => g.role === 'editor') : false;
-        if (!p.user && !p.anonId && !p.local && !guestEditor) return send(res, 403, { error: 'forbidden' }), true;
-        const want = url.searchParams.get('id');
+        const allowed = token ? (await tokenBoards(token, p)).some(g => g.role === 'editor') : ownerKeyOf(p) || p.local;
+        if (!allowed) return send(res, 403, { error: 'forbidden' }), true;
         const buf = await readBody(req);
-        const saved = await putImage(buf, req.headers['content-type'] ?? null, p.local && want && isValidId(want) ? want : undefined);
+        const saved = await putImage(buf, req.headers['content-type'] ?? null);
+        noteImageUpload(saved, p);
         void prepareImage(saved).catch(() => {}); // retried on first use
         return send(res, 201, { id: saved }), true;
       }
       if (id && method === 'GET') {
-        if (!p.user && !p.anonId && !p.local && !(token && (await tokenBoards(token)).length)) return send(res, 403, { error: 'forbidden' }), true;
+        if (!await canReadImage(id, p, url.searchParams.get('board'), token)) return send(res, 403, { error: 'forbidden' }), true;
         const f = await findImage(id);
         if (!f) return send(res, 404, { error: 'not found' }), true;
         const size = Number(url.searchParams.get('size'));
@@ -241,7 +246,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         const bytes = copy ?? await fs.readFile(f.file);
         res.writeHead(200, {
           'content-type': copy ? 'image/png' : f.mime,
-          'cache-control': scaled && !copy ? 'no-store' : 'private, max-age=31536000, immutable',
+          'cache-control': token || (scaled && !copy) ? 'private, no-store' : 'private, max-age=31536000, immutable',
         });
         res.end(bytes);
         return true;
@@ -257,8 +262,12 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         return send(res, 200, { role: 'owner', saved: !owner || owner.startsWith('user:') }), true;
       }
       const token = inviteToken(req, url);
-      const inv = token && isValidId(boardId) ? await findInvite(boardId, token) : null;
+      const inv = token && isValidId(boardId) ? await lookupInvite(boardId, token) : null;
       if (!inv) return send(res, 403, { error: 'invalid invite' }), true;
+      if (!canUseInvite(inv, p)) {
+        const required = inv.access === 'pin' ? 'pin' : p.user ? 'account' : 'signin';
+        return send(res, 403, { error: 'Access required.', required }), true;
+      }
       // Anyone can receive a forwarded link. Keep the owner's label and intended recipient private.
       const owner = await getOwner(boardId);
       const ownerName = owner?.startsWith('user:') ? getUser(owner.slice(5))?.name : undefined;
@@ -270,6 +279,22 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       }), true;
     }
 
+    if (parts[0] === 'boards' && parts[2] === 'unlock' && parts.length === 3 && method === 'POST') {
+      const id = parts[1], token = inviteToken(req, url);
+      const invite = token && isValidId(id) ? await lookupInvite(id, token) : null;
+      if (invite?.access !== 'pin') return send(res, 403, { error: 'This PIN link is no longer available.' }), true;
+      const body = await readJson<{ pin?: string }>(req).catch(() => null);
+      const pin = typeof body?.pin === 'string' ? body.pin : '';
+      const result = await unlockInvite(id, invite, p, pin, clientIp(req));
+      if (result === 'limited') {
+        return send(res, 429, { error: 'Too many attempts. Wait 10 minutes before trying again.' }), true;
+      }
+      if (result !== 'granted') {
+        return send(res, 403, { error: 'Incorrect PIN. Ask the board owner for the current six digits.' }), true;
+      }
+      return send(res, 200, { ok: true }), true;
+    }
+
     if (parts[0] === 'net' && method === 'GET') {
       return send(res, 200, { lan: network.lan, lanUrls: network.lan ? lanUrls(req) : [], hosted: HOSTED, publicUrl: PUBLIC_URL }), true;
     }
@@ -278,7 +303,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     if (parts[0] === 'boards' && parts[2] === 'export' && method === 'GET') {
       const id = parts[1];
       const token = inviteToken(req, url);
-      if (!isValidId(id) || !((await owns(p, id)) || (token && (await findInvite(id, token))))) return send(res, 403, { error: 'forbidden' }), true;
+      if (!isValidId(id) || !((await owns(p, id)) || (token && (await findInvite(id, token, p))))) return send(res, 403, { error: 'forbidden' }), true;
       const q = url.searchParams;
       const format = q.get('format') as ExportFormat;
       if (!Object.hasOwn(EXPORT_TYPES, format)) return send(res, 400, { error: 'unknown format' }), true;
@@ -331,7 +356,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
     if (parts[0] === 'boards' && parts[2] === 'screenshot' && method === 'POST') {
       const id = parts[1];
       const token = inviteToken(req, url);
-      if (!isValidId(id) || !((await owns(p, id)) || (token && (await findInvite(id, token))))) return send(res, 403, { error: 'forbidden' }), true;
+      if (!isValidId(id) || !((await owns(p, id)) || (token && (await findInvite(id, token, p))))) return send(res, 403, { error: 'forbidden' }), true;
       const owner = ownerKeyOf(p);
       if (!owner && !p.local) return send(res, 403, { error: 'forbidden' }), true;
       if (limited(`shot:${clientIp(req)}`, 90)) return send(res, 429, { error: 'Too many screenshots at once. Try again in a few minutes.' }), true;
@@ -381,7 +406,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         let board: { id: string; name: string } | null = null;
         if (boardId && isValidId(boardId)) {
           const token = inviteToken(req, url);
-          if ((await owns(p, boardId)) || (token && (await findInvite(boardId, token)))) {
+          if ((await owns(p, boardId)) || (token && (await findInvite(boardId, token, p)))) {
             const b = (await liveBoard(boardId)) ?? (await readBoard(boardId).catch(() => null));
             if (b) board = { id: b.id, name: b.name };
           }
@@ -479,7 +504,15 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         if (method === 'POST') {
           const key = ownerKeyOf(p);
           if (!key && !p.local) return send(res, 403, { error: 'forbidden' }), true;
-          const body = await readJson<{ name?: string; automatic?: boolean; items?: unknown[]; contributor?: { name?: string; color?: string } }>(req);
+          const body = await readJson<{ name?: string; automatic?: boolean; items?: Item[]; contributor?: { name?: string; color?: string } }>(req);
+          const blobs: string[] = [];
+          if (Array.isArray(body.items)) for (const item of body.items) {
+            if (item?.type === 'image') {
+              if (typeof item.blob !== 'string' || !isValidId(item.blob)) return send(res, 400, { error: 'Invalid image.' }), true;
+              blobs.push(item.blob);
+            }
+          }
+          if (blobs.length && !await canAttachImages(blobs, p)) return send(res, 403, { error: 'Image unavailable.' }), true;
           const color = body.contributor?.color;
           const actor = {
             name: p.user?.name || cleanName(body.contributor?.name) || 'Owner',
@@ -487,7 +520,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
           };
           const b = await createBoard(
             String(body.name ?? 'Untitled board').slice(0, 80),
-            Array.isArray(body.items) ? (body.items as never[]) : [], actor, body.automatic === true,
+            Array.isArray(body.items) ? body.items : [], actor, body.automatic === true,
           );
           if (key) await setOwner(b.id, key);
           if (b.automatic) scheduleDraftCleanup(b.id);
@@ -542,27 +575,67 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
         }
       } else if (parts[2] === 'invites') {
         const token = parts[3];
-        if (!token && method === 'POST') {
-          const body = await readJson<{ role?: InviteRole; label?: string; from?: string; email?: string; friendId?: string }>(req);
+        if (token === 'resolve' && method === 'POST') {
           await requireSiteAction('invites');
+          if (limited(`invite-lookup:${clientIp(req)}`, 30)) return send(res, 429, { error: 'Too many lookups. Try again later.' }), true;
+          const email = cleanEmail((await readJson<{ email?: string }>(req))?.email);
+          const account = validEmail(email) && userByEmail(email);
+          if (!account) return send(res, 404, { error: 'No matching account. Ask them for their Brainboard account ID.' }), true;
+          return send(res, 200, { id: account.id, name: account.name }), true;
+        }
+        if (!token && method === 'POST') {
+          const body = await readJson<{ role?: InviteRole; label?: string; from?: string; email?: string; friendId?: string; access?: InviteAccess; accountId?: string }>(req);
+          await requireSiteAction('invites');
+          if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { error: 'Invalid invitation.' }), true;
+          // Older clients omitted access for transferable links. A named account
+          // or friend always requires a login, even from an older client.
+          const access = body.access === undefined ? (body.accountId || body.friendId ? 'restricted' : 'link') : body.access;
+          if (access !== 'link' && access !== 'restricted' && access !== 'pin') return send(res, 400, { error: 'Choose a link access option.' }), true;
+          if (body.role !== undefined && body.role !== 'viewer' && body.role !== 'editor') {
+            return send(res, 400, { error: 'Choose Can view or Can edit.' }), true;
+          }
+          for (const key of ['accountId', 'friendId'] as const) {
+            const value = body[key];
+            if (value !== undefined && (typeof value !== 'string' || !isValidId(value) || access !== 'restricted')) {
+              return send(res, 400, { error: 'Choose an existing account for a restricted link.' }), true;
+            }
+          }
           const inviter = p.user?.name ?? String(body.from ?? '');
           const email = cleanEmail(body.email);
           if (email && !validEmail(email)) return send(res, 400, { error: 'That email doesn’t look right' }), true;
-          // Bind to the account that has this email right now. Emails aren't verified, so an account made later
-          // with the same address must not pick the board up; the link itself still works for whoever gets it.
+          if ((body.accountId && body.friendId) || (access === 'pin' && email)) {
+            return send(res, 400, { error: 'Choose one way to share.' }), true;
+          }
           if (body.friendId && (!p.user || friendStatus(p.user.id, body.friendId) !== 'friends')) {
             return send(res, 403, { error: 'Choose someone from your friends list.' }), true;
           }
-          const account = body.friendId ? getUser(body.friendId) : email ? userByEmail(email) : null;
+          // An email is only a lookup hint. A restricted link requires an existing account ID.
+          const recipient = body.friendId || body.accountId;
+          const account = recipient ? getUser(recipient) : access === 'link' && email ? userByEmail(email) : null;
+          if (access === 'restricted' && (!account || (email && account.email !== email))) {
+            return send(res, 400, { error: 'Choose an existing Brainboard account and check the account ID.' }), true;
+          }
+          if (access === 'pin' && limited(`pin-create:${clientIp(req)}`, 50)) return send(res, 429, { error: 'Too many PINs. Try again later.' }), true;
           const label = String(body.label ?? '').trim() || account?.name || email;
           await keepBoard(id);
-          const inv = await createInvite(id, body.role === 'editor' ? 'editor' : 'viewer', label, inviter, {
-            email: email || undefined, userId: account?.id,
+          const { inv, pin } = await createInvite(id, body.role === 'editor' ? 'editor' : 'viewer', label, inviter, {
+            access, email: email || undefined, userId: account?.id,
           });
-          return send(res, 201, { ...publicInvite(inv), account: account ? { name: account.name } : null }), true;
+          return send(res, 201, { ...publicInvite(inv), pin }), true;
         }
         if (token && method === 'PATCH') {
-          const body = await readJson<{ role?: InviteRole; label?: string }>(req);
+          const body = await readJson<{ role?: InviteRole; label?: string; resetPin?: boolean; access?: unknown }>(req);
+          if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { error: 'Invalid invitation.' }), true;
+          if (body.access !== undefined || 'accountId' in body || 'friendId' in body || 'email' in body) {
+            return send(res, 400, { error: 'Revoke the link and create a new one to change access.' }), true;
+          }
+          if (body.resetPin === true) {
+            if (limited(`pin-create:${clientIp(req)}`, 50)) return send(res, 429, { error: 'Too many PINs. Try again later.' }), true;
+            const reset = await resetInvitePin(id, token);
+            if (!reset) return send(res, 404, { error: 'This PIN link is no longer available.' }), true;
+            await refreshAccess(id);
+            return send(res, 200, { ...publicInvite(reset.inv), pin: reset.pin }), true;
+          }
           const inv = await updateInvite(id, token, body);
           await refreshAccess(id);
           return send(res, inv ? 200 : 404, inv ? publicInvite(inv) : { error: 'not found' }), true;
@@ -616,6 +689,7 @@ class AuthError extends Error {
 async function signIn(res: ServerResponse, p: Principal, user: User) {
   sessionCookie(res, await createSession(user.id));
   const claimed = p.anonId ? await transferOwnership(anonKey(p.anonId), userKey(user.id)) : 0;
+  if (p.anonId) await refreshSessions();
   if (p.anonId) await transferMemberships(anonKey(p.anonId), userKey(user.id));
   if (p.anonId) await transferMedia(anonKey(p.anonId), userKey(user.id));
   return { user: publicUser(user), claimed };
@@ -677,6 +751,7 @@ async function handleAuth(req: IncomingMessage, res: ServerResponse, parts: stri
       }
       case 'POST logout':
         await endSession(cookie(req, 'bb_session'));
+        await refreshSessions();
         clearSessionCookie(res);
         return send(res, 200, { ok: true });
       case 'PATCH me': {

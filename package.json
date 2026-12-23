@@ -1,6 +1,6 @@
 {
   "name": "brainboard",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "private": true,
   "description": "A minimal, near-infinite whiteboard for notes, images, sketches and flow charts, with real-time collaboration, vim keys and an MCP server for AI agents.",
   "repository": {
@@ -31,6 +31,8 @@
     "test:mcp-ui": "node --test tools/test-mcp-ui.mjs tools/test-connector-ui.mjs",
     "test:preview": "node --test tools/test-link-preview.mjs tools/test-board-preview.mjs tools/test-image-display.mjs tools/test-room-lifecycle.mjs",
     "test:public-boards": "node --test tools/test-public-boards.mjs",
+    "test:invites": "node --test tools/test-invite-access.mjs tools/test-invite-images.mjs",
+    "test:invites-ui": "node --test tools/test-invite-access-ui.mjs tools/test-account-status.mjs",
     "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
     "start": "vite build && node server/main.ts",
     "share": "vite build && node server/main.ts --share",

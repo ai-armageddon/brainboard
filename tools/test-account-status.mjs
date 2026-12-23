@@ -85,6 +85,12 @@ test('the board and Connect AI distinguish a guest profile from a signed-in acco
   await page.getByRole('button', { name: 'Boards and menu' }).click();
   assert.equal(await page.locator('#menu-account').textContent(), 'Signed in as ' + user.name);
   await page.locator('#menu [data-action=account]').filter({ hasText: 'Sign out' }).click();
+  // This is now a saved account board. Preserve its URL behind the sign-in
+  // prompt until the visitor explicitly chooses a blank board.
+  const notice = page.locator('#overlay .private-board');
+  await notice.getByText('Not signed in', { exact: true }).waitFor();
+  await notice.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
+  await notice.getByRole('button', { name: 'Start a new board instead' }).click();
   await status.filter({ hasText: 'Not signed in' }).waitFor();
   await signIn.waitFor();
   await setup.evaluate(() => window.dispatchEvent(new Event('focus')));

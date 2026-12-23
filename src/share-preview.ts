@@ -52,7 +52,7 @@ export function createSharePreview(boardId: string, initial: LinkPreview = DEFAU
           <label>Theme<select name="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
           <label>Byline<select name="author"><option value="name">Name and initials</option><option value="photo">Name and profile picture</option><option value="none">Hidden</option></select></label>
         </div>
-        <p class="preview-hint">This preview applies to all links for this board. Anyone with a link can see it, and chat apps may keep a copy.</p>
+        <p class="preview-hint">Only open links and public boards show this preview. Restricted and PIN links keep board details private. Chat apps may keep a copy.</p>
         <div class="preview-actions">
           <button class="primary" type="submit">Save preview</button>
           <button class="link-btn" type="button" data-reset>Reset to defaults</button>

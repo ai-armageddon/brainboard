@@ -108,7 +108,7 @@ export async function updateUser(id: string, fn: (u: User) => void | Promise<voi
 
 const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 
-async function hashPassword(pw: string) {
+export async function hashPassword(pw: string) {
   const salt = crypto.randomBytes(16);
   const key = await scrypt(pw, salt, 32, SCRYPT);
   return `scrypt$${salt.toString('base64url')}$${key.toString('base64url')}`;
@@ -117,11 +117,15 @@ async function hashPassword(pw: string) {
 const DUMMY = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 /** Constant-ish time: hashes even when there is no such user. */
-export async function checkPassword(user: User | null, pw: string): Promise<boolean> {
-  const [, s, k] = (user?.passwordHash ?? DUMMY).split('$');
+export async function verifyHash(digest: string | undefined, pw: string): Promise<boolean> {
+  const [, s, k] = (digest ?? DUMMY).split('$');
   const key = await scrypt(pw, Buffer.from(s, 'base64url'), 32, SCRYPT);
   const want = Buffer.from(k, 'base64url');
-  return !!user?.passwordHash && want.length === key.length && crypto.timingSafeEqual(want, key);
+  return !!digest && want.length === key.length && crypto.timingSafeEqual(want, key);
+}
+
+export function checkPassword(user: User | null, pw: string): Promise<boolean> {
+  return verifyHash(user?.passwordHash, pw);
 }
 
 // ---------------------------------------------------------------- sessions
@@ -146,6 +150,15 @@ export function sessionUser(token: string | null): User | null {
     return null;
   }
   return users.get(s.userId) ?? null;
+}
+
+/** A live socket can recheck its login without retaining the cookie or hashing every message. */
+export function watchSession(token: string | null): () => boolean {
+  const key = token && sha(token);
+  const session = key && sessions.get(key);
+  if (!key || !session) return () => false;
+  const expires = Date.parse(session.expires);
+  return () => Date.now() < expires && sessions.get(key) === session;
 }
 
 export async function endSession(token: string | null) {

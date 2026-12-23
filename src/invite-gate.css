@@ -1,0 +1,12 @@
+#overlay .invite-gate { min-width: 0; }
+#overlay .invite-gate h2 { text-wrap: balance; }
+#overlay .invite-gate .muted { color: var(--fg-2); }
+#overlay #invite-pin {
+  min-width: 0; height: 50px; padding-inline: 0;
+  text-align: center; font: 550 22px/1 var(--mono);
+  letter-spacing: .4em; text-indent: .4em;
+}
+#overlay #invite-pin[aria-invalid="true"] { border-color: var(--danger); }
+#overlay #gate-error { color: var(--danger); overflow-wrap: anywhere; font-size: 13px; }
+#overlay .invite-gate button:disabled { opacity: .65; cursor: progress; }
+#overlay .invite-gate .link { font-weight: 500; }

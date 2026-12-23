@@ -126,7 +126,13 @@ Passwords are hashed with scrypt, and sessions are random tokens stored only as 
 
 ## Collaborate in real time
 
-Click **Share**, choose **Can edit** or **Can view**, and select **Create link**. Anyone who receives that link can join with its permission, including someone it’s forwarded to. The board address alone doesn’t grant access. The optional label and email are private to the owner. Entering an email also puts the board in **Shared with you** for an existing matching account.
+Open **Share** to choose who can open an invitation. Choose **Can view** (the default) or **Can edit** separately. The board address alone doesn’t grant access.
+
+- **Invited account only** is the default. Choose a friend or enter an existing Brainboard account ID. An email looks up an account for confirmation. Brainboard doesn’t verify email ownership or send an email, so check the account ID with the recipient before confirming. They can find their ID in **Friends**. The board appears in **Shared with you** for that account. Anyone receiving a forwarded link must still sign in to the invited account.
+- **Link + PIN** creates a six-digit PIN. Copy the link and PIN separately and send them to the recipient. Brainboard shows the PIN once. Anyone with both can join. An unlock lasts up to 12 hours in the same browser and account, and ends on server restart. **New PIN** disconnects visitors using that link and keeps its address the same.
+- **Anyone with the link** lets people join without signing in or entering a PIN. This includes anyone who receives a forwarded link.
+
+Each link has its own permission. Creating a restricted link leaves other links and public sharing unchanged. Existing invitations from earlier versions still work as open links, including ones addressed to an email. Revoke any you no longer want under **People and links**.
 
 Guests choose their own **screen name** without signing in. Brainboard suggests your account name or a name you previously chose in this browser. You can change it before joining. A screen name alone doesn’t verify someone’s identity.
 
@@ -297,7 +303,7 @@ The changelog page also lists every change, from `changelog/history.json`. Only 
 
 ### Link previews
 
-The homepage uses the blank board illustration above. **Share → Link preview** lets board owners preview and save a title, description, theme, illustration and byline for all of a board’s invite and public links. Leave the title blank to follow the board name. The default byline uses the owner’s display name and initials. Owners can show their photo or hide the byline. Preview cards omit board contents, recipients and live participants.
+The homepage uses the blank board illustration above. **Share → Link preview** lets board owners preview and save a title, description, theme, illustration and byline for open and public links. Restricted and PIN links use the generic site preview. Leave the title blank to follow the board name. The default byline uses the owner’s display name and initials. Owners can show their photo or hide the byline. Preview cards omit board contents, recipients and live participants.
 
 Copy a link from Share. Plain addresses with a board ID after `#` produce the generic card because browsers omit the fragment from HTTP requests. Brainboard renders Open Graph and X metadata for active links before sending the HTML. Image URLs grant access only to the PNG. Revoking a link stops Brainboard serving its preview. Other services may retain earlier copies. Set `BRAINBOARD_PUBLIC_URL` to the public origin of a hosted instance.
 

@@ -5,6 +5,7 @@ import { paintLogos } from './brand';
 import { initVim } from './vim';
 import { setInviter } from './friends';
 import { initAccount, openAuth } from './account';
+import { resolveInvite } from './invite-gate';
 import { initVoice } from './voice';
 import { startFirstTour, tourSeen } from './tour';
 import { S, loadPrefs, requestRender } from './state';
@@ -33,10 +34,14 @@ async function migrateFromBrowser(): Promise<boolean> {
     if (await kvGet('migrated')) return false;
     const old = await kvGet<{ items: Item[] }>('board');
     if (!old?.items?.length) return false;
+    const images = new Map<string, string>();
     for (const it of old.items) {
       if (it.type !== 'image') continue;
-      const b = await blobGet(it.blob);
-      if (b) await api.uploadImage(b, it.blob);
+      if (!images.has(it.blob)) {
+        const b = await blobGet(it.blob);
+        if (b) images.set(it.blob, await api.uploadImage(b));
+      }
+      it.blob = images.get(it.blob) ?? it.blob;
     }
     await api.createBoard('My board', old.items);
     await kvSet('migrated', true);
@@ -54,6 +59,9 @@ async function main() {
   initCollab();
   initInk();
   initHome();
+  // Search consumes element and view targets on startup. Keep them across
+  // redirects that finish signing in or attach an existing invitation.
+  const arrival = new URL(location.href);
   initSearch();
   initViews();
   initBoardAreas();
@@ -102,11 +110,18 @@ async function main() {
   const invite = params.get('invite');
   const hashId = location.hash.slice(1);
 
+  // Recheck access if the visitor switches accounts while the join form or private-board notice is open.
+  events.addEventListener('account', () => {
+    if (!document.querySelector('#overlay:not([hidden]) :is(.join, .private-board)')) return;
+    if (arrival.hash === location.hash) history.replaceState(null, '', arrival);
+    location.reload();
+  });
+
   if (invite) {
     session.invite = invite;
     let details;
     try {
-      details = await api.me(hashId);
+      details = await resolveInvite(hashId);
     } catch {
       showOverlay('invalid');
       return;
@@ -135,7 +150,7 @@ async function main() {
   // A link to one of your boards opens it. With no link you start blank: your boards are in the menu,
   // and a visit alone never shows (or creates) a board.
   if (boards.some((b) => b.id === hashId)) openBoard(hashId);
-  else if (hashId) await openSomeoneElses(hashId);
+  else if (hashId) await openSomeoneElses(hashId, arrival);
   else {
     openDraft();
     void loadBoards(boards);
@@ -159,7 +174,7 @@ async function main() {
  * The link names a board that isn't yours. A board's address alone lets nobody in, so say so: quietly
  * showing a blank board instead leaves the visitor thinking they joined, on a board of their own.
  */
-async function openSomeoneElses(id: string) {
+async function openSomeoneElses(id: string, url = new URL(location.href)) {
   // A temporary empty room drops out of the list before its reconnect window expires.
   if ((await api.me(id).catch(() => null))?.role === 'owner') {
     openBoard(id);
@@ -168,13 +183,15 @@ async function openSomeoneElses(id: string) {
   // Been invited to it before? Go back in through that invite.
   const invited = (await api.shared().catch(() => [])).find((b) => b.id === id);
   if (invited) {
-    location.replace(`/?invite=${encodeURIComponent(invited.token)}#${id}`);
+    url.searchParams.set('invite', invited.token);
+    url.hash = id;
+    location.replace(url.href);
     return;
   }
   const archived = (await api.archives().catch(() => [])).some(b => b.id === id);
-  openDraft();
-  if (archived) openHome('archives');
-  else showOverlay('private');
+  if (archived) { openDraft(); openHome('archives'); }
+  // Keep the requested URL until the visitor signs in or chooses to start a new board.
+  else showOverlay('private', openDraft);
 }
 
 void main();

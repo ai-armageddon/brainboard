@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import { cleanName, getUser } from './accounts.ts';
 import { imageSize, isValidId, readBoard } from './store.ts';
-import { findInvite, getSharing, tokenBoards, type Invite, type Sharing } from './sharing.ts';
+import { canUseInvite, findInvite, getSharing, tokenBoards, type Invite, type Sharing } from './sharing.ts';
 import { DEFAULT_PREVIEW, type LinkPreview } from '../src/link-preview.ts';
 import { JPEG_PREFIX } from '../src/profile-picture.ts';
 import { acceptsPicture } from './profile-picture.ts';
@@ -83,7 +83,7 @@ export async function sendInviteImage(res: ServerResponse, id: string, file: str
   if (match && isValidId(id)) {
     const sharing = await getSharing(id);
     const invites = sharing.publicInvite ? [sharing.publicInvite, ...sharing.invites] : sharing.invites;
-    const invite = invites.find(i => imageKey(id, i.token) === match[1]);
+    const invite = invites.find(i => canUseInvite(i) && imageKey(id, i.token) === match[1]);
     const board = invite && await readBoard(id);
     if (board) {
       const card = boardCard(board.name, sharing, invite);
@@ -103,7 +103,10 @@ export async function shareMeta(html: string, requestUrl: string, origin: string
   if (origin !== PROD_URL) {
     html = html.replace(/<head>[\s\S]*?<\/head>/, head => head.replaceAll(PROD_URL + '/', () => esc(origin) + '/'));
   }
-  if (!token || token.length > 200) return html;
+  if (!token) return html;
+  html = setMeta(setMeta(html, 'referrer', 'no-referrer'), 'robots', 'noindex, nofollow');
+  if (token.length > 200) return html;
+  // A preview bot has neither a signed-in account nor a PIN grant.
   const [hit] = await tokenBoards(token);
   if (!hit) return html;
   const id = hit.boardId;
@@ -121,7 +124,7 @@ export async function shareMeta(html: string, requestUrl: string, origin: string
   for (const [key, value] of [
     ['description', desc], ['og:title', title], ['og:description', desc], ['og:url', link],
     ['twitter:title', title], ['twitter:description', desc], ['og:image', image], ['twitter:image', image],
-    ['og:image:alt', alt], ['twitter:image:alt', alt], ['referrer', 'no-referrer'], ['robots', 'noindex, nofollow'],
+    ['og:image:alt', alt], ['twitter:image:alt', alt],
   ]) out = setMeta(out, key, value);
   // Keep the homepage's public software listing off private invitations.
   return out.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')

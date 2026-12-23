@@ -5,7 +5,7 @@ import type { Item } from './types';
 import type { LinkPreview } from './link-preview';
 import type { AgentAccess, AgentKey, AgentRole } from './agent-types';
 import type {
-  ItemCredit, FriendBoard, FriendProfile, BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal, TabSignal,
+  InviteAccess, ItemCredit, FriendBoard, FriendProfile, BoardSearchHit, BoardSettings, BoardView, BrowserAction, BrowserEvent, BrowserState, ClientMsg, Ink, LivePerson, Op, PeerInfo, Presence, Role, RtcSignal, TabSignal,
   ServerMsg,
 } from './protocol';
 import { validPicture } from './profile-picture';
@@ -14,7 +14,7 @@ import { applyOps, diffItems } from './ops';
 
 // ---------------------------------------------------------------- identity & session
 
-export type { LivePerson };
+export type { LivePerson, InviteAccess };
 export interface BoardMeta { id: string; name: string; rev: number; updated: string; itemCount: number; sharedWith?: string[]; live?: number; inCall?: number; people?: LivePerson[] }
 export interface ArchivedBoard extends BoardMeta { archivedAt: string; expiresAt: string }
 export interface PublicBoard { id: string; name: string; token: string; mine: boolean; live: number }
@@ -137,13 +137,26 @@ const emit = (type: string, detail?: unknown) => events.dispatchEvent(new Custom
 
 // ---------------------------------------------------------------- REST
 
+export class InviteGateError extends Error {
+  constructor(readonly required: 'pin' | 'signin' | 'account') {
+    super('This invite requires access.');
+  }
+}
+
 async function j<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     method, signal,
     headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(session.invite ? { 'x-invite': session.invite } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const failure = await res.json().catch(() => null);
+    const required = failure?.required;
+    if (res.status === 403 && (required === 'pin' || required === 'signin' || required === 'account')) {
+      throw new InviteGateError(required);
+    }
+    throw new Error(failure?.error ?? `HTTP ${res.status}`);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -186,8 +199,13 @@ export const api = {
     if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Couldn’t render the link preview.');
     return res.blob();
   },
-  createInvite: (id: string, role: 'editor' | 'viewer', label = '', email = '', friendId?: string) =>
-    j<Invite & { account?: { name: string } | null }>('POST', `/api/boards/${id}/invites`, { role, label, email, friendId, from: session.profile.name }),
+  createInvite: (id: string, invite: Pick<Invite, 'role' | 'access' | 'label' | 'email'> & { friendId?: string; accountId?: string }) =>
+    j<Invite & { pin?: string }>('POST', `/api/boards/${id}/invites`, { ...invite, from: session.profile.name }),
+  resolveInviteAccount: (id: string, email: string) =>
+    j<{ name: string; id: string }>('POST', `/api/boards/${id}/invites/resolve`, { email }),
+  resetInvitePin: (id: string, token: string) =>
+    j<{ pin: string }>('PATCH', `/api/boards/${id}/invites/${token}`, { resetPin: true }),
+  unlockInvite: (id: string, pin: string) => j<void>('POST', `/api/boards/${id}/unlock`, { pin }),
   friends: () => j<FriendProfile[]>('GET', '/api/friends'),
   findFriends: (q: string) => j<FriendProfile[]>('GET', `/api/friends/search?q=${encodeURIComponent(q)}`),
   friend: (id: string, method = 'GET') => j<FriendProfile>(method, `/api/friends/${encodeURIComponent(id)}`),
@@ -202,10 +220,10 @@ export const api = {
   session: () => j<{ user: Account | null; local: boolean; hosted: boolean; publicUrl: string | null; passkeys: boolean; ice: RTCIceServer[]; browser?: boolean; browserRelay?: boolean; browserSearch?: string }>('GET', '/api/session'),
   auth: <T = { user: Account; claimed: number }>(path: string, body?: unknown, method = 'POST') => j<T>(method, `/api/auth/${path}`, body ?? {}),
   /** Upload an image; `onProgress` hears the share sent so far (0–1). XHR, because fetch can't report upload progress. */
-  uploadImage(blob: Blob, id?: string, onProgress?: (fraction: number) => void): Promise<string> {
+  uploadImage(blob: Blob, onProgress?: (fraction: number) => void): Promise<string> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', `/api/images${id ? `?id=${encodeURIComponent(id)}` : ''}`);
+      xhr.open('POST', '/api/images');
       xhr.setRequestHeader('content-type', blob.type || 'application/octet-stream');
       if (session.invite) xhr.setRequestHeader('x-invite', session.invite);
       if (onProgress) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
@@ -220,6 +238,8 @@ export const api = {
 };
 export interface Invite {
   token: string;
+  access: InviteAccess;
+  account?: { name: string; id: string } | null;
   role: 'editor' | 'viewer';
   label: string;
   created: string;
@@ -238,7 +258,7 @@ export interface Invite {
 const localImages = new Map<string, { blob: Blob; url: string; uploaded?: string }>();
 
 export async function addBoardImage(blob: Blob, progress?: (fraction: number) => void): Promise<string> {
-  if (!session.scratch) return api.uploadImage(blob, undefined, progress);
+  if (!session.scratch) return api.uploadImage(blob, progress);
   const id = 'scratch:' + crypto.getRandomValues(new Uint32Array(4)).join('-');
   localImages.set(id, { blob, url: URL.createObjectURL(blob) });
   return id;
@@ -250,6 +270,7 @@ export function imageUrl(id: string, size?: 256 | 1024) {
   const image = localImages.get(id);
   if (image) return image.url;
   const q = new URLSearchParams();
+  if (session.boardId) q.set('board', session.boardId);
   if (session.invite) q.set('invite', session.invite);
   if (size) q.set('size', String(size));
   return `/api/images/${encodeURIComponent(id)}${q.size ? '?' + q : ''}`;
@@ -367,8 +388,23 @@ function sendMsg(m: ClientMsg) {
 let retry = 0;
 let retryTimer = 0;
 
+// Rejoin with the browser's current identity, including after a login in another tab.
+let connectedAccount: string | undefined;
+events.addEventListener('account', () => {
+  if (ws && account.user?.id !== connectedAccount) ws.close(4001, 'account-changed');
+});
+
+function requestAccessAgain() {
+  if (pending.size || pendingOrder || diffItems(known, knownOrder, S.items, itemKey).length) {
+    emit('fatal', 'Access changed. Some edits may not have synced.');
+    return;
+  }
+  location.reload();
+}
+
 function connect() {
   if (!session.boardId) return;
+  connectedAccount = account.user?.id;
   const q = new URLSearchParams({ board: session.boardId, name: session.profile.name || defaultName(), color: session.profile.color });
   if (session.invite) q.set('invite', session.invite);
   const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${q}`);
@@ -392,9 +428,21 @@ function connect() {
     emit('peers');
     requestRender();
     if (ev.code === 4410) return boardArchived();
+    if (ev.code === 4403 && ev.reason === 'access-required') return requestAccessAgain();
     if (ev.code === 4403 || ev.code === 4404) {
       emit('fatal', ev.code === 4404 ? 'This board doesn’t exist any more.' : (ev.reason === 'revoked' ? 'Your invite was revoked.' : 'You were removed from this board.'));
       return;
+    }
+    // Browsers hide the HTTP status of a rejected upgrade. A restart or PIN
+    // rotation while disconnected can require fresh authorization before retrying.
+    if (ev.code === 1006 && session.invite && session.boardId) {
+      const board = session.boardId;
+      void api.me(board).catch(error => {
+        if (error instanceof InviteGateError && session.boardId === board && !ws) {
+          clearTimeout(retryTimer);
+          requestAccessAgain();
+        }
+      });
     }
     retryTimer = window.setTimeout(connect, Math.min(10_000, 500 * 2 ** retry++));
   };

@@ -12,6 +12,7 @@ import {
 import { accountStatus, addPasskey, ensureScreenName, openAuth, signOut } from './account';
 import { ensureBoard } from './boards';
 import { createSharePreview } from './share-preview';
+import { accessOptions, createInviteForm, showInvitePin } from './invite-access';
 import { canModerate, decorateVoice, mute } from './voice';
 import { directorRunning, getFollowMode, observe, setFollowMode, startDirector, stopDirector, type FollowMode } from './director';
 import { animateCam, setTool, stopEditing } from './actions';
@@ -314,6 +315,7 @@ let linkBase = '';
 let preview: ReturnType<typeof createSharePreview> | undefined;
 
 function closeShare() {
+  $('share').querySelector<HTMLDialogElement>('[data-pin-result]')?.close();
   $('share').hidden = true;
   preview?.dispose();
   preview = undefined;
@@ -327,6 +329,7 @@ async function openShare() {
   if (!(await ensureScreenName('share')) || boardId !== session.boardId || !isOwner()) return;
   const sheet = $('share');
   sheet.hidden = false;
+  sheet.querySelector('.share-sheet')!.scrollTop = 0;
   const body = sheet.querySelector<HTMLElement>('.share-body')!;
   body.innerHTML = '<p class="muted">Loading…</p>';
   $('share-title').textContent = `Share “${session.boardName}”`;
@@ -355,18 +358,8 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
     ${reachNote}
     <section>
       <h3>Invite people</h3>
-      <form class="invite-form">
-        <select name="role" aria-label="Permission"><option value="editor">Can edit</option><option value="viewer">Can view</option></select>
-        <input name="label" maxlength="40" placeholder="Link label (optional)" aria-label="Private link label" />
-        <input name="email" type="email" maxlength="200" placeholder="Their email (optional)" aria-label="Their email" />
-        <button class="primary" type="submit">${icon('link', 16)} Create link</button>
-      </form>
-      <p class="small muted">Anyone who receives this link can use it. Only you see the label and email.</p>
-      <form class="invite-form friend-invite" hidden>
-        <select name="friend" aria-label="Choose a friend" required></select>
-        <select name="role" aria-label="Friend permission"><option value="viewer">Can view</option><option value="editor">Can edit</option></select>
-        <button class="primary">Share with friend</button>
-      </form>
+      <div data-invite-form></div>
+      <p class="small note" data-other-links hidden></p>
       <label class="field base" ${net.hosted ? 'hidden' : ''}><span>Link address</span>
         <input name="base" list="base-options" value="${esc(linkBase)}" spellcheck="false" />
         <datalist id="base-options">${[...net.lanUrls, location.origin].map((u) => `<option value="${esc(u)}">`).join('')}</datalist>
@@ -433,44 +426,12 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
     listing.onchange = () => update(true, listing.checked);
   }
   body.querySelector('[data-public-copy]')?.addEventListener('click', () => void copy(`${linkBase.replace(/\/+$/, '')}/?invite=${encodeURIComponent(publicToken!)}#${boardId}`));
-  const form = body.querySelector<HTMLFormElement>('.friend-invite')!;
-  if (account.user) void api.friends().then(people => {
-    const friends = people.filter(p => p.status === 'friends');
-    const select = form.elements.namedItem('friend') as HTMLSelectElement;
-    select.add(new Option('Choose a friend', ''));
-    for (const friend of friends) select.add(new Option(friend.name, friend.id));
-    form.hidden = !friends.length;
-  }).catch(err => toast(err.message));
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const data = new FormData(form);
-    const submit = form.querySelector('button')!;
-    submit.disabled = true;
-    try {
-      const inv = await api.createInvite(boardId, data.get('role') === 'editor' ? 'editor' : 'viewer', '', '', String(data.get('friend')));
-      toast(`Shared with ${inv.account?.name ?? 'your friend'}`);
-      await reload();
-    } catch (err) { toast((err as Error).message); }
-    finally { submit.disabled = false; }
-  });
-  renderMembers(invites);
-
-  body.querySelector<HTMLFormElement>('.invite-form')!.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target as HTMLFormElement);
-    const email = String(fd.get('email') ?? '').trim();
-    let inv;
-    try {
-      inv = await api.createInvite(session.boardId!, fd.get('role') === 'viewer' ? 'viewer' : 'editor', String(fd.get('label') ?? ''), email);
-    } catch (err) {
-      toast((err as Error).message);
-      return;
-    }
-    await copy(inviteUrl(inv));
-    if (inv.account) toast(`Link copied. It’s also in ${inv.account.name}’s boards now`);
-    else if (email) toast('Link copied. No account uses that email yet, so send them the link');
-    await reload();
-  });
+  body.querySelector('[data-invite-form]')!.replaceWith(createInviteForm(boardId, invite => {
+    if (invite.pin) showInvitePin($('share'), inviteUrl(invite), invite.pin);
+    else void copy(inviteUrl(invite), invite.access === 'restricted' ? 'Link copied. The board is in their Shared with you list.' : 'Link copied');
+    void refreshMembers();
+  }));
+  renderMembers(invites, publicToken);
   body.querySelector<HTMLInputElement>('input[name="base"]')!.addEventListener('change', (e) => {
     const v = (e.target as HTMLInputElement).value.trim();
     try { new URL(v); } catch { toast('That isn’t a valid address'); return; }
@@ -511,17 +472,29 @@ const roleSelect = (role: 'editor' | 'viewer') =>
 /** Permissions belong to the link. List actual visitors underneath, including those who have left. */
 function inviteRow(inv: Invite) {
   const online = inv.online ?? [], recent = inv.recent ?? [];
-  const label = ['Can edit', 'Can view', 'Invite link'].includes(inv.label) ? 'Invite link' : `Link “${inv.label}”`;
+  const access = accessOptions[inv.access ?? 'link'];
+  const label = ['Can edit', 'Can view', 'Invite link'].includes(inv.label) ? access.title : inv.label;
+  const recipient = inv.access === 'restricted' && inv.account ? `${inv.account.name} · ${inv.account.id}` : '';
   const status = online.length ? `${online.length} here now`
     : inv.seen ? `Last used ${ago(inv.seen.at)}` : 'No one has joined';
   return `<div class="invite-group" role="group" aria-label="${esc(label)}">
     <div class="member invite-link" data-token="${esc(inv.token)}">
-      <span class="invite-icon">${icon('link', 17)}</span>
-      <div class="member-main"><b title="${esc(label)}">${esc(label)}</b><span class="muted sub">${status}</span></div>
+      <span class="invite-icon">${icon(access.icon, 17)}</span>
+      <div class="member-main">
+        <b title="${esc(label)}">${esc(label)}</b>
+        ${label !== access.title ? `<span class="invite-mode">${access.title}</span>` : ''}
+        ${recipient ? `<span class="invite-recipient-name">${esc(recipient)}</span>` : ''}
+        <span class="muted sub">${status}</span>
+      </div>
       ${roleSelect(inv.role)}
       <button class="cbtn" data-act="copy" data-tip="Copy invite link" aria-label="Copy invite link">${icon('copy', 17)}</button>
+      ${inv.access === 'pin' ? '<button class="link-btn" data-act="reset-pin">New PIN</button>' : ''}
       <button class="link-btn danger" data-act="remove">Revoke link</button>
     </div>
+    ${inv.access === 'pin' ? `<div class="pin-confirm" hidden>
+      <p class="small">A new PIN disconnects current visitors using this link. They’ll need the new PIN to rejoin.</p>
+      <button class="link-btn" data-cancel>Cancel</button><button class="link-btn" data-confirm>Confirm new PIN</button>
+    </div>` : ''}
     ${online.map(p => `<div class="visitor">
       <span class="avatar" style="--c:${p.color}">${avatarFace(p.name, p.picture)}</span>
       <span class="visitor-name">${esc(p.name)}</span><i class="live-dot"></i><span class="muted">Here now</span>
@@ -533,9 +506,16 @@ function inviteRow(inv: Invite) {
   </div>`;
 }
 
-function renderMembers(invites: Invite[]) {
+function renderMembers(invites: Invite[], publicToken: string | null) {
   const box = $('share').querySelector<HTMLElement>('.members');
   if (!box) return;
+  const warning = $('share').querySelector<HTMLElement>('[data-other-links]')!;
+  warning.hidden = !publicToken && !invites.length;
+  warning.textContent = publicToken
+    ? 'The public link still allows anyone to view this board. Change public access below.'
+    : invites.some(i => !i.access || i.access === 'link')
+      ? 'Anyone with an existing open link can still join. Revoke it under People and links to remove that access.'
+      : 'Each link has its own access settings. Manage existing links under People and links.';
   const onLink = new Set(invites.flatMap(i => (i.online ?? []).flatMap(o => [o.id, ...(o.otherIds ?? [])])));
   // Other owner sessions and people viewing the public link.
   const elsewhere = [...session.peers.values()].filter((p) => !onLink.has(p.id));
@@ -561,10 +541,39 @@ function renderMembers(invites: Invite[]) {
     const token = row.dataset.token!;
     const inv = invites.find((i) => i.token === token)!;
     row.querySelector('[data-act="copy"]')!.addEventListener('click', () => void copy(inviteUrl(inv)));
-    row.querySelector<HTMLSelectElement>('[data-act="role"]')!.addEventListener('change', async (e) => {
-      await api.updateInvite(session.boardId!, token, { role: (e.target as HTMLSelectElement).value as 'editor' | 'viewer' });
-      toast(`Everyone with this link ${(e.target as HTMLSelectElement).value === 'editor' ? 'can now edit' : 'can now only view'}`);
-    });
+    const role = row.querySelector<HTMLSelectElement>('[data-act="role"]')!;
+    role.onchange = async () => {
+      role.disabled = true;
+      try {
+        const updated = await api.updateInvite(session.boardId!, token, { role: role.value === 'editor' ? 'editor' : 'viewer' });
+        inv.role = updated.role;
+        toast(inv.role === 'editor' ? 'This link now allows editing' : 'This link is now view only');
+      } catch (err) {
+        role.value = inv.role;
+        toast((err as Error).message);
+      } finally { role.disabled = false; }
+    };
+    const reset = row.querySelector<HTMLButtonElement>('[data-act="reset-pin"]');
+    if (reset) {
+      const confirm = row.parentElement!.querySelector<HTMLElement>('.pin-confirm')!;
+      const cancel = confirm.querySelector<HTMLButtonElement>('[data-cancel]')!;
+      const apply = confirm.querySelector<HTMLButtonElement>('[data-confirm]')!;
+      reset.onclick = () => { confirm.hidden = false; cancel.focus(); };
+      cancel.onclick = () => { confirm.hidden = true; reset.focus(); };
+      apply.onclick = async () => {
+        const id = session.boardId!;
+        apply.disabled = cancel.disabled = true;
+        try {
+          const { pin } = await api.resetInvitePin(id, token);
+          if ($('share').hidden || session.boardId !== id || !isOwner()) return;
+          confirm.hidden = true;
+          showInvitePin($('share'), inviteUrl(inv), pin, true);
+          void refreshMembers();
+        } catch (err) {
+          toast((err as Error).message);
+        } finally { apply.disabled = cancel.disabled = false; }
+      };
+    }
     const remove = row.querySelector<HTMLButtonElement>('[data-act="remove"]')!;
     let armed = 0;
     remove.addEventListener('click', async () => {
@@ -575,9 +584,18 @@ function renderMembers(invites: Invite[]) {
         return;
       }
       clearTimeout(armed);
-      await api.revokeInvite(session.boardId!, token);
-      toast('Invite link revoked for everyone');
-      void refreshMembers();
+      remove.disabled = true;
+      try {
+        await api.revokeInvite(session.boardId!, token);
+        toast('Invite link revoked for everyone');
+        void refreshMembers();
+      } catch (err) {
+        armed = 0;
+        remove.textContent = 'Revoke link';
+        remove.classList.remove('armed');
+        remove.disabled = false;
+        toast((err as Error).message);
+      }
     });
   });
 }
@@ -588,15 +606,16 @@ async function refreshMembers() {
   clearTimeout(membersTimer);
   if ($('share').hidden || !session.boardId || !isOwner()) return;
   try {
-    const { invites } = await api.sharing(session.boardId);
-    renderMembers(invites);
+    const id = session.boardId;
+    const { invites, publicToken } = await api.sharing(id);
+    if (id === session.boardId && isOwner() && !$('share').hidden) renderMembers(invites, publicToken);
   } catch { /* keep what we have */ }
 }
 
-async function copy(text: string) {
+async function copy(text: string, success = 'Link copied') {
   try {
     await navigator.clipboard.writeText(text);
-    toast('Link copied');
+    toast(success);
   } catch {
     toast(text);
   }
@@ -672,6 +691,9 @@ export function initCollab() {
   });
   events.addEventListener('board-leaving', () => showPending(0));
   events.addEventListener('board-leaving', closeShare);
+  // Let form controls and PIN copies work without triggering canvas shortcuts.
+  $('share').addEventListener('keydown', e => { if (e.key !== 'Escape') e.stopPropagation(); });
+  for (const type of ['copy', 'cut', 'paste']) $('share').addEventListener(type, e => e.stopPropagation());
   $('share').addEventListener('click', (e) => {
     if (e.target === $('share') || (e.target as Element).closest('.close')) closeShare();
   });
