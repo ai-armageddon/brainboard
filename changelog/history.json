@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.6.6",
+    "date": "2026-12-22",
+    "changes": {
+      "Canvas": [
+        "New arrows start red and have larger tips. Choose a size, turn on glow or change direction from the selection bar.",
+        "Arrow labels move aside when a short connection leaves too little room for the tips."
+      ],
+      "Boards": [
+        "Press Q to switch boards or Shift+Q to return to the last one.",
+        "Recover deleted boards from Archives for 30 days."
+      ],
+      "Sharing": [
+        "See current and recent visitors grouped by invite link and revoke access for everyone using a link.",
+        "Connect an AI app to a single board over MCP and choose read, suggest or edit access."
+      ],
+      "Export": [
+        "Choose several export formats at once or select multiple captures in Media.",
+        "Keep original page breaks and selectable text when exporting annotated PDFs."
+      ]
+    }
+  },
+  {
     "version": "0.6.1",
     "date": "2026-12-11",
     "changes": {

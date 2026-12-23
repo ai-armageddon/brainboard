@@ -1,6 +1,6 @@
 {
   "name": "brainboard",
-  "version": "0.6.1",
+  "version": "0.6.6",
   "private": true,
   "description": "A minimal, near-infinite whiteboard for notes, images, sketches and flow charts, with real-time collaboration, vim keys and an MCP server for AI agents.",
   "repository": {
@@ -18,6 +18,9 @@
   ],
   "type": "module",
   "scripts": {
+    "prepare": "node scripts/version.ts install",
+    "version:sync": "node scripts/version.ts sync",
+    "test:version": "node --test tools/test-version.mjs",
     "dev": "vite",
     "browser": "node tools/local-browser.ts",
     "test:browser": "node tools/test-browser.mjs",

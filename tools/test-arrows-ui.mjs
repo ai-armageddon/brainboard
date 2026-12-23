@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
-import metadata from '../package.json' with { type: 'json' };
+import releases from '../src/releases.json' with { type: 'json' };
 import { fixture, note } from './mcp-fixture.mjs';
 
 test('arrowheads are selectable, can change size and direction, and retain their style after reload', async t => {
@@ -18,7 +18,7 @@ test('arrowheads are selectable, can change size and direction, and retain their
   await page.addInitScript(version => {
     localStorage.setItem('bb-tour-done', '1');
     localStorage.setItem('bb-release-seen', version);
-  }, metadata.version);
+  }, releases[0].version);
   await page.goto(f.origin + '/#' + board.id);
   await page.locator('#status-dot[data-status=live]').waitFor({ state: 'attached' });
   await page.keyboard.press('c');

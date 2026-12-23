@@ -7,6 +7,7 @@ import { attachRealtime } from './server/realtime.ts';
 import { gcImages } from './server/store.ts';
 import { shareMeta } from './server/meta.ts';
 import { PUBLIC_URL } from './server/config.ts';
+import { currentVersion } from './server/version.ts';
 
 const blogPages = {
   blog: 'blog/index.html',
@@ -52,6 +53,7 @@ function brainboardServer(): Plugin {
 }
 
 export default defineConfig({
+  define: { 'import.meta.env.BRAINBOARD_VERSION': JSON.stringify(currentVersion()) },
   plugins: [brainboardServer(), viteStaticCopy({
     targets: ['cmaps', 'standard_fonts', 'iccs', 'wasm'].map(dir => ({
       src: `node_modules/pdfjs-dist/${dir}`, dest: 'pdfjs',

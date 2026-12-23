@@ -3,7 +3,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import metadata from '../package.json' with { type: 'json' };
+import { currentVersion } from './version.ts';
 import type { Board, BoardMeta } from './store.ts';
 import type { RenderOpts } from './render.ts';
 import type { Box } from '../src/types.ts';
@@ -12,6 +12,7 @@ import { PLATFORM_GUIDE } from './platform-guide.ts';
 import { COLOR_HELP, addItems, boardJson, deleteItems, describeBoard, updateItems, type AddSpec } from './agent.ts';
 
 export const boardAuth = { securitySchemes: [{ type: 'oauth2', scopes: ['board'] }] };
+const version = currentVersion();
 
 interface Access {
   oauth?: boolean;
@@ -70,7 +71,7 @@ export function createBoardTools(access: Access) {
     : ok(summary);
 
   const server = new McpServer(
-    { name: 'brainboard', title: 'Brainboard', version: metadata.version },
+    { name: 'brainboard', title: 'Brainboard', version },
     {
       instructions: [
         PLATFORM_GUIDE,

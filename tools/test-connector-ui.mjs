@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { chromium } from 'playwright-core';
-import metadata from '../package.json' with { type: 'json' };
+import releases from '../src/releases.json' with { type: 'json' };
 import { fixture, newClient, note, read, success } from './mcp-fixture.mjs';
 
 const timeout = { timeout: 45000 };
@@ -26,7 +26,7 @@ async function browserSession(t, options = {}) {
   await context.addInitScript(version => {
     localStorage.setItem('bb-tour-done', '1');
     localStorage.setItem('bb-release-seen', version);
-  }, metadata.version);
+  }, releases[0].version);
 
   let expected, returned;
   const blocked = [];

@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.6.6",
+    "title": "Clearer arrows, faster board switching and Connect AI",
+    "changes": [
+      "Select an arrow to resize it, reverse it, add a glow or put a head at both ends.",
+      "Press Q to find a recent board or Shift+Q to jump back to the previous one.",
+      "Open Connect AI in the board menu to let an AI app read one board, suggest changes for review or edit directly."
+    ],
+    "tour": [
+      {
+        "scene": "connect",
+        "title": "Make the direction clear",
+        "body": "Select an arrow and use <kbd>+</kbd> or <kbd>−</kbd> to change its size. Choose <b>Glow</b> to draw attention to a step.",
+        "target": "[data-tool=\"connect\"]"
+      },
+      {
+        "scene": "recent",
+        "title": "Switch between boards",
+        "body": "Click the arrows beside the board name or press <kbd>Q</kbd> to search recent boards. Press <kbd>Shift+Q</kbd> to go back.",
+        "target": "#switch-boards"
+      },
+      {
+        "title": "Review changes from an AI app",
+        "body": "On a board you own, open <b>Connect AI</b> in the board menu. Choose <b>Suggest edits</b> to review each change before it reaches your board.",
+        "target": "#menu-btn"
+      }
+    ]
+  },
+  {
     "version": "0.6.1",
     "title": "PDF worksheets and contributor dots",
     "changes": [

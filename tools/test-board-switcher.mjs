@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
-import metadata from '../package.json' with { type: 'json' };
+import releases from '../src/releases.json' with { type: 'json' };
 
 let temp, server, browser, origin;
 
@@ -38,7 +38,7 @@ async function visitor(t, options = {}) {
   await context.addInitScript(version => {
     localStorage.setItem('bb-tour-done', '1');
     localStorage.setItem('bb-release-seen', version);
-  }, metadata.version);
+  }, releases[0].version);
   await page.request.get(origin + '/api/session');
   return page;
 }

@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
-import metadata from '../package.json' with { type: 'json' };
+import releases from '../src/releases.json' with { type: 'json' };
 
 const site = 'http://board-check.test';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -122,7 +122,7 @@ async function run() {
             super(String(url).replace('ws://127.0.0.1:5318/', 'ws://127.0.0.1:' + port + '/'), ...args);
           }
         };
-      }, { port: helper?.port, version: metadata.version });
+      }, { port: helper?.port, version: releases[0].version });
       return page;
     }
 

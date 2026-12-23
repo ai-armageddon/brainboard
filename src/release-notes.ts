@@ -1,21 +1,24 @@
 import { videoPlayer } from './video-player';
 import { icon } from './icons';
-import { version } from '../package.json';
+import { version as packageVersion } from '../package.json';
 import { releases, releaseChanges } from './releases';
 import { startTour, tourSeen } from './tour';
 
+// The build can advance between authored releases. Only new notes trigger the dialog.
+const version: string = import.meta.env.BRAINBOARD_VERSION || packageVersion;
+const latest = releases[0];
 const seenKey = 'bb-release-seen';
 
 /** Existing installations used the onboarding flag before versions were recorded. */
 export function showReleaseOnUpgrade() {
   try {
     const seen = localStorage.getItem(seenKey);
-    if (seen === version) return;
+    if (seen === latest.version) return;
     if (seen || tourSeen()) {
       if (document.querySelector('dialog[open], #tour, #overlay:not([hidden]), .auth-backdrop')) return;
       openReleaseNotes();
     }
-    localStorage.setItem(seenKey, version);
+    localStorage.setItem(seenKey, latest.version);
   } catch { /* The badge still opens release notes when browser storage is unavailable. */ }
 }
 
@@ -24,7 +27,7 @@ function openReleaseNotes() {
   const dialog = document.querySelector<HTMLDialogElement>('#release-notes')!;
   const details = dialog.querySelector<HTMLElement>('[data-release-details]')!;
   if (!details.childElementCount) {
-    const { title, changes, guides = [] } = releases[0];
+    const { title, changes, guides = [] } = latest;
     if (guides.length) {
       addGuideTabs(details, guides);
     } else {
@@ -41,7 +44,6 @@ function openReleaseNotes() {
 type Guides = NonNullable<(typeof releases)[number]['guides']>;
 
 function addGuideTabs(details: HTMLElement, guides: Guides) {
-  const latest = releases[0];
   const tabs = document.createElement('div');
   tabs.className = 'release-tabs';
   tabs.setAttribute('role', 'tablist');
@@ -116,21 +118,24 @@ export function initReleaseNotes() {
   const dialog = document.querySelector<HTMLDialogElement>('#release-notes')!;
   const link = dialog.querySelector<HTMLAnchorElement>('.release-actions a')!;
   link.href = import.meta.env.VITE_CHANGELOG_URL?.trim() || '/changelog/';
-  for (const label of document.querySelectorAll('[data-version]')) label.textContent = `v${version}`;
+  for (const label of document.querySelectorAll('[data-version]')) {
+    label.textContent = `v${label.classList.contains('version-badge') ? version : latest.version}`;
+  }
   let opener: HTMLButtonElement | undefined;
   dialog.addEventListener('close', () => {
     dialog.querySelectorAll('video').forEach(video => video.pause());
     if (opener?.closest('#menu')) document.getElementById('menu-btn')?.focus();
   });
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-release-notes]')) {
-    button.setAttribute('aria-label', `What's new in Brainboard v${version}`);
+    const build = button.classList.contains('version-badge') && version !== latest.version ? `Brainboard v${version}. ` : '';
+    button.setAttribute('aria-label', `${build}What's new in Brainboard v${latest.version}`);
     button.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'Tab') e.stopPropagation();
     });
     button.addEventListener('click', () => {
       opener = button;
       openReleaseNotes();
-      try { localStorage.setItem(seenKey, version); } catch { /* storage unavailable */ }
+      try { localStorage.setItem(seenKey, latest.version); } catch { /* storage unavailable */ }
     });
   }
   document.getElementById('release-tour')!.addEventListener('click', () => {

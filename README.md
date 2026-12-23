@@ -278,9 +278,19 @@ brainboard.ink {
 
 Passkeys only work on the real domain (and on `localhost` in development), not on raw IP addresses. Email sign-in works everywhere.
 
+### Version numbers
+
+Brainboard advances one patch every five commits on `main`, starting at v0.6.1 in `629e303`. Each merge counts once along the first-parent history. After v0.6.9 comes v0.7.0, and after v0.9.9 comes v1.0.0.
+
+`npm ci` and `npm install` install a local pre-commit hook if the default slot is free. It updates `package.json` and both root version fields in `package-lock.json` in the same commit. Existing hooks and custom hook directories are left alone.
+
+Vite and the MCP server also calculate the version from Git history at startup. After a merge or a skipped hook, the next regular commit on `main` catches up the package files. Run `npm run version:sync` in a full checkout to update them before packaging an archive. Builds without the baseline commit use the packaged version. Run `npm run test:version` to check the counting and hooks in temporary repositories.
+
 ### Release notes
 
-Returning visitors see the latest release notes once per version in each browser. The introductory tour opens automatically for first-time visitors who follow a link to a board with content. Click the version by the zoom controls, or **What’s new** in the board menu, for recent changes. The full changelog opens in a separate tab. The board and the standalone changelog page both read `src/releases.json`, newest release first. When preparing a release, add its notes there and update the package version and lockfile together. Its optional `tour` steps supply the captions, preview scenes and controls highlighted by **Tour what’s new**.
+The badge by the zoom controls shows the build version. Click it or choose **What’s new** in the board menu to read the latest release notes. Returning visitors see the announcement once per new set of notes in each browser. The introductory tour opens automatically for first-time visitors who follow a link to a board with content.
+
+The board and standalone changelog both read `src/releases.json`, newest first. When announcing changes, add an entry for the current version there. Its optional `tour` steps supply the captions, preview scenes and controls highlighted by **Tour what’s new**.
 
 The changelog page also lists every change, from `changelog/history.json`. Only that page loads it, so the board stays light. Add a release there with its date and its changes grouped by area, one short sentence each. Releases older than the notes in `src/releases.json` carry their own `title` and `highlights`. The page stays short as the history grows: the newest release opens on its highlights, older ones are a single row until opened, and the area buttons and filter box narrow it to the matching lines. A link ending in `#v0.3.0` opens that release.
 

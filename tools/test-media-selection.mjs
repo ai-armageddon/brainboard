@@ -10,6 +10,7 @@ import test from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
 import { unzipSync } from 'fflate';
 import { chromium } from 'playwright-core';
+import releases from '../src/releases.json' with { type: 'json' };
 
 test('Media selects only visible captures, exports originals and keeps failed deletes selected', { timeout: 45000 }, async t => {
   const root = join(import.meta.dirname, '..');
@@ -36,11 +37,11 @@ test('Media selects only visible captures, exports originals and keeps failed de
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1200, height: 780 } });
   page.setDefaultTimeout(6000);
-  await page.addInitScript(() => {
+  await page.addInitScript(version => {
     Object.defineProperty(window, 'showSaveFilePicker', { value: undefined });
     localStorage.setItem('bb-tour-done', '1');
-    localStorage.setItem('bb-release-seen', '0.6.1');
-  });
+    localStorage.setItem('bb-release-seen', version);
+  }, releases[0].version);
   const api = origin + '/api/';
   const media = api + 'media';
   const items = async () => (await page.request.get(media)).json();

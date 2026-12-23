@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright-core';
-import metadata from '../package.json' with { type: 'json' };
+import releases from '../src/releases.json' with { type: 'json' };
 import { fixture, read, success } from './mcp-fixture.mjs';
 
 const byButton = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -16,7 +16,7 @@ async function visitor(t, browser, f, cookie, options = {}) {
     localStorage.setItem('bb-release-seen', version);
     localStorage.setItem('bb-profile', JSON.stringify({ name: 'Tester', color: '#657690', chosen: true }));
     Object.defineProperty(navigator.clipboard, 'writeText', { value: async text => { window.testCopy = text; } });
-  }, metadata.version);
+  }, releases[0].version);
   const page = await context.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
