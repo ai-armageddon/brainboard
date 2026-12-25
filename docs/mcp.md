@@ -11,7 +11,10 @@ Use your own AI app for the conversation. Brainboard supplies the canvas, tools 
 
 A public HTTPS server is required for cloud apps. Claude connectors count as cloud apps, even in Claude Desktop. Localhost works with clients that connect from the same computer, including Claude Code, ChatGPT desktop, Codex and Cursor. See [Desktop apps](#desktop-apps). Custom connections depend on the provider, account and workspace policy. These are setup instructions for a custom MCP server. Directory listing and provider approval are separate.
 
-![Example Brainboard consent page for ChatGPT with Launch workshop selected and Suggest edits permission](screenshots/connect-ai.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/connect-ai-dark.png">
+  <img src="screenshots/connect-ai.png" width="480" alt="Brainboard consent screen with Northstar selected, Suggest edits permission and the Connect board button.">
+</picture>
 
 ### Chat apps
 

@@ -11,6 +11,9 @@ import { currentVersion } from './server/version.ts';
 
 const blogPages = {
   blog: 'blog/index.html',
+  shareGuide: 'blog/share-a-board/index.html',
+  switchGuide: 'blog/switch-boards/index.html',
+  arrowsGuide: 'blog/style-connectors/index.html',
   agentGuide: 'blog/mcp-and-agents-md/index.html',
   flowchartGuide: 'blog/connected-flowcharts/index.html',
   searchGuide: 'blog/find-a-board/index.html',

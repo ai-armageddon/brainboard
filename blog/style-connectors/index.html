@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Show a handoff with arrows · Brainboard</title>
+    <meta name="description" content="Give a draft a direction. Change its color, reverse the handoff or add an arrowhead at each end." />
+    <link rel="canonical" href="https://brainboard.ink/blog/style-connectors/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/blog/blog.css" />
+  </head>
+  <body>
+    <header class="site-head">
+      <nav class="wrap" aria-label="Site navigation">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" />Brainboard</a>
+        <a class="section-link" href="/blog/">Blog</a>
+        <a class="updates-link" href="/changelog/">Changelog</a>
+        <a class="open-board" href="/">Open board</a>
+      </nav>
+    </header>
+    <main class="wrap article">
+      <a class="back" href="/blog/">All guides</a>
+      <article>
+        <header class="article-head">
+          <nav class="post-tags" aria-label="Post topics"><a href="/blog/#tag-flowcharts">Flowcharts</a> <a href="/blog/#tag-keyboard">Keyboard shortcuts</a> <a href="/blog/#tag-handoffs">Team handoffs</a> <a href="/blog/#tag-video">Video guides</a></nav>
+          <h1>Show a handoff with arrows</h1>
+          <p class="lede">Maya sends a story draft to Sam for review. When Sam sends notes back, the same arrow can show who has the next task.</p>
+        </header>
+        <figure class="guide-film">
+          <video controls playsinline preload="none" width="1920" height="1080" poster="/guides/arrows-demo.webp"
+                 aria-label="On the Story proof board, the red arrow from Writer to Editor turns blue, grows larger and gains a glow. It is reversed to point at Writer, then given arrowheads at both ends." aria-describedby="film-caption">
+            <source src="/guides/arrows-demo.mp4" type="video/mp4" />
+            <a href="/guides/arrows-demo.mp4">Download the video</a>
+          </video>
+          <figcaption id="film-caption">Point the arrow toward whoever receives the work, and use both ends when it keeps going back and forth. <a href="/guides/arrows-demo.mp4" download>Download MP4</a></figcaption>
+        </figure>
+        <section class="guide-section">
+          <h2>Make the arrow stand out</h2>
+          <p>To follow along, press <kbd>R</kbd> and draw a box. Label it <strong>Writer</strong>, then make a second box for <strong>Editor</strong>. Press <kbd>C</kbd>, then drag from Writer to Editor. On a fresh install, new arrows start red.</p>
+          <ol>
+            <li>Click the arrowhead or its line to select it.</li>
+            <li>Choose blue.</li>
+            <li>Choose <strong>Large arrow</strong>, or use <strong>+</strong> and <strong>−</strong> to step through the three sizes.</li>
+            <li>Turn on <strong>Glow</strong>.</li>
+          </ol>
+          <p>Save the strongest styling for the handoff you want people to notice first.</p>
+        </section>
+        <section class="guide-section">
+          <h2>Show where the work is going</h2>
+          <p>The arrow first points to Editor because the draft is heading there. When the notes come back, click <strong>Reverse</strong>. The arrow now points to Writer, who has the next task.</p>
+          <p>If drafts and notes keep moving between them, turn on <strong>Both ends</strong>. <strong>Reverse</strong> is unavailable while both arrowheads are showing. Turn <strong>Both ends</strong> off when you need a single direction again.</p>
+        </section>
+        <section class="guide-section">
+          <h2>Name the handoff</h2>
+          <p>With the arrow selected, press <kbd>Enter</kbd> to edit its label. Try “Story draft” when it points to Editor and “Review notes” when it points to Writer. For an arrow with both ends, try “Drafts and notes”.</p>
+          <p>Check the label whenever you change direction, since old wording can contradict the arrow. Your browser remembers the last color, size and glow you used, so look over the style of your next arrow too.</p>
+        </section>
+        <section class="after">
+          <h2>Try it on a board</h2>
+          <p>Draw two boxes for people who pass work to each other. Connect them, label the arrow with what is being sent, then reverse it and rewrite the label for what comes back.</p>
+        </section>
+        <nav class="related-guides" aria-labelledby="related-title">
+          <h2 id="related-title">Related guides</h2>
+          <div class="related-list">
+            <a href="/blog/connected-flowcharts/"><strong>Build a flowchart with Tab</strong><span>Grow a chain of connected bubbles and branch off for edits.</span></a>
+            <a href="/blog/switch-boards/"><strong>Switch boards and jump back</strong><span>Check the print deadline and return to the draft.</span></a>
+          </div>
+        </nav>
+        <footer class="article-footer"><a href="/">Open a blank board</a><a href="/blog/">All guides</a></footer>
+      </article>
+    </main>
+    <script type="module" src="/src/video-player.ts"></script>
+  </body>
+</html>

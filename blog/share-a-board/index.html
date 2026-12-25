@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Share a board for review · Brainboard</title>
+    <meta name="description" content="Choose who can open a review link and whether they can edit the plan." />
+    <link rel="canonical" href="https://brainboard.ink/blog/share-a-board/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/blog/blog.css" />
+  </head>
+  <body>
+    <header class="site-head">
+      <nav class="wrap" aria-label="Site navigation">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" />Brainboard</a>
+        <a class="section-link" href="/blog/">Blog</a>
+        <a class="updates-link" href="/changelog/">Changelog</a>
+        <a class="open-board" href="/">Open board</a>
+      </nav>
+    </header>
+    <main class="wrap article">
+      <a class="back" href="/blog/">All guides</a>
+      <article>
+        <header class="article-head">
+          <nav class="post-tags" aria-label="Post topics"><a href="/blog/#tag-sharing">Sharing</a> <a href="/blog/#tag-handoffs">Team handoffs</a> <a href="/blog/#tag-video">Video guides</a></nav>
+          <h1>Share a board for review</h1>
+          <p class="lede">Your team wants a second opinion on the Northstar launch plan. Give one reviewer a read-only link while everyone else keeps editing.</p>
+        </header>
+        <figure class="guide-film">
+          <video controls playsinline preload="none" width="1920" height="1080" poster="/guides/share-demo.webp"
+                 aria-label="Share opens with Invited account only and Can view. The owner compares all three audiences and both permissions, then returns to view-only access without creating a link." aria-describedby="film-caption">
+            <source src="/guides/share-demo.mp4" type="video/mp4" />
+            <a href="/guides/share-demo.mp4">Download the video</a>
+          </video>
+          <figcaption id="film-caption">Choose who can join first, then choose what the link lets them do. <a href="/guides/share-demo.mp4" download>Download MP4</a></figcaption>
+        </figure>
+        <section class="guide-section">
+          <h2>Start with the defaults</h2>
+          <p>Open the board and click <strong>Share</strong>. It starts with <strong>Invited account only</strong> and <strong>Can view</strong>, which suits a single reviewer. They sign in with the invited account and can read the plan without editing it.</p>
+          <p>Select a friend or enter the reviewer’s Brainboard account ID, which they can find in <strong>Friends</strong>. Click <strong>Create link</strong>.</p>
+          <p>If you entered an email instead, check the account ID with the reviewer before you choose <strong>Confirm account</strong>. Brainboard uses the email to look up an account. It doesn’t verify who owns the address or email an invitation.</p>
+          <p>Send the link to the reviewer yourself. They can also find the board under <strong>Shared with you</strong>.</p>
+        </section>
+        <section class="guide-section">
+          <h2>Compare the other ways in</h2>
+          <p>Copying the address from your browser alone won’t give the reviewer access. These two options let people join without signing in.</p>
+          <ul>
+            <li><strong>Link + PIN</strong> shows a six-digit PIN once, when you create the link. Copy the link and PIN separately. Anyone who has both can join.</li>
+            <li><strong>Anyone with the link</strong> admits everyone the link reaches, including through forwarded copies.</li>
+          </ul>
+          <p>Switching to <strong>Can edit</strong> lets people who join through the link change the board. For this review, go back to <strong>Can view</strong>.</p>
+        </section>
+        <section class="guide-section">
+          <h2>Check access later</h2>
+          <p>A new link leaves older invites and public sharing as they were. Older links, even ones labeled with an email address, may still let anyone in. Open <strong>People and links</strong> to see what is still active.</p>
+          <ul>
+            <li>Change a link’s permission for everyone using it.</li>
+            <li>Choose <strong>New PIN</strong> to cancel existing unlocks while keeping the same address.</li>
+            <li>Choose <strong>Revoke link</strong> to disconnect its visitors.</li>
+          </ul>
+        </section>
+        <section class="after">
+          <h2>Try it on a board</h2>
+          <p>Make a practice board with invented content and open Share. Compare all three ways to join, switch between Can view and Can edit, then close the panel without creating a link.</p>
+        </section>
+        <nav class="related-guides" aria-labelledby="related-title">
+          <h2 id="related-title">Related guides</h2>
+          <div class="related-list">
+            <a href="/blog/choose-contributor-dots/"><strong>Choose who sees contributor dots</strong><span>See who added a note and who edited it last.</span></a>
+            <a href="/blog/mcp-and-agents-md/"><strong>Connect an AI app to a board</strong><span>Give an agent separate access to read a board or suggest changes.</span></a>
+          </div>
+        </nav>
+        <footer class="article-footer"><a href="/">Open a blank board</a><a href="/blog/">All guides</a></footer>
+      </article>
+    </main>
+    <script type="module" src="/src/video-player.ts"></script>
+  </body>
+</html>

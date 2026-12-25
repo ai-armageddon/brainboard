@@ -151,18 +151,44 @@ kbd { display: inline-block; padding: .05em .35em; font: .86em ui-monospace, mon
 .topic-filter a:target, .topic-filter:not(:has(a:target)) #all-topics { color: var(--paper); border-color: var(--ink); background: var(--ink); }
 .guide-index { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; margin: 0 0 4rem; }
 .guide-index .feature { grid-column: 1 / -1; }
+.topic-filter:has(#tag-video:target) + .guide-index > :not([data-tags~="video"]),
 .topic-filter:has(#tag-ai-agents:target) + .guide-index > :not([data-tags~="ai-agents"]),
 .topic-filter:has(#tag-flowcharts:target) + .guide-index > :not([data-tags~="flowcharts"]),
 .topic-filter:has(#tag-board-search:target) + .guide-index > :not([data-tags~="board-search"]),
 .topic-filter:has(#tag-recording:target) + .guide-index > :not([data-tags~="recording"]),
 .topic-filter:has(#tag-keyboard:target) + .guide-index > :not([data-tags~="keyboard"]),
 .topic-filter:has(#tag-handoffs:target) + .guide-index > :not([data-tags~="handoffs"]) { display: none; }
+/* After the lead story, use paired thumbnails in the video library. */
+.topic-filter:has(#tag-video:target) + .guide-index .feature[data-tags~="video"]:not(:first-child) {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  align-items: stretch;
+  grid-column: auto;
+  background: none;
+
+  .feature-art {
+    display: grid;
+    place-items: center;
+    height: clamp(150px, 20vw, 225px);
+    margin-bottom: 1rem;
+    padding: 1.25rem 9%;
+    border-radius: 10px;
+    background: var(--violet);
+  }
+  img { min-height: 0; max-height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+  .feature-copy { padding: 0; }
+  h2 { font-size: clamp(1.35rem, 2.4vw, 2rem); margin: .35rem 0; }
+  .read-link { display: none; }
+}
 .article-head .post-tags { margin-bottom: .9rem; }
 .article-contents { margin-top: 1.05rem; gap: .45rem 1.15rem; }
 .article-contents a { margin: 0; color: var(--muted); font-size: .92rem; }
 .guide-section, .related-guides { margin: 2rem 0; }
 .guide-section h2, .related-guides h2 { margin: 0 0 .6rem; font-size: clamp(1.3rem, 3vw, 1.65rem); line-height: 1.2; letter-spacing: -.04em; }
 .guide-section p { max-width: 70ch; font-size: 1rem; line-height: 1.65; }
+.guide-section :is(ol, ul) { max-width: 70ch; padding-left: 1.4rem; line-height: 1.65; }
+.guide-section li + li { margin-top: .45rem; }
 .guide-section p + p { margin-top: .7rem; }
 .guide-section + .after { padding-top: 0; }
 .related-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
