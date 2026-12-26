@@ -179,6 +179,7 @@ export type ClientMsg =
   | { t: 'settings'; s: Partial<BoardSettings> }
   | { t: 'kick'; id: string }
   | { t: 'voice'; on: boolean; muted: boolean }
+  | { t: 'voice-sync' }
   | ({ t: 'tab-rtc'; to: string } & TabSignal)
   | { t: 'rtc'; to: string; data: RtcSignal }
   /** owner or presenter: mute someone ('*' = everyone else) */
@@ -196,6 +197,7 @@ export type ServerMsg =
       you: PeerInfo;
       board: { id: string; name: string; items: Item[]; views?: BoardView[]; itemCredits?: Record<string, ItemCredit>; collaborative?: boolean };
       peers: PeerInfo[];
+      voiceSync?: true;
       presenter: string | null;
       settings: BoardSettings;
       agentPendingUntil?: number;
@@ -210,6 +212,7 @@ export type ServerMsg =
   | { t: 'join'; peer: PeerInfo }
   | { t: 'leave'; id: string }
   | { t: 'peer'; peer: PeerInfo }
+  | { t: 'voice-sync'; callers: PeerInfo[] }
   | { t: 'presence'; id: string; p: Presence }
   | { t: 'presenter'; id: string | null }
   | { t: 'settings'; s: BoardSettings }

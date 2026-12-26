@@ -1,7 +1,7 @@
 import { DEFAULT_BROWSER_SEARCH } from './browser-address';
 // Server connection: REST helpers + the live socket (item sync, presence, collaboration).
 import { S, getItem, noteLocalChange, pruneSelection, requestRender, resetHistory, setCollector, setSyncScheduler } from './state';
-import type { Item } from './types';
+import type { Item, StrokeItem } from './types';
 import type { LinkPreview } from './link-preview';
 import type { AgentAccess, AgentKey, AgentRole } from './agent-types';
 import type {
@@ -305,7 +305,16 @@ export function itemKey(it: Item): string {
 }
 
 /** State the server has (plus what we've already sent). */
-let known = new Map<string, string>();
+const known = new Map<string, string>();
+// Stroke keys use array identity. Keep the immutable point arrays by reference
+// so a reconnect can compare them by value without serializing ink on each move.
+const knownStrokes = new Map<string, StrokeItem>();
+function remember(id: string, item?: Item) {
+  if (item?.type === 'stroke') knownStrokes.set(id, { ...item });
+  else knownStrokes.delete(id);
+  if (item) known.set(id, itemKey(item));
+  else known.delete(id);
+}
 let knownOrder: string[] = [];
 const measuredItems = new Map<string, string>();
 
@@ -314,8 +323,16 @@ export function noteMeasurement(it: Item, before: string) {
     measuredItems.set(it.id, itemKey(it));
   }
 }
-/** Items with ops the server hasn't acknowledged yet → remote ops for them are stale. */
-const pending = new Map<string, number>();
+/** Prior item keys for each unacknowledged write, in send order. */
+const pending = new Map<string, Map<number, string | StrokeItem | undefined>>();
+function trackWrite(id: string, seq: number) {
+  let writes = pending.get(id);
+  if (!writes) {
+    writes = new Map();
+    pending.set(id, writes);
+  }
+  writes.set(seq, knownStrokes.get(id) ?? known.get(id));
+}
 let pendingOrder = 0;
 let seq = 0;
 let ws: WebSocket | null = null;
@@ -324,7 +341,9 @@ let firstWelcome = true;
 
 const setKnown = (items: Item[]) => {
   measuredItems.clear();
-  known = new Map(items.map((i) => [i.id, itemKey(i)]));
+  known.clear();
+  knownStrokes.clear();
+  for (const item of items) remember(item.id, item);
   knownOrder = items.map((i) => i.id);
 };
 
@@ -342,17 +361,16 @@ export function collect() {
     return;
   }
   emit('local-change');
-  if (!ws || ws.readyState !== WebSocket.OPEN || !canEdit()) return; // kept pending until we reconnect
+  if (!ws || ws.readyState !== WebSocket.OPEN || session.status !== 'live' || !canEdit()) return; // kept pending until we reconnect
   const s = ++seq;
   for (const o of ops) {
+    if (o.k !== 'order') trackWrite(o.k === 'put' ? o.item.id : o.id, s);
     if (o.k === 'put') {
-      const key = itemKey(o.item);
-      if (measuredItems.get(o.item.id) === key) o.measured = true;
+      remember(o.item.id, o.item);
+      if (measuredItems.get(o.item.id) === known.get(o.item.id)) o.measured = true;
       measuredItems.delete(o.item.id);
-      known.set(o.item.id, key);
-      pending.set(o.item.id, s);
     }
-    else if (o.k === 'del') { measuredItems.delete(o.id); known.delete(o.id); pending.set(o.id, s); }
+    else if (o.k === 'del') { measuredItems.delete(o.id); remember(o.id); }
     else { knownOrder = o.ids; pendingOrder = s; }
   }
   sendMsg({ t: 'ops', ops, seq: s });
@@ -366,8 +384,8 @@ function applyRemoteOps(ops: Op[]) {
   if (!fresh.length) return;
   S.items = applyOps(S.items, fresh);
   for (const o of fresh) {
-    if (o.k === 'put') known.set(o.item.id, itemKey(o.item));
-    else if (o.k === 'del') known.delete(o.id);
+    if (o.k === 'put') remember(o.item.id, o.item);
+    else if (o.k === 'del') remember(o.id);
   }
   if (fresh.some((o) => o.k === 'order') || fresh.some((o) => o.k === 'put')) knownOrder = S.items.map((i) => i.id);
   pruneSelection();
@@ -375,8 +393,30 @@ function applyRemoteOps(ops: Op[]) {
 }
 
 function onAck(s: number) {
-  for (const [id, v] of pending) if (v <= s) pending.delete(id);
+  for (const [id, writes] of pending) {
+    for (const seq of writes.keys()) {
+      if (seq > s) break;
+      writes.delete(seq);
+    }
+    if (!writes.size) pending.delete(id);
+  }
   if (pendingOrder && pendingOrder <= s) pendingOrder = 0;
+}
+
+// A stalled socket may have lost the write or just its acknowledgement.
+// Retry only against a version we actually edited, preserving newer remote edits.
+function rebasePending(items: Item[]) {
+  if (pending.size) {
+    const snapshot = new Map(items.map(it => [it.id, it]));
+    for (const [id, writes] of pending) {
+      const item = snapshot.get(id);
+      const key = JSON.stringify(item);
+      const edited = [...writes.values()].some(before =>
+        (typeof before === 'object' ? JSON.stringify(before) : before) === key);
+      if (edited) remember(id, item);
+    }
+  }
+  if (pendingOrder) knownOrder = items.map(it => it.id);
 }
 
 // ---------------------------------------------------------------- socket
@@ -387,6 +427,32 @@ function sendMsg(m: ClientMsg) {
 
 let retry = 0;
 let retryTimer = 0;
+
+// An open WebSocket can outlive a network change. Keep the normal push path
+// instant, then periodically verify the roster over that same connection.
+let voiceCheck: (() => void) | undefined;
+let localVoice = false; // the connection can stall before our own join is echoed
+export function requestVoiceSync() { voiceCheck?.(); }
+
+function syncCallers(callers: PeerInfo[]) {
+  const live = new Set(callers.map(p => p.id));
+  let changed = false;
+  for (const peer of session.peers.values()) {
+    if (!peer.voice || live.has(peer.id)) continue;
+    delete peer.voice;
+    delete peer.muted;
+    changed = true;
+    emit('voice-membership', false);
+  }
+  for (const caller of callers) {
+    const peer = session.peers.get(caller.id);
+    if (peer?.voice && peer.muted === caller.muted) continue;
+    if (!peer?.voice) emit('voice-membership', true);
+    session.peers.set(caller.id, peer ? { ...peer, voice: true, muted: caller.muted } : caller);
+    changed = true;
+  }
+  if (changed) emit('peers');
+}
 
 // Rejoin with the browser's current identity, including after a login in another tab.
 let connectedAccount: string | undefined;
@@ -412,14 +478,53 @@ function connect() {
   session.status = 'connecting';
   emit('status');
 
+  let timer = 0;
+  let checking = false;
+  function scheduleCheck() {
+    clearTimeout(timer);
+    checking = false;
+    timer = window.setTimeout(check, 10_000);
+  }
+  function check() {
+    if (ws !== sock || sock.readyState !== WebSocket.OPEN || checking) return;
+    if (document.hidden && !localVoice) return;
+    clearTimeout(timer);
+    checking = true;
+    sendMsg({ t: 'voice-sync' });
+    const sent = Date.now();
+    timer = window.setTimeout(() => {
+      if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
+      // A sleeping tab may have suspended both timers and message delivery.
+      if ((document.hidden && !localVoice) || Date.now() - sent > 10_000) {
+        checking = false;
+        return check();
+      }
+      // Don't wait for a close handshake on a connection that can't answer.
+      sock.close();
+      disconnected({ code: 4000, reason: 'unresponsive' });
+    }, 5_000);
+  }
+  sock.addEventListener('close', () => clearTimeout(timer));
   sock.onmessage = (ev) => {
     if (ws !== sock) return;
     let m: ServerMsg;
     try { m = JSON.parse(String(ev.data)); } catch { return; }
+    // Older servers only send membership changes and won't answer probes.
+    if (m.t === 'welcome' && m.voiceSync) {
+      voiceCheck = check;
+      scheduleCheck();
+    }
+    if (m.t === 'voice-sync') {
+      scheduleCheck();
+      syncCallers(m.callers);
+      return;
+    }
     handle(m);
   };
-  sock.onclose = (ev) => {
+  sock.onclose = disconnected;
+  function disconnected(ev: Pick<CloseEvent, 'code' | 'reason'>) {
     if (ws !== sock) return;
+    voiceCheck = undefined;
     ws = null;
     session.status = 'offline';
     session.peers.clear();
@@ -445,7 +550,7 @@ function connect() {
       });
     }
     retryTimer = window.setTimeout(connect, Math.min(10_000, 500 * 2 ** retry++));
-  };
+  }
 }
 
 function boardArchived() {
@@ -468,17 +573,18 @@ function handle(m: ServerMsg) {
       session.presenter = m.presenter;
       session.settings = { ...DEFAULT_SETTINGS, ...m.settings };
       session.browser = m.browser ?? null;
-      pending.clear();
-      pendingOrder = 0;
       if (firstWelcome) {
         S.items = m.board.items;
         setKnown(m.board.items);
       } else {
         // Reconnected: replay whatever we changed while offline on top of the server state.
+        rebasePending(m.board.items);
         const local = diffItems(known, knownOrder, S.items, itemKey);
         setKnown(m.board.items);
         S.items = applyOps(m.board.items, canEdit() ? local : []);
       }
+      pending.clear();
+      pendingOrder = 0;
       pruneSelection();
       const first = firstWelcome;
       firstWelcome = false;
@@ -567,9 +673,7 @@ function resetBoardState() {
   emit('browser');
   firstWelcome = true;
   retry = 0;
-  known = new Map();
-  measuredItems.clear();
-  knownOrder = [];
+  setKnown([]);
   pending.clear();
   pendingOrder = 0;
   S.items = [];
@@ -624,9 +728,7 @@ export function joinBoard(id: string) {
   emit('browser');
   firstWelcome = true;
   retry = 0;
-  known = new Map();
-  measuredItems.clear();
-  knownOrder = [];
+  setKnown([]);
   pending.clear();
   pendingOrder = 0;
   S.items = [];
@@ -665,7 +767,11 @@ function sendPresence(force: boolean) {
 }
 
 export const present = (on: boolean) => sendMsg({ t: 'present', on });
-export const sendVoice = (on: boolean, muted: boolean) => sendMsg({ t: 'voice', on, muted });
+export function sendVoice(on: boolean, muted: boolean) {
+  localVoice = on;
+  sendMsg({ t: 'voice', on, muted });
+  requestVoiceSync();
+}
 export const sendTabSignal = (to: string, signal: TabSignal) => sendMsg({ t: 'tab-rtc', to, ...signal });
 export const sendRtc = (to: string, data: RtcSignal) => sendMsg({ t: 'rtc', to, data });
 export const sendInk = (ink: Ink) => sendMsg({ t: 'ink', ink });

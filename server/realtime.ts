@@ -692,12 +692,14 @@ function applyRoomOps(room: Room, ops: Op[]) {
 }
 
 async function handle(room: Room, c: Client, raw: string) {
-  // Keep normal edits synchronous, including a final edit immediately before a tab closes.
-  // A later move or delete must not overtake an image paste waiting for authorization.
-  while (c.imageCheck) await c.imageCheck;
-  if (room.dead || room.archiving || !active(c)) return;
   let m: ClientMsg;
   try { m = JSON.parse(raw); } catch { return; }
+  // Keep normal edits synchronous, including a final edit immediately before a tab closes.
+  // Keep edits ordered behind a paste awaiting authorization, but let calls through.
+  if (m?.t !== 'voice' && m?.t !== 'voice-sync' && m?.t !== 'rtc' && m?.t !== 'mute') {
+    while (c.imageCheck) await c.imageCheck;
+  }
+  if (room.dead || room.archiving || !active(c)) return;
   switch (m.t) {
     case 'ops': {
       if (roleOf(room, c) === 'viewer') {
@@ -800,6 +802,12 @@ async function handle(room: Room, c: Client, raw: string) {
         checkBrowserDriver(room);
       }
       return;
+    }
+    case 'voice-sync': {
+      // The requester only needs other callers. Omit pictures and cursor data.
+      const callers = [...room.clients].filter(o => o !== c && o.voice && active(o))
+        .map(o => ({ ...info(room, o, false), picture: undefined }));
+      return send(c, { t: 'voice-sync', callers });
     }
     case 'voice': {
       c.voice = !!m.on;
@@ -926,6 +934,7 @@ async function onConnection(ws: WebSocket, identity: Identity, url: URL) {
   if (invite) void noteInviteUse(room.id, invite.token, c.name, identity.key, 'join');
   send(c, {
     t: 'welcome',
+    voiceSync: true,
     you: info(room, c, false),
     board: { id: room.id, name: room.board.name, items: room.board.items, views: room.board.views ?? [], itemCredits: room.settings.contributorDots === 'disabled' ? undefined : room.board.itemCredits, collaborative: room.board.collaborative },
     peers: [...room.clients].filter((o) => o !== c && active(o)).map((o) => info(room, o)),

@@ -24,6 +24,7 @@
     "dev": "vite",
     "browser": "node tools/local-browser.ts",
     "test:browser": "node tools/test-browser.mjs",
+    "test:voice": "node --test tools/test-voice-presence.mjs tools/test-voice-recovery.mjs",
     "test:arrows": "node --test tools/test-arrow-agent.mjs tools/test-arrow-export.mjs tools/test-arrows-ui.mjs",
     "test:switcher": "node --test tools/test-board-switcher.mjs",
     "test:archive": "node --test tools/test-archive.mjs",

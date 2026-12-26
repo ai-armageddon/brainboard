@@ -353,7 +353,6 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
   const reachNote = net.hosted ? '' : !net.lan && (local || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))
     ? `<div class="note warn"><b>Only this computer can open links right now.</b> To invite people on the same Wi-Fi, restart with <code>npm run share</code>. To invite anyone else, put Brainboard behind a tunnel such as <code>cloudflared</code> or <code>ngrok</code> and paste its address below.</div>`
     : local ? `<div class="note warn">Links that point at <b>localhost</b> only work on this computer. Pick your network address below.</div>` : '';
-  const people = [...session.peers.values()];
   body.innerHTML = `
     ${reachNote}
     <section>
@@ -393,7 +392,7 @@ function renderShare(sharing: Awaited<ReturnType<typeof api.sharing>>, net: { la
       <label class="toggle"><input type="checkbox" data-setting="lockFollow" ${session.settings.lockFollow ? 'checked' : ''}/><span><b>Lock view while presenting</b><em>People can’t wander off while you present</em></span></label>
       <label class="toggle"><input type="checkbox" data-setting="viewerCursors" ${session.settings.viewerCursors ? 'checked' : ''}/><span><b>Show viewers’ cursors</b><em>Turn off for big audiences to keep the board calm</em></span></label>
       <label class="toggle"><input type="checkbox" data-setting="stage" ${session.settings.stage ? 'checked' : ''}/><span><b>Stage mode for voice</b><em>Only you and the presenter can talk; everyone else listens</em></span></label>
-      ${people.some((x) => x.voice && !x.muted) ? '<button class="link-btn" data-mute-all>Mute everyone in voice</button>' : ''}
+      <button class="link-btn" data-mute-all hidden>Mute everyone in voice</button>
     </section>
 `;
 
@@ -469,6 +468,24 @@ const ago = (iso: string) => {
 const roleSelect = (role: 'editor' | 'viewer') =>
   `<select data-act="role" aria-label="Permission"><option value="editor" ${role === 'editor' ? 'selected' : ''}>Can edit</option><option value="viewer" ${role === 'viewer' ? 'selected' : ''}>Can view</option></select>`;
 
+// One visitor row can represent several tabs. Use the live peers even when
+// the request grouping those tabs by invitation is still in flight.
+function callStatus(person: { id: string; otherIds?: string[] }) {
+  const ids = [person.id, ...(person.otherIds ?? [])];
+  return `<span class="muted" data-call-peers="${esc(ids.join(' '))}">Here now</span>`;
+}
+
+function refreshShareVoice() {
+  const share = $('share');
+  if (share.hidden) return;
+  for (const label of share.querySelectorAll<HTMLElement>('[data-call-peers]')) {
+    const inCall = label.dataset.callPeers!.split(' ').some(id => session.peers.get(id)?.voice);
+    label.textContent = inCall ? 'In call' : 'Here now';
+  }
+  const muteAll = share.querySelector<HTMLButtonElement>('[data-mute-all]');
+  if (muteAll) muteAll.hidden = ![...session.peers.values()].some(p => p.voice && !p.muted);
+}
+
 /** Permissions belong to the link. List actual visitors underneath, including those who have left. */
 function inviteRow(inv: Invite) {
   const online = inv.online ?? [], recent = inv.recent ?? [];
@@ -497,7 +514,7 @@ function inviteRow(inv: Invite) {
     </div>` : ''}
     ${online.map(p => `<div class="visitor">
       <span class="avatar" style="--c:${p.color}">${avatarFace(p.name, p.picture)}</span>
-      <span class="visitor-name">${esc(p.name)}</span><i class="live-dot"></i><span class="muted">Here now</span>
+      <span class="visitor-name">${esc(p.name)}</span><i class="live-dot"></i>${callStatus(p)}
     </div>`).join('')}
     ${recent.map(p => `<div class="visitor">
       <span class="avatar away">${avatarFace(p.name)}</span>
@@ -528,11 +545,12 @@ function renderMembers(invites: Invite[], publicToken: string | null) {
     </div>` : ''}
     ${elsewhere.map((p) => `<div class="member">
       <span class="avatar" style="--c:${p.color}">${avatarFace(p.name, p.picture)}</span>
-      <div class="member-main"><b>${esc(p.name)}</b><span class="muted sub"><i class="live-dot"></i>Here now · ${p.role === 'owner' ? 'you, on another device' : ROLE_LABEL[p.role]}</span></div>
+      <div class="member-main"><b>${esc(p.name)}</b><span class="muted sub"><i class="live-dot"></i>${callStatus(p)} · ${p.role === 'owner' ? 'you, on another device' : ROLE_LABEL[p.role]}</span></div>
     </div>`).join('')}
     ${invites.map(inviteRow).join('')}
     ${invites.length || elsewhere.length ? '' : '<p class="muted small">Create a separate link for each person if you want to manage their access individually.</p>'}`;
 
+  refreshShareVoice();
   box.querySelector<HTMLElement>('[data-me]')?.addEventListener('click', () => {
     closeShare();
     if (session.you) openPeerPop($('profile-btn'), session.you.id);
@@ -776,6 +794,7 @@ export function initCollab() {
     if (following && !session.peers.has(following)) follow(null);
     for (const p of session.peers.values()) cursorEl(p);
     renderAvatars();
+    refreshShareVoice();
     placeCursors();
     decoratePeers();
     clearTimeout(membersTimer);

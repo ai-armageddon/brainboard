@@ -1,7 +1,7 @@
 // Voice chat: peer-to-peer audio (WebRTC mesh, fine for small groups) with signalling over the board's socket.
 // Shows who is talking, and lets the board owner or presenter mute people or open a "stage" where only they talk.
 // Mutes are honoured by every listener (they silence that person locally), not just by the muted browser.
-import { account, events, isOwner, muteUser, sendRtc, sendVoice, session } from './net';
+import { account, events, isOwner, muteUser, requestVoiceSync, sendRtc, sendVoice, session } from './net';
 import type { PeerInfo, RtcSignal } from './protocol';
 import { CallAudio } from './call-audio';
 import { avatarFace } from './avatar';
@@ -402,6 +402,7 @@ function positionPanel() {
 }
 
 function openPanel() {
+  requestVoiceSync();
   $('voice-panel').hidden = false;
   $('voice').querySelector('[data-voice="details"]')!.setAttribute('aria-expanded', 'true');
   render();
@@ -547,6 +548,9 @@ function syncPeers() {
 }
 
 export function initVoice() {
+  window.addEventListener('focus', requestVoiceSync);
+  window.addEventListener('online', requestVoiceSync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) requestVoiceSync(); });
   const action = (e: Event) => {
     const act = (e.target as Element).closest<HTMLElement>('[data-voice]')?.dataset.voice;
     if (act === 'join') { openPanel(); void joinVoice(); }
