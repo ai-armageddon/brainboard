@@ -13,7 +13,7 @@
   top: 50%; left: 50%; translate: -50% -50%; overflow: visible;
   mask-image: linear-gradient(90deg, transparent, black 20%, black 80%, transparent);
 }
-.flow-lines, .flow-thread { transform-origin: center; }
+.flow-lines, .flow-thread, .flow-wash { transform-origin: center; }
 .flow-thread { opacity: .69; }
 .welcome-mark {
   position: absolute; width: 17.5%; aspect-ratio: 1; left: 50%; top: 50%;
@@ -49,8 +49,12 @@
     transition: transform .52s var(--ease-out);
   }
   #hint.show .welcome-mark { animation: tile-in .75s var(--ease-out) both; }
-  #hint.show .flow-lines { animation: fold 9s ease-in-out infinite alternate; }
-  #hint.show .flow-thread { animation: fold 7s -3s ease-in-out infinite alternate-reverse; }
+  #hint.show .flow-wash { animation: drift 6s ease-in-out infinite; }
+  #hint.show .flow-lines { animation: travel 6s linear infinite; }
+  #hint.show .flow-thread { animation: travel 4.8s -1.2s linear infinite reverse; }
+  @supports not (d: path("M0 0")) {
+    #hint.show .flow-lines, #hint.show .flow-thread { animation-name: drift; animation-delay: -1.5s; }
+  }
   #hint.show .welcome-flow { animation: unfold .85s var(--ease-out) both; }
   #hint.show .hint-actions button { animation: appear .42s .06s var(--ease-out) backwards; }
   #hint.show .hint-actions button:nth-child(2) { animation-delay: .10s; }
@@ -59,7 +63,22 @@
 }
 @keyframes unfold { from { opacity: 0; scale: .67 .52; } }
 @keyframes tile-in { from { opacity: 0; scale: .86; rotate: -7deg; } }
-@keyframes fold { from { transform: skewY(1deg) scaleY(.89); } to { transform: skewY(-2deg) scaleY(1.10); } }
+@keyframes travel {
+  0%, 100% { d: var(--wave-0); }
+  12.5% { d: var(--wave-1); }
+  25% { d: var(--wave-2); }
+  37.5% { d: var(--wave-3); }
+  50% { d: var(--wave-4); }
+  62.5% { d: var(--wave-5); }
+  75% { d: var(--wave-6); }
+  87.5% { d: var(--wave-7); }
+}
+@keyframes drift {
+  0%, 100% { transform: translate(-12px, -4px) skewY(-2deg); }
+  25% { transform: translate(3px, 5px) scaleY(.9); }
+  50% { transform: translate(12px, 2px) skewY(2deg); }
+  75% { transform: translate(-3px, -6px) scaleY(1.08); }
+}
 @keyframes appear { from { opacity: 0; translate: 0 6px; } }
 
 /* Floating controls, tactile edges and a shared moving selection. */

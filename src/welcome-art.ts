@@ -10,6 +10,31 @@ function strands(start: number[], end: number[], count: number) {
   }).join('');
 }
 
+// Move successive control points out of phase, so a crest travels through
+// the strands. Generate the poses once and let CSS interpolate between them.
+function ribbon(upper: number[], lower: number[], count: number) {
+  const poses = Array.from({ length: 8 }, (_, step) => {
+    function bend(points: number[]) {
+      const moved = points.slice();
+      // Each cubic anchor has a handle on either side. Move both along the
+      // tangent of the same wave so bends stay smooth at the joins.
+      const rate = 2 * Math.PI / 560;
+      for (let anchor = 0; anchor < points.length; anchor += 6) {
+        const phase = step * Math.PI / 4 - points[anchor] * rate;
+        const sin = Math.sin(phase), cos = Math.cos(phase);
+        for (let i = Math.max(0, anchor - 2); i <= anchor + 2 && i < points.length; i += 2) {
+          const offset = (points[i] - points[anchor]) * rate;
+          moved[i] += 17 * (cos + offset * sin);
+          moved[i + 1] += 19 * (sin - offset * cos);
+        }
+      }
+      return moved;
+    }
+    return `--wave-${step}:path('${strands(bend(upper), bend(lower), count)}')`;
+  });
+  return `d="${strands(upper, lower, count)}" style="${poses.join(';')}"`;
+}
+
 export function welcomeArt() {
   const upper = [4, 137, 111, 137, 123, -35, 252, 63, 341, 132, 403, 188, 505, 103, 565, 53, 599, 49, 676, 76];
   const lower = [4, 165, 96, 132, 170, 98, 252, 100, 390, 104, 403, 4, 505, 51, 593, 92, 613, 164, 676, 123];
@@ -38,10 +63,10 @@ export function welcomeArt() {
     <path stroke="url(#flow-fold)" stroke-width="65" d="M10 143C132 143 133 18 246 79S405 153 488 90S612 66 676 115"/>
     <path stroke="url(#flow-color)" stroke-width="29" d="M30 134C145 134 148 5 252 63S403 205 505 103S609 70 675 84"/>
   </g>
-  <path class="flow-lines" stroke="url(#flow-color)" stroke-width=".95" d="${strands(upper, lower, 31)}"/>
+  <path class="flow-lines" stroke="url(#flow-color)" stroke-width=".95" ${ribbon(upper, lower, 31)}/>
   <path class="flow-thread" stroke="url(#flow-fold)" stroke-width=".75"
-    d="${strands([4,66,102,34,120,179,227,146,343,112,413,25,502,113,573,184,605,98,676,85],
-                 [4,104,98,93,124,186,227,131,352,64,414,61,502,135,574,195,620,119,676,111], 11)}"/>
+    ${ribbon([4,66,102,34,120,179,227,146,343,112,413,25,502,113,573,184,605,98,676,85],
+             [4,104,98,93,124,186,227,131,352,64,414,61,502,135,574,195,620,119,676,111], 11)}/>
   </svg>
   <div class="welcome-mark"><div><svg viewBox="0 0 32 32" focusable="false">${markGlyph('currentColor')}</svg></div></div>`;
 }

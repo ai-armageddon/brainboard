@@ -54,10 +54,31 @@ test('tool and board selection stay aligned across themes, narrow layouts and re
     await aligned('#toolbar', '[data-tool=select]');
   }
   assert.equal(await page.evaluate(() => document.querySelector('#hint').getAnimations({ subtree: true }).length), 0);
+  const ribbon = page.locator('.welcome-flow');
+  const animationCount = () => ribbon.evaluate(el => el.getAnimations({ subtree: true }).length);
+  const stillPath = await page.locator('.flow-lines').evaluate(el => getComputedStyle(el).d);
   await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
   await page.waitForFunction(() => document.querySelector('.flow-lines').getAnimations().length > 0);
+  // Compare phases without depending on the browser's frame rate or mouse movement.
+  const [first, later] = await ribbon.evaluate(el => {
+    const loops = el.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations === Infinity);
+    return [0, 1500].map(ms => {
+      for (const loop of loops) loop.currentTime = ms;
+      return {
+        lines: getComputedStyle(el.querySelector('.flow-lines')).d,
+        thread: getComputedStyle(el.querySelector('.flow-thread')).d,
+        wash: getComputedStyle(el.querySelector('.flow-wash')).transform,
+      };
+    });
+  });
+  for (const part of ['lines', 'thread', 'wash']) assert.ok(first[part] !== later[part], part + ' should move');
   await page.mouse.move(350, 300);
   await page.waitForFunction(() => !!document.querySelector('.welcome-mark').style.getPropertyValue('--tilt-x'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await animationCount(), 0);
+  assert.ok(await page.locator('.flow-lines').evaluate(el => getComputedStyle(el).d) === stillPath);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction(() => document.querySelector('.flow-lines').getAnimations().length > 0);
 
   const res = await page.request.post(f.origin + '/api/boards', { data: { name: 'Review', items: [note('a', 'Agenda')] } });
   assert.ok(res.ok());
@@ -71,5 +92,6 @@ test('tool and board selection stay aligned across themes, narrow layouts and re
   await page.locator('.home-recent .home-card').click();
   await page.locator('#items .note').getByText('Agenda').waitFor();
   assert.ok(await page.locator('#hint').isHidden());
+  assert.equal(await animationCount(), 0);
   assert.deepEqual(errors, []);
 });
