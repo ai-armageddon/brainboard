@@ -182,44 +182,44 @@
         <button type="button" data-icon="close" aria-label="Clear filter" hidden></button>
       </div>
       <div id="menu-items">
-        <button data-action="search" aria-haspopup="dialog" aria-controls="board-search">Search boards and tools… <kbd>⌘K</kbd></button>
+        <button data-action="search" data-icon="search" aria-haspopup="dialog" aria-controls="board-search">Search boards and tools… <kbd>⌘K</kbd></button>
         <div class="menu-library">
-          <button data-action="home" class="menu-home">All boards <kbd>⌥B</kbd></button>
+          <button data-action="home" data-icon="views" class="menu-home">All boards <kbd>⌥B</kbd></button>
           <button data-action="archives" class="owner-only" data-icon="archive">Archives</button>
         </div>
-        <button data-action="public-boards">Public boards</button>
-        <button data-action="friends">Friends</button>
-        <button id="inviter-nav" data-action="friends" hidden>Board inviter</button>
-        <button data-action="new-board" class="owner-only accent">New board <kbd>⌥N</kbd></button>
-        <button data-action="scratch" title="Opens a temporary board in a new tab">New scratch board <span class="muted">↗</span></button>
-        <button data-action="save-scratch" class="scratch-only" aria-haspopup="dialog">Save board… <kbd>⌘S</kbd></button>
+        <button data-action="public-boards" data-icon="globe">Public boards</button>
+        <button data-action="friends" data-icon="users">Friends</button>
+        <button id="inviter-nav" data-action="friends" data-icon="users" hidden>Board inviter</button>
+        <button data-action="new-board" data-icon="plus" class="owner-only accent">New board <kbd>⌥N</kbd></button>
+        <button data-action="scratch" data-icon="newTab" title="Opens a temporary board in a new tab">New scratch board <span class="muted">↗</span></button>
+        <button data-action="save-scratch" data-icon="save" class="scratch-only" aria-haspopup="dialog">Save board… <kbd>⌘S</kbd></button>
         <section id="recent-menu" class="owner-only" aria-labelledby="recent-menu-title" hidden>
           <hr />
           <div class="menu-label" id="recent-menu-title">Recent boards</div>
           <div id="board-list" aria-busy="false"></div>
         </section>
         <hr />
-        <button data-action="rename" class="owner-only">Rename board…</button>
-        <button data-action="agents" class="owner-only" aria-haspopup="dialog" aria-label="Connect AI">Connect AI… <span class="muted">MCP</span></button>
-        <button data-action="zoom-box">Zoom to area <kbd>⇧Z</kbd></button>
-        <button data-action="fit">Zoom to fit <kbd>⇧1</kbd></button>
+        <button data-action="rename" data-icon="pen" class="owner-only">Rename board…</button>
+        <button data-action="agents" data-icon="sparkle" class="owner-only" aria-haspopup="dialog" aria-label="Connect AI">Connect AI… <span class="muted">MCP</span></button>
+        <button data-action="zoom-box" data-icon="place">Zoom to area <kbd>⇧Z</kbd></button>
+        <button data-action="fit" data-icon="fit">Zoom to fit <kbd>⇧1</kbd></button>
         <hr />
-        <button data-action="screenshot">Screenshot…</button>
-        <button data-action="record">Record board… <kbd>⌥R</kbd></button>
-        <button data-action="media">Media <kbd>⌥M</kbd></button>
-        <button data-action="export">Export… <kbd>⇧⌘E</kbd></button>
-        <button data-action="import-pdf" class="edit-tool" aria-haspopup="dialog">Import PDF…</button>
-        <button data-action="import" class="owner-only">Import board…</button>
+        <button data-action="screenshot" data-icon="camera">Screenshot…</button>
+        <button data-action="record" data-icon="record">Record board… <kbd>⌥R</kbd></button>
+        <button data-action="media" data-icon="media">Media <kbd>⌥M</kbd></button>
+        <button data-action="export" data-icon="download">Export… <kbd>⇧⌘E</kbd></button>
+        <button data-action="import-pdf" data-icon="import" class="edit-tool" aria-haspopup="dialog">Import PDF…</button>
+        <button data-action="import" data-icon="import" class="owner-only">Import board…</button>
         <hr />
-        <button data-action="contributor-dots" aria-haspopup="dialog" aria-controls="dot-preferences">Contributor dots <span id="contributor-dots-label" class="muted">On</span></button>
-        <button data-action="theme">Theme <span id="theme-label" class="muted">Auto</span></button>
-        <button data-action="writing">Spelling and suggestions <span id="writing-label" class="muted">On</span></button>
-        <button data-action="vim">Vim keys <span id="vim-label" class="muted">Off</span></button>
+        <button data-action="contributor-dots" data-icon="dots" aria-haspopup="dialog" aria-controls="dot-preferences">Contributor dots <span id="contributor-dots-label" class="muted">On</span></button>
+        <button data-action="theme" data-icon="contrast">Theme <span id="theme-label" class="muted">Auto</span></button>
+        <button data-action="writing" data-icon="type">Spelling and suggestions <span id="writing-label" class="muted">On</span></button>
+        <button data-action="vim" data-icon="keys">Vim keys <span id="vim-label" class="muted">Off</span></button>
         <hr />
-        <button data-action="shortcuts">Keyboard shortcuts <kbd>?</kbd></button>
-        <a class="menu-blog" href="/blog/" target="_blank" rel="noopener">Blog and guides ↗</a>
-        <button data-action="tour">Quick tour</button>
-        <button data-action="release-tour">Tour what’s new</button>
+        <button data-action="shortcuts" data-icon="keys">Keyboard shortcuts <kbd>?</kbd></button>
+        <a class="menu-blog" data-icon="newTab" href="/blog/" target="_blank" rel="noopener">Blog and guides ↗</a>
+        <button data-action="tour" data-icon="present">Quick tour</button>
+        <button data-action="release-tour" data-icon="sparkle">Tour what’s new</button>
         <hr />
         <div class="account-row">
           <span id="menu-account"></span>
@@ -227,8 +227,8 @@
         </div>
         <div class="owner-only">
           <hr />
-          <button data-action="clear" class="danger">Clear board</button>
-          <button data-action="delete-board" class="danger" aria-haspopup="dialog" hidden>Delete board…</button>
+          <button data-action="clear" data-icon="eraser" class="danger">Clear board</button>
+          <button data-action="delete-board" data-icon="trash" class="danger" aria-haspopup="dialog" hidden>Delete board…</button>
         </div>
         <footer class="menu-foot">
           <span class="wordmark">brain<span>board</span></span>

@@ -19,7 +19,7 @@ import { dismissWelcomeBoards, loadBoards, openHome, renderRecentBoards } from '
 import { archiveCurrentBoard } from './archives';
 import { hideMenu, initMenu, showMenu } from './menu';
 import { paintLogos } from './brand';
-import { introArt } from './intro';
+import { welcomeArt } from './welcome-art';
 import { userMovedCamera } from './collab';
 import { keyLabel, localizeKeys } from './keys';
 import { uploadsPending } from './uploading';
@@ -369,7 +369,7 @@ export function buildUI() {
     el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon!));
   });
 
-  hint.querySelector('.hint-art')!.innerHTML = introArt();
+  hint.querySelector('.hint-art')!.innerHTML = welcomeArt();
   $('hint-note').addEventListener('click', () => setTool('note'));
   $('hint-draw').addEventListener('click', () => setTool('pen'));
   // Keep recent boards in place if the file picker is cancelled.

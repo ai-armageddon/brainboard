@@ -27,6 +27,8 @@ import { initScreenshot } from './screenshot';
 import { initBrowse } from './browse';
 import { blobGet, kvGet, kvSet } from './db';
 import type { Item } from './types';
+import { initInterfaceMotion } from './interface-motion';
+import './interface.css';
 
 /** One-time move of a board saved by the earlier browser-only version. */
 async function migrateFromBrowser(): Promise<boolean> {
@@ -73,6 +75,7 @@ async function main() {
   initBrowse();
   initInput();
   updateToolUI();
+  initInterfaceMotion();
   applyCamera();
   render();
   document.body.classList.add('ready');

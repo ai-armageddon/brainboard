@@ -72,12 +72,13 @@ function boardCallBadge(board: BoardMeta | SharedBoard) {
   return count ? `<span class="board-call-count">${icon('headphones', 13)}${count} in call</span>` : '';
 }
 
-function card(e: Entry) {
+function card(e: Entry, previewTheme?: string) {
   const cur = e.b.id === session.boardId ? ' current' : '';
   const meta = e.kind === 'own'
     ? `${ago(e.b.updated)} · ${e.b.itemCount} item${e.b.itemCount === 1 ? '' : 's'}`
     : `${e.b.from ? `From ${esc(e.b.from)} · ` : ''}${e.b.role === 'editor' ? 'Can edit' : 'Can view'}`;
   return `<button class="home-card${cur}" data-id="${esc(e.b.id)}" data-kind="${e.kind}">
+    ${previewTheme ? previewCanvas(e, previewTheme) : ''}
     <span class="hc-name">${esc(e.b.name)}</span>
     <span class="hc-meta">${meta}</span>
     ${boardCallBadge(e.b)}
@@ -126,10 +127,16 @@ function recentRows(recent: Entry[]) {
   }).join('');
 }
 
-function previewCard(e: Entry, theme: string) {
+function previewCanvas(e: Entry, theme: string) {
   const query = new URLSearchParams({ theme, format: 'png', max: '360', bg: '0', rev: String(e.b.rev) });
   if (e.kind === 'shared') query.set('invite', e.b.token);
   const src = `/api/boards/${encodeURIComponent(e.b.id)}/export?${query}`;
+  return `<span class="preview-canvas" aria-hidden="true">
+    ${e.b.itemCount ? `<img src="${esc(src)}" alt="" decoding="async" loading="lazy" draggable="false">` : '<span>Empty board</span>'}
+  </span>`;
+}
+
+function previewCard(e: Entry, theme: string) {
   const names = e.kind === 'own' ? e.b.sharedWith ?? [] : e.b.from ? [e.b.from] : [];
   const people = [...new Set([...e.people.map(p => p.name), ...names])];
   const shared = e.kind === 'shared' || !!e.b.sharedWith || !!people.length;
@@ -140,9 +147,7 @@ function previewCard(e: Entry, theme: string) {
     return `<b title="${esc(name)}" style="--c:${esc(person?.color || '#657690')}">${avatarFace(name, person?.picture)}</b>`;
   }).join('');
   return `<button class="preview-card" data-id="${esc(e.b.id)}" data-kind="${e.kind}">
-    <span class="preview-canvas">
-      ${e.b.itemCount ? `<img src="${esc(src)}" alt="" decoding="async" draggable="false">` : '<span>Empty board</span>'}
-    </span>
+    ${previewCanvas(e, theme)}
     <span class="preview-caption">
       <strong title="${esc(e.b.name)}">${esc(e.b.name)}</strong>
       <small title="${esc(shared ? sharing : '')}">
@@ -176,11 +181,13 @@ function render() {
   const section = (title: string, count: number | null, inner: string, cls = '') =>
     `<section class="${cls}"><h3>${title}${count !== null ? ` <span class="count">${count}</span>` : ''}</h3>${inner}</section>`;
 
-  body.querySelector('.home-sections')!.innerHTML = [
-    live.length ? section(`<i class="live-dot"></i>Live now`, live.length, `<div class="home-grid">${live.map(card).join('')}</div>`, 'home-live') : '',
-    recent.length && !query ? section('Recent', null, `<div class="home-grid">${recent.map(card).join('')}</div>`) : '',
+  const theme = getComputedStyle(document.documentElement).colorScheme;
+  const sections = body.querySelector<HTMLElement>('.home-sections')!;
+  const markup = [
+    live.length ? section(`<i class="live-dot"></i>Live now`, live.length, `<div class="home-grid">${live.map(e => card(e)).join('')}</div>`, 'home-live') : '',
+    recent.length && !query ? section('Recent', null, `<div class="home-grid">${recent.map(e => card(e, theme)).join('')}</div>`, 'home-recent') : '',
     section('Shared with you', sharedE.length, sharedE.length
-      ? `<div class="home-grid">${sharedE.map(card).join('')}</div>`
+      ? `<div class="home-grid">${sharedE.map(e => card(e)).join('')}</div>`
       : `<p class="muted small">${query ? 'No shared boards match.' : `Nothing shared with you yet. Boards show up here when you open someone’s invite link, or when they invite your account’s email.${signedOut ? ' Sign in so they follow you to your other devices.' : ''}`}</p>`),
     section('All your boards', mine.length, mine.length
       ? `<div class="home-list">${mine.map((e) => `
@@ -192,7 +199,13 @@ function render() {
           </button>`).join('')}</div>`
       : `<p class="muted small">${query ? 'No boards match.' : 'No saved boards yet. Regular boards appear here after your first edit.'}</p>`),
   ].join('');
+  // Polling with no visible changes should leave thumbnails and keyboard focus in place.
+  if (markup === previousSections) return;
+  previousSections = markup;
+  sections.innerHTML = markup;
 }
+
+let previousSections = '';
 
 export function loadBoards(initialOwned?: BoardMeta[]) {
   if (loading) return loading;
@@ -342,18 +355,27 @@ export function initHome() {
     </div>
     <p class="muted small">Anyone can view these boards. To list yours, sign in and choose <b>Share → List in Public boards</b>.</p>`;
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    if (!document.documentElement.dataset.theme && !$('welcome-boards').hidden) renderRecentBoards();
+    if (document.documentElement.dataset.theme) return;
+    if (!$('welcome-boards').hidden) renderRecentBoards();
+    if (!el.hidden) render();
   });
   events.addEventListener('peers', () => {
     if (!el.hidden) render();
     if (!$('menu').hidden) renderRecentBoards();
   });
   events.addEventListener('status', () => { if (!session.draft) dismissWelcomeBoards(); });
-  $('welcome-boards').addEventListener('error', (e) => {
-    if (e.target instanceof HTMLImageElement && e.target.closest('.preview-canvas')) {
-      e.target.replaceWith('Preview unavailable');
-    }
-  }, true);
+  for (const container of [$('welcome-boards'), el]) {
+    container.addEventListener('load', e => {
+      if (e.target instanceof HTMLImageElement && e.target.closest('.preview-canvas')) {
+        e.target.classList.add('preview-ready');
+      }
+    }, true);
+    container.addEventListener('error', (e) => {
+      if (e.target instanceof HTMLImageElement && e.target.closest('.preview-canvas')) {
+        e.target.replaceWith('Preview unavailable');
+      }
+    }, true);
+  }
   for (const list of [$('board-list'), $('welcome-boards')]) {
     list.addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLElement>('button');

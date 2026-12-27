@@ -1,22 +1,22 @@
 /* ---------------------------------------------------------------- tokens */
-/* Monochrome chrome: ink on paper, inverted in dark mode. Colour is reserved for content and people. */
+/* Neutral controls over the canvas. Share the same contrast and material tokens across light and dark interfaces. */
 :root {
   --bg: #fafafa;
   --dot: #d6d6d6;
-  --panel: rgba(255, 255, 255, 0.92);
+  --panel: rgba(255, 255, 255, 0.9);
   --panel-solid: #ffffff;
   --line: rgba(0, 0, 0, 0.08);
-  --line-strong: rgba(0, 0, 0, 0.15);
+  --line-strong: rgba(20, 23, 36, 0.135);
   --fg: #0a0a0a;
-  --fg-2: #525252;
-  --fg-3: #a1a1a1;
+  --fg-2: #505057;
+  --fg-3: #72727b;
   --hover: rgba(0, 0, 0, 0.05);
   --accent: #0a0a0a;
   --on-accent: #fafafa;
   --accent-soft: rgba(0, 0, 0, 0.06);
   --accent-line: rgba(0, 0, 0, 0.32);
   --danger: #e5484d;
-  --shadow: 0 1px 0 rgba(0, 0, 0, 0.02), 0 6px 20px -8px rgba(0, 0, 0, 0.14);
+  --shadow: inset 0 1px 0 #fff, 0 2px 4px #14162b08, 0 9px 24px -10px #0d123022;
   --note-shadow: 0 1px 1px rgba(0, 0, 0, 0.05), 0 6px 16px -8px rgba(0, 0, 0, 0.2);
   --logo-tile: #0a0a0a;
   --logo-ink: #fafafa;
@@ -35,9 +35,9 @@
   --font: "Geist Variable", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font);
   --mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --r: 4px;      /* panels */
-  --r-sm: 3px;   /* buttons, inputs */
-  --r-lg: 6px;   /* sheets */
+  --r: 12px;      /* panels */
+  --r-sm: 7px;   /* buttons, inputs */
+  --r-lg: 16px;   /* sheets */
   color-scheme: light;
 }
 
@@ -45,20 +45,20 @@
   :root:not([data-theme="light"]) {
     --bg: #0a0a0a;
     --dot: #262626;
-    --panel: rgba(20, 20, 20, 0.92);
-    --panel-solid: #141414;
+    --panel: rgba(26, 26, 29, 0.9);
+    --panel-solid: #19191c;
     --line: rgba(255, 255, 255, 0.08);
     --line-strong: rgba(255, 255, 255, 0.15);
     --fg: #fafafa;
-    --fg-2: #a3a3a3;
-    --fg-3: #5f5f5f;
+    --fg-2: #bbbcc4;
+    --fg-3: #92939e;
     --hover: rgba(255, 255, 255, 0.07);
     --accent: #fafafa;
     --on-accent: #0a0a0a;
     --accent-soft: rgba(255, 255, 255, 0.09);
     --accent-line: rgba(255, 255, 255, 0.38);
     --danger: #ff6b70;
-    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -8px rgba(0, 0, 0, 0.7);
+    --shadow: inset 0 1px 0 #ffffff0a, 0 2px 5px #0003, 0 9px 28px -9px #0009;
     --note-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 6px 18px -8px rgba(0, 0, 0, 0.8);
     --logo-tile: #fafafa;
     --logo-ink: #0a0a0a;
@@ -76,20 +76,20 @@
 :root[data-theme="dark"] {
   --bg: #0a0a0a;
   --dot: #262626;
-  --panel: rgba(20, 20, 20, 0.92);
-  --panel-solid: #141414;
+  --panel: rgba(26, 26, 29, 0.9);
+  --panel-solid: #19191c;
   --line: rgba(255, 255, 255, 0.08);
   --line-strong: rgba(255, 255, 255, 0.15);
   --fg: #fafafa;
-  --fg-2: #a3a3a3;
-  --fg-3: #5f5f5f;
+  --fg-2: #bbbcc4;
+  --fg-3: #92939e;
   --hover: rgba(255, 255, 255, 0.07);
   --accent: #fafafa;
   --on-accent: #0a0a0a;
   --accent-soft: rgba(255, 255, 255, 0.09);
   --accent-line: rgba(255, 255, 255, 0.38);
   --danger: #ff6b70;
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -8px rgba(0, 0, 0, 0.7);
+  --shadow: inset 0 1px 0 #ffffff0a, 0 2px 5px #0003, 0 9px 28px -9px #0009;
   --note-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 6px 18px -8px rgba(0, 0, 0, 0.8);
   --logo-tile: #fafafa;
   --logo-ink: #0a0a0a;
@@ -573,25 +573,7 @@ body.busy .item.image { transition: none; }
   height: min(920px, 100% + 136px);
   background: radial-gradient(ellipse closest-side, var(--bg) 32%, transparent);
 }
-.hint-art {
-  width: min(100%, 520px, 102cqh);
-  margin-bottom: clamp(10px, 2cqh, 16px);
-  background: radial-gradient(ellipse 46% 50% at 50% 50%, #7774ff22, transparent);
-}
-.hint-art svg { display: block; width: 100%; overflow: visible; }
-.intro-base { filter: drop-shadow(0 13px 12px #5946fd44); }
-.intro-top use:first-child, .intro-middle { filter: drop-shadow(0 7px 5px #3836ab42); }
-.intro-note > path:first-child, .intro-photo > rect { filter: drop-shadow(0 9px 8px #23175324) drop-shadow(0 2px 2px #18133214); }
-.intro-cursors { filter: drop-shadow(0 3px 3px #271e6440); }
-@media (prefers-reduced-motion: no-preference) {
-  #hint.show { transition: opacity .2s ease; }
-  #hint.show .intro-top { animation: sheet-lift 6s ease-in-out infinite; }
-  #hint.show .intro-middle { animation: sheet-lift 6s ease-in-out infinite; --lift: -4px; }
-  #hint.show .intro-cursors > g { animation: cursor-drift 9s ease-in-out infinite; }
-  #hint.show .intro-cursors > g:last-child { animation-delay: -4s; }
-  @keyframes sheet-lift { 50% { transform: translateY(var(--lift, -9px)); } }
-  @keyframes cursor-drift { 35% { transform: translate(7px, -7px); } 70% { transform: translate(-5px, 3px); } }
-}
+.hint-art { position: relative; width: min(100%, 125cqh); aspect-ratio: 3.3; flex-shrink: 0; margin-bottom: clamp(8px, 2cqh, 14px); }
 .hint-title, .hint-viewer {
   margin: 0;
   font: 600 clamp(32px, 8cqi, 46px)/1.1 var(--font-display);
@@ -725,7 +707,7 @@ body:not(.ready) .panel { opacity: 0; }
   font-weight: 500;
   line-height: 1;
   padding: 6px 8px;
-  border-radius: 2px;
+  border-radius: 6px;
   background: var(--fg);
   color: var(--bg);
   pointer-events: none;
@@ -1125,7 +1107,7 @@ body.busy #ctxbar { opacity: 0; pointer-events: none; transition: none; }
 .brush-ruler b::after { content: ''; position: absolute; right: -1px; bottom: -2px; width: 3px; height: 10px; background: var(--accent); }
 #brush-size-hint { margin: 5px 8px 2px; color: var(--fg-2); font-size: 12px; text-align: center; }
 #brush-size-hint kbd { font: 600 12px var(--font); }
-@media (max-width: 500px) {
+@media (max-width: 559px), (min-width: 761px) and (max-width: 1050px) {
   #penbar { width: 280px; }
   .brush-controls { flex-wrap: wrap; }
   .brush-controls > .swatches { flex-basis: 100%; justify-content: center; }
@@ -1289,7 +1271,7 @@ body.busy #ctxbar { opacity: 0; pointer-events: none; transition: none; }
   .preview-canvas { height: 68px; }
 }
 /* Fit the introduction into the space left by the floating controls and recent boards. */
-#hint:has(#welcome-boards:not([hidden])) .hint-art { width: min(100%, 420px, 68cqh); margin-bottom: 14px; }
+#hint:has(#welcome-boards:not([hidden])) .hint-art { width: min(100%, 520px, 75cqh); margin-bottom: 14px; }
 @container intro (height < 640px) {
   #hint:has(#welcome-boards:not([hidden])) .hint-art { width: min(100%, 60cqh); }
   #hint:has(#welcome-boards:not([hidden])) .production-credit { display: none; }
@@ -3304,7 +3286,7 @@ body.recording.rec-nogrid #viewport { background-image: none !important; }
 #board-search {
   width: min(500px, calc(100vw - 28px)); max-height: min(560px, 76dvh);
   margin: min(14dvh, 110px) auto 0; padding: 0; overflow: hidden;
-  border: 1px solid var(--line-strong); border-radius: 10px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-lg);
   color: var(--fg); background: var(--panel-solid); box-shadow: var(--shadow);
 }
 #board-search.context-menu {

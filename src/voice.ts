@@ -9,6 +9,7 @@ import { icon } from './icons';
 import { toast } from './ui';
 import { ensureScreenName } from './account';
 import { ensureBoard } from './boards';
+import './voice-activity.css';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -60,16 +61,34 @@ function level(m: Meter) {
 }
 
 let meterTimer = 0;
+let waveLevel = 0;
 function measure() {
+  if (document.hidden || !inVoice) return;
   const now = performance.now();
   const next = new Set<string>();
+  let peak = 0;
   const check = (id: string, m: Meter | null, silent: boolean) => {
-    if (!m || silent) return;
-    if (level(m) > 0.018) m.loudAt = now;
+    if (!m || silent || !m.source.mediaStream.active) return;
+    const rms = level(m);
+    if (rms > 0.018) {
+      m.loudAt = now;
+      peak = Math.max(peak, rms);
+    }
     if (now - m.loudAt < 350) next.add(id);
   };
   check('me', localMeter, selfMuted || !canSpeak());
-  for (const [id, c] of conns) check(id, c.meter, !!session.peers.get(id)?.muted);
+  for (const [id, c] of conns) {
+    const peer = session.peers.get(id);
+    check(id, c.meter, !peer?.voice || !!peer.muted);
+  }
+  // Reuse the speaking meter. One signal drives the strip regardless of call size.
+  if (!$('voice-panel').hidden) {
+    const wave = $('voice-activity');
+    wave.classList.toggle('active', next.size > 0);
+    // Rise on speech and ease down across short gaps between syllables.
+    waveLevel = next.size ? Math.max(waveLevel * .76, Math.min(1, Math.sqrt(peak * 7))) : 0;
+    if (next.size) wave.style.setProperty('--voice-level', waveLevel.toFixed(2));
+  }
   const changed = next.size !== speaking.size || [...next].some((id) => !speaking.has(id));
   if (changed) {
     speaking.clear();
@@ -411,6 +430,8 @@ function openPanel() {
 
 function closePanel(restoreFocus = false) {
   $('voice-panel').hidden = true;
+  waveLevel = 0;
+  $('voice-activity').classList.remove('active');
   const trigger = $('voice').querySelector<HTMLButtonElement>('[data-voice="details"]')!;
   trigger.setAttribute('aria-expanded', 'false');
   $<HTMLDetailsElement>('voice-audio').open = false;
@@ -471,6 +492,7 @@ function render() {
   if (!$('voice-panel').hidden) {
     $('voice-board').textContent = session.boardName || 'Untitled board';
     $('voice-total').textContent = String(total);
+    $('voice-activity').hidden = !inVoice;
     $('voice-empty').hidden = !!total;
     $('voice-stage').hidden = !session.settings.stage;
     const error = $('voice-error');
@@ -548,9 +570,17 @@ function syncPeers() {
 }
 
 export function initVoice() {
+  const wave = document.createElement('div');
+  wave.id = 'voice-activity';
+  wave.hidden = true;
+  wave.setAttribute('aria-hidden', 'true');
+  $('voice-stage').before(wave);
   window.addEventListener('focus', requestVoiceSync);
   window.addEventListener('online', requestVoiceSync);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) requestVoiceSync(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) wave.classList.remove('active');
+    else requestVoiceSync();
+  });
   const action = (e: Event) => {
     const act = (e.target as Element).closest<HTMLElement>('[data-voice]')?.dataset.voice;
     if (act === 'join') { openPanel(); void joinVoice(); }

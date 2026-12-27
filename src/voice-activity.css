@@ -1,0 +1,39 @@
+/* The dot screen stays fixed while the two coloured ridges move underneath. */
+#voice-activity {
+  --voice-blue: color-mix(in srgb, #3856ff 81%, var(--fg));
+  --voice-wash: linear-gradient(95deg, var(--voice-blue) 10%, #939fff 36%, #ff9057 60%, #f05a42 80%, #939fff);
+  position: relative;
+  height: 24px;
+  margin-top: 6px;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--voice-wash) bottom / 100% 3px no-repeat;
+  mask: radial-gradient(circle, #000 .95px, transparent 1.32px) center bottom / 3px 3px;
+  opacity: .5;
+}
+#voice-activity.active { opacity: 1; }
+#voice-activity::before, #voice-activity::after {
+  content: '';
+  position: absolute;
+  inset: 0 -10%;
+  transform-origin: bottom;
+  transform: scaleY(0);
+  background: var(--voice-wash);
+  mask: radial-gradient(ellipse 32% 98% at 42% 100%, #000 18%, transparent 100%),
+    radial-gradient(ellipse 24% 62% at 70% 100%, #000 10%, transparent 100%);
+}
+#voice-activity::after {
+  background: linear-gradient(100deg, #939fff 15%, var(--voice-blue) 40%, #ff9057 70%, #f05a42);
+  mask: radial-gradient(ellipse 30% 94% at 60% 100%, #000 10%, transparent 100%),
+    radial-gradient(ellipse 18% 52% at 29% 100%, #000 15%, transparent 100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #voice-activity { transition: opacity .25s; }
+  #voice-activity::before, #voice-activity::after { transition: transform .12s ease-out; }
+  #voice-activity.active::before, #voice-activity.active::after {
+    transform: scaleY(var(--voice-level, 0));
+    animation: voice-drift 2.1s ease-in-out infinite alternate;
+  }
+  #voice-activity.active::after { transition-duration: .34s; animation-direction: alternate-reverse; }
+  @keyframes voice-drift { from { translate: -7% 0; } to { translate: 7% 0; } }
+}
